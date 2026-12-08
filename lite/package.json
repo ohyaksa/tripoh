@@ -1,10 +1,10 @@
 {
   "name": "tripoh-lite-dev",
-  "version": "0.29.2",
+  "version": "0.29.3",
   "private": true,
   "type": "module",
   "scripts": {
-    "test": "node --test tests/core.test.mjs tests/import-preflight.test.mjs tests/travel-store.test.mjs tests/travel-ui.test.mjs tests/trip-extras.test.mjs tests/menu-media.test.mjs tests/route-share.test.mjs tests/map-provider.test.mjs",
+    "test": "node --test tests/core.test.mjs tests/import-preflight.test.mjs tests/travel-store.test.mjs tests/travel-ui.test.mjs tests/trip-extras.test.mjs tests/menu-media.test.mjs tests/route-share.test.mjs tests/map-provider.test.mjs tests/external-nav.test.mjs",
     "test:rules": "firebase emulators:exec --project demo-tripoh-lite --only firestore 'node --test tests/rules.test.mjs'"
   },
   "devDependencies": {

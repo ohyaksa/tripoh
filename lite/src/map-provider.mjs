@@ -17,6 +17,42 @@ export function legLink(a,b,scope='overseas'){
  const loc=s=>validCoords(s)?s.lat+','+s.lng:query(s);
  return 'https://www.google.com/maps/dir/?'+new URLSearchParams({api:'1',origin:loc(a),destination:loc(b)});
 }
+// External navigation is separate from the embedded map provider.
+// No paid routing API; apps calculate routes after a deliberate user click.
+const navName=s=>String(s?.place||s?.address||'장소');
+const navParams=o=>new URLSearchParams(o).toString();
+export function navPlatform(ua='',touch=0){
+ if(/Android/i.test(ua))return 'android';
+ if(/iPhone|iPad|iPod/i.test(ua)||(/Macintosh/i.test(ua)&&touch>1))return 'ios';
+ return 'desktop';
+}
+export function naverWebRoute(a,b){
+ if(!validCoords(a)||!validCoords(b))return 'https://map.naver.com/p/search/'+encodeURIComponent(query(b));
+ return 'https://m.map.naver.com/route.nhn?'+navParams({menu:'route',sname:navName(a),sx:a.lng,sy:a.lat,ename:navName(b),ex:b.lng,ey:b.lat,pathType:0,showMap:'true'});
+}
+export function naverAppRoute(a,b){
+ if(!validCoords(b))return null;
+ const p={dlat:b.lat,dlng:b.lng,dname:navName(b),appname:'https://ohyaksa.github.io/tripoh/'};
+ if(validCoords(a))Object.assign(p,{slat:a.lat,slng:a.lng,sname:navName(a)});
+ return 'nmap://route/car?'+navParams(p);
+}
+export function tmapAppRoute(a,b,platform){
+ if(!validCoords(b)||!['android','ios'].includes(platform))return null;
+ const p=platform==='android'?{goalname:navName(b),goalx:b.lng,goaly:b.lat,reqCoordType:'WGS84',resCoordType:'WGS84'}:{rGoName:navName(b),rGoX:b.lng,rGoY:b.lat};
+ if(validCoords(a))Object.assign(p,platform==='android'?{startx:a.lng,starty:a.lat}:{rStX:a.lng,rStY:a.lat});
+ return 'tmap://route?'+navParams(p);
+}
+export function externalRoutes(a,b,scope,platform='desktop'){
+ const provider=mapProvider(scope),both=validCoords(a)&&validCoords(b);
+ const domestic=[
+  {id:'kakao',name:'카카오맵',url:a?legLink(a,b,'domestic'):validCoords(b)?'https://map.kakao.com/link/to/'+kakaoPoint(b):locationLink(b,'domestic'),kind:both?'구간 길찾기':validCoords(b)?'목적지 길찾기':'장소 검색'},
+  {id:'naver',name:'네이버지도',url:platform!=='desktop'&&validCoords(b)?naverAppRoute(a,b):naverWebRoute(a,b),app:platform!=='desktop'&&validCoords(b),fallback:naverWebRoute(a,b),kind:both?'구간 길찾기':platform!=='desktop'&&validCoords(b)?'목적지 길찾기':'장소 검색'},
+  {id:'tmap',name:'티맵',url:tmapAppRoute(a,b,platform),app:true,install:platform==='android'?'https://play.google.com/store/apps/details?id=com.skt.tmap.ku':platform==='ios'?'https://apps.apple.com/app/id431589174':null,kind:both?'구간 길찾기':'목적지 길찾기',unavailable:!validCoords(b)?'도착지 좌표 필요':'스마트폰 티맵 앱 필요'}
+ ];
+ const overseas=[{id:'google',name:'Google Maps',url:a?legLink(a,b,'overseas'):'https://www.google.com/maps/dir/?'+navParams({api:'1',destination:validCoords(b)?b.lat+','+b.lng:query(b)}),kind:a?'구간 길찾기':'목적지 길찾기'}];
+ return provider==='kakao'?domestic:provider==='google'?overseas:[...domestic,...overseas];
+}
+
 let key='',pending=null;
 export function configureKakao(value){key=typeof value==='string'&&/^[a-f0-9]{32}$/i.test(value)?value:'';}
 export function hasKakaoConfig(){return !!key;}

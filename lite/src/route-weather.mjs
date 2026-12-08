@@ -1,4 +1,4 @@
-import {mapProvider,locationLink,legLink,hasKakaoConfig,renderKakaoMap,validCoords} from './map-provider.mjs';
+import {mapProvider,locationLink,legLink,hasKakaoConfig,renderKakaoMap,validCoords,externalRoutes,navPlatform} from './map-provider.mjs';
 export {locationLink,legLink} from './map-provider.mjs';
 // V29: no paid APIs. Coordinate diagram is not a navigable road route.
 export function pointsFor(schedules){
@@ -38,7 +38,12 @@ export function renderRoute(root,schedules,{start,weather=true,scope}={}){
    for(const s of p){const [x,y]=xy(s);chart.append(svg('circle',{cx:x,cy:y,r:10,fill:'#235f50',stroke:'white'}));const t=svg('text',{x,y:y+4,'font-size':10,'text-anchor':'middle',fill:'white'});t.textContent=s.number;chart.append(t);}
    add(box,'small','좌표 기반 직선 개략도 · 실제 도로 경로는 아래 지도에서 확인');
   }else add(box,'p','등록된 좌표 없음 · 장소명으로 외부 지도 검색 가능');
-  for(const [i,s] of r.entries()){const a=add(box,'article');add(a,'strong',(i+1)+'. '+s.time+' '+s.place);for(const mode of provider?[scope]:['domestic','overseas']){const kakao=mapProvider(mode)==='kakao',name=kakao?'카카오맵':'Google Maps';const links=add(a,'div');const link=add(links,'a',name+' 열기');link.href=locationLink(s,mode);link.target='_blank';link.rel='noopener noreferrer';if(i){const both=validCoords(r[i-1])&&validCoords(s);const b=add(links,'a',kakao&&!both?' · 도착지 확인/길찾기':' · 이전 장소부터 길찾기');b.href=legLink(r[i-1],s,mode);b.target='_blank';b.rel='noopener noreferrer';}}
+  for(const [i,s] of r.entries()){const a=add(box,'article');add(a,'strong',(i+1)+'. '+s.time+' '+s.place);const platform=navPlatform(navigator.userAgent,navigator.maxTouchPoints);const places=add(a,'div');for(const mode of provider?[scope]:['domestic','overseas']){const l=add(places,'a',mapProvider(mode)==='kakao'?'카카오맵 장소 보기':'Google Maps 장소 보기');l.href=locationLink(s,mode);l.target='_blank';l.rel='noopener noreferrer';l.style.marginRight='12px';}
+   const nav=add(a,'details');add(nav,'summary',i?'외부 길찾기 선택 · 이전 일정 → 이 장소':'외부 길찾기 선택 · 목적지');const choices=externalRoutes(i?r[i-1]:null,s,scope,platform);
+   for(const choice of choices){const row=add(nav,'div');row.style.cssText='display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:6px 0';if(choice.url){const link=add(row,'a',choice.name);link.href=choice.url;link.style.cssText='display:inline-block;padding:9px 12px;border:1px solid #9bb5aa;border-radius:8px;text-decoration:none';if(!choice.app){link.target='_blank';link.rel='noopener noreferrer';}add(row,'small',choice.kind);}else add(row,'small',choice.name+' · '+choice.unavailable);
+    if(choice.app&&choice.fallback){const l=add(row,'a','웹 지도');l.href=choice.fallback;l.target='_blank';l.rel='noopener noreferrer';}
+    if(choice.install){const l=add(row,'a','앱 설치');l.href=choice.install;l.target='_blank';l.rel='noopener noreferrer';}}
+   if(platform!=='desktop'&&choices.some(c=>c.app))add(nav,'small','앱이 열리지 않으면 설치 여부를 확인하세요. 티맵은 앱 연결 방식이며 실제 경로는 외부 앱에서 계산합니다.');
    if(weather&&start&&pointsFor([s]).length){const date=tripDate(start,s.day);if(forecastAllowed(date,localDate())){const b=add(a,'button','날씨 조회');b.type='button';const out=add(a,'p');b.onclick=async()=>{b.disabled=true;try{const w=await forecast(s,date);out.textContent=w.date+' · 최저 '+w.min+'℃ / 최고 '+w.max+'℃ · '+(w.rain===null?'강수확률 없음':'강수확률 '+w.rain+'%')+' (Open-Meteo 예보)';}catch(e){out.textContent=e.message;}finally{b.disabled=false;}};}}
   }
  }
