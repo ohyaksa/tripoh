@@ -1,0 +1,32 @@
+import {canonicalEmail,memberInput,randomId,validToken,checkConfig} from './core.mjs';
+// No project is configured by this package. Pin known modular SDK, not a claim of latest.
+export async function connect(config){
+  checkConfig(config);
+  const [app,auth,db]=await Promise.all(['app','auth','firestore'].map(x=>import(`https://www.gstatic.com/firebasejs/10.14.1/firebase-${x}.js`)));
+  const instance=app.initializeApp(config,'tripoh-lite');const a=auth.getAuth(instance), f=db.getFirestore(instance);
+  await auth.setPersistence(a,auth.browserLocalPersistence);
+  const ref=(...p)=>db.doc(f,...p);const from=async r=>{const s=await db.getDocFromServer(r);return s.exists()?s.data():null;};
+  const own=()=>{const u=a.currentUser;if(!u||!u.emailVerified||!u.email)throw Error('Google 로그인 필요');return u;};
+  async function session(){
+    const u=own(), email=canonicalEmail(u.email);const claims=(await u.getIdTokenResult()).claims;
+    if(claims.firebase?.sign_in_provider!=='google.com')throw Error('Google 로그인만 허용');
+    try{const m=await from(ref('system','master'));if(m?.uid===u.uid)return {role:'master',email,uid:u.uid};}catch(e){if(e.code!=='permission-denied')throw e;}
+    const mref=ref('members',email);
+    const m=await db.runTransaction(f,async tx=>{const s=await tx.get(mref);if(!s.exists())return null;const v=s.data();if(!v.active||v.uid&&v.uid!==u.uid)return null;if(v.uid===null)tx.update(mref,{uid:u.uid});return {...v,uid:u.uid};});
+    if(!m)throw Error('등록되지 않았거나 이용이 정지된 사용자입니다.');
+    return {...m,role:'member'};
+  }
+  async function requireMaster(){if((await session()).role!=='master')throw Error('마스터만 가능');}
+  return {
+    watch: cb=>auth.onAuthStateChanged(a,cb),
+    login:()=>auth.signInWithPopup(a,new auth.GoogleAuthProvider()),logout:()=>auth.signOut(a),session,
+    async groups(){await requireMaster();return (await db.getDocsFromServer(db.collection(f,'groups'))).docs.map(x=>({id:x.id,name:x.data().name}));},
+    async createGroup(name){await requireMaster();name=String(name??'').trim();if(!name||name.length>80)throw Error('그룹 이름을 확인하세요.');const id=randomId();await db.setDoc(ref('groups',id),{name});return id;},
+    async list(){await requireMaster();return (await db.getDocsFromServer(db.collection(f,'members'))).docs.map(x=>x.data());},
+    async register(input){await requireMaster();const v=memberInput({...input,memberId:randomId(),active:true});await db.runTransaction(f,async tx=>{const r=ref('members',v.email);if((await tx.get(r)).exists())throw Error('이미 등록된 이메일');tx.set(r,{...v,uid:null});});},
+    async edit(email,changes){await requireMaster();const r=ref('members',canonicalEmail(email));await db.runTransaction(f,async tx=>{const s=await tx.get(r);if(!s.exists())throw Error('회원 없음');const v=s.data();const n=memberInput({...v,name:changes.name??v.name,groupId:changes.groupId??v.groupId,active:changes.active??v.active});tx.update(r,{name:n.name,groupId:n.groupId,active:n.active});});},
+    async publish(snapshot){await requireMaster();const token=randomId();await db.setDoc(ref('sharedTrips',token),snapshot);return token;},
+    async revoke(token){await requireMaster();if(!validToken(token))throw Error('잘못된 링크');await db.deleteDoc(ref('sharedTrips',token));},
+    async readShare(token){if(!validToken(token))throw Error('잘못된 링크');return from(ref('sharedTrips',token));}
+  };
+}

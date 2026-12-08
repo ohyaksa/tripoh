@@ -1,0 +1,11 @@
+firebase-config.mjs
+node_modules/
+.firebase/
+*-debug.log
+.firebaserc
+.env
+.env.*
+*.pem
+*serviceAccount*.json
+*.backup.json
+private-data/
