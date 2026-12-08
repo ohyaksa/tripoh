@@ -193,7 +193,22 @@ service cloud.firestore {
    function foodSchedule(s) {
     return liveTrip(tripId) && exists(schedulePath(tripId,s)) && get(schedulePath(tripId,s)).data.get('archived',false)==false && get(schedulePath(tripId,s)).data.budgetCategory in ['식당','카페/간식'];
    }
-   function menuOpen(s) { return liveTrip(tripId) && exists(schedulePath(tripId,s)) && get(schedulePath(tripId,s)).data.get('archived',false)==false && exists(menuPath(s)) && get(menuPath(s)).data.open == true; }
+   function menuOpen(s) {
+    let t = get(tripPath(tripId)).data;
+    let schedule = get(schedulePath(tripId,s)).data;
+    let menu = get(menuPath(s)).data;
+    return t.get('archived',false)==false && schedule.get('archived',false)==false && menu.open == true;
+   }
+   function memberOrderIdentity(m,name) {
+    let identity = get(memberPath()).data;
+    let trip = get(tripPath(tripId)).data;
+    return identity.active == true && identity.uid == request.auth.uid
+      && identity.groupId == trip.groupId && identity.memberId == m && identity.name == name;
+   }
+   function orderIdentity(m,name) {
+    return google() && ((m == 'master' && name == '마스터' && master())
+      || (m != 'master' && memberOrderIdentity(m,name)));
+   }
    function menuItemShape(d) {
     return d.keys().hasAll(['name','price','enabled']) && d.keys().hasOnly(['name','price','enabled'])
       && textOk(d.name,100) && d.name.size()>0 && moneyOk(d.price) && d.enabled is bool;
@@ -209,12 +224,10 @@ service cloud.firestore {
        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['enabled']);
      match /orders/{memberId} {
       allow get,list: if tripAccess(tripId);
-      allow create,update: if tripAccess(tripId) && ownsTripIdentity(tripId,memberId)
-       && menuOpen(scheduleId) && exists(itemPath(scheduleId,itemId)) && get(itemPath(scheduleId,itemId)).data.enabled == true
-       && request.resource.data.keys().hasAll(['qty','name']) && request.resource.data.keys().hasOnly(['qty','name'])
+      allow create,update: if request.resource.data.keys().hasAll(['qty','name']) && request.resource.data.keys().hasOnly(['qty','name'])
        && request.resource.data.qty is int && request.resource.data.qty >= 0 && request.resource.data.qty <= 99
-       && ((master() && request.resource.data.name == '마스터') ||
-          (!master() && request.resource.data.name == get(memberPath()).data.name));
+       && orderIdentity(memberId,request.resource.data.name) && menuOpen(scheduleId)
+       && get(itemPath(scheduleId,itemId)).data.enabled == true;
      }
     }
    }
@@ -230,7 +243,9 @@ service cloud.firestore {
     return exists(expensePath(e)) && (master() || (tripAccess(tripId) && ownsTripIdentity(tripId,get(expensePath(e)).data.authorMemberId)));
    }
    function receiptWrite(e) {
-    return liveTrip(tripId) && exists(expensePath(e)) && get(expensePath(e)).data.get('archived',false)==false && (master() || ownAllowedExpense(tripId,get(expensePath(e)).data));
+    let expense = get(expensePath(e)).data;
+    return expense.get('archived',false)==false
+      && ((master() && liveTrip(tripId)) || ownAllowedExpense(tripId,expense));
    }
    match /schedules/{scheduleId} {
     allow get,list: if tripAccess(tripId);
