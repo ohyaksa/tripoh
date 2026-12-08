@@ -159,9 +159,13 @@ service cloud.firestore {
       && (d.assignee == '' || idOk(d.assignee)) && d.done is bool;
    }
    function carShape(d) {
-    return d.keys().hasAll(['name','capacity','driver','riders']) && d.keys().hasOnly(['name','capacity','driver','riders'])
+    return d.keys().hasAll(['name','capacity','driver','riders']) && d.keys().hasOnly(['name','capacity','driver','riders','driverId','riderIds'])
       && textOk(d.name,80) && d.name.size()>0 && d.capacity is int && d.capacity>=1 && d.capacity<=20
-      && textOk(d.driver,80) && d.riders is list && d.riders.size() <= d.capacity - 1;
+      && textOk(d.driver,80) && d.riders is list && d.riders.size() <= d.capacity - 1
+      && ((!d.keys().hasAny(['driverId','riderIds'])) ||
+          (d.keys().hasAll(['driverId','riderIds']) && (d.driverId=='' || d.driverId=='master' || (d.driverId is string && d.driverId.matches('^[a-f0-9]{48}$')))
+           && d.riderIds is list && d.riderIds.size()==d.riders.size()
+           && d.riderIds.toSet().size()==d.riderIds.size() && !(d.driverId in d.riderIds)));
    }
    match /notices/{noticeId} {
     allow get,list: if tripAccess(tripId);
@@ -232,7 +236,7 @@ service cloud.firestore {
     }
    }
    function photoShape(d) {
-    return d.keys().hasAll(['image','width','height']) && d.keys().hasOnly(['image','width','height'])
+    return d.keys().hasAll(['image','width','height']) && d.keys().hasOnly(['image','width','height','savedAt']) && (!d.keys().hasAny(['savedAt']) || d.savedAt==request.time)
      && d.image is string && d.image.size() <= 140000
      && d.image.matches('^data:image/(webp|jpeg);base64,[A-Za-z0-9+/=]+$')
      && d.width is int && d.width >= 1 && d.width <= 1600

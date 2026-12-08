@@ -20,7 +20,24 @@ export function renderExtras({root,tripId,data,api,member,roster,reload,error,ac
   if(master||personal)form(root,'준비물 추가',fields({assignee:''}),v=>x.saveCheck(tripId,v,null,personal));
  }
  checks('공용 준비물',data.checks,false);checks('내 준비물',data.personal,true);
- add(root,'h3','차량 배정');const carFields=c=>[{label:'차량 이름',name:'name',value:c.name,max:80,required:true},{label:'총 인승',name:'capacity',type:'number',value:c.capacity,required:true},{label:'운전자 이름',name:'driver',value:c.driver,max:80},{label:'탑승자 이름(쉼표 구분)',name:'riders',value:c.riders?.join(', ')}];
- for(const c of data.cars){const a=add(root,'article');add(a,'strong',c.name+' · '+c.capacity+'인승');add(a,'p','운전자: '+(c.driver||'미지정'));add(a,'p','탑승자: '+(c.riders.join(', ')||'미지정'));if(master){form(a,'차량 수정',carFields(c),v=>x.saveCar(tripId,v,c.id));button(a,'차량 삭제',confirmRemove('차량',()=>x.removeCar(tripId,c.id)));}}
- if(master)form(root,'차량 추가',carFields({capacity:5,riders:[]}),v=>x.saveCar(tripId,v));
+ add(root,'h3','차량 배정');
+ const carForm=(p,c={capacity:5,riders:[]})=>{
+  const d=add(p,'details');add(d,'summary',c.id?'차량 수정':'차량 추가');const f=add(d,'form');
+  const input=(label,name,type,value)=>{const l=add(f,'label',label),i=add(l,'input');i.name=name;i.type=type;i.value=String(value??'');i.required=true;return i;};
+  const name=input('차량 이름','name','text',c.name);name.maxLength=80;const cap=input('총 인승','capacity','number',c.capacity);cap.min='1';cap.max='20';cap.step='1';
+  const available=[{memberId:'master',name:'마스터'},...roster.filter(m=>m.active!==false)];
+  const driver=add(add(f,'label','운전자'),'select');const blank=add(driver,'option','미지정');blank.value='';
+  for(const m of available){const o=add(driver,'option',m.name+' · '+m.memberId.slice(0,6));o.value=m.memberId;}
+  if(c.driverId&& !available.some(m=>m.memberId===c.driverId)){const o=add(driver,'option','기존 배정 회원 (현재 선택 불가)');o.value=c.driverId;}
+  driver.value=c.driverId??'';
+  const riders=add(f,'div');add(riders,'strong','탑승 회원 선택');const boxes=[];
+  for(const m of available){const l=add(riders,'label'),b=add(l,'input');b.type='checkbox';b.value=m.memberId;b.checked=(c.riderIds??[]).includes(m.memberId);b.style.width='auto';l.append(document.createTextNode(' '+m.name+' · '+m.memberId.slice(0,6)));boxes.push(b);}
+  const missing=(c.riderIds??[]).filter(id=>!available.some(m=>m.memberId===id));
+  const legacy=c.id&&!Array.isArray(c.riderIds);
+  if(legacy)add(f,'small','기존 이름 배정: '+[c.driver,...(c.riders??[])].filter(Boolean).join(', ')+' · 이름 자동 매칭 없이 직접 회원을 선택하세요.');
+  if(missing.length)add(f,'small','현재 선택할 수 없는 기존 탑승 회원 '+missing.length+'명은 저장 시 제외됩니다.');
+  const save=add(f,'button','배정 저장');save.type='submit';f.onsubmit=async e=>{e.preventDefault();if((legacy||missing.length)&&!confirm('기존 이름/선택 불가 회원 배정을 새 선택으로 대체할까요?'))return;save.disabled=true;try{await run(()=>x.saveCar(tripId,{name:name.value,capacity:cap.value,driverId:driver.value,riderIds:boxes.filter(b=>b.checked).map(b=>b.value)},c.id??null));}finally{save.disabled=false;}};
+ };
+ for(const c of data.cars){const a=add(root,'article');add(a,'strong',c.name+' · '+c.capacity+'인승');add(a,'p','운전자: '+(c.driver||'미지정'));add(a,'p','탑승자: '+(c.riders.join(', ')||'미지정'));if(!Array.isArray(c.riderIds))add(a,'small','기존 이름 기반 기록');if(master){carForm(a,c);button(a,'차량 삭제',confirmRemove('차량',()=>x.removeCar(tripId,c.id)));}}
+ if(master)carForm(root);
 }

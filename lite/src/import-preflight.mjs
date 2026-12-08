@@ -14,6 +14,7 @@ export function inspectTripImport(backup,{sourceTripId,groupId,targetTripId}={})
  for(const key of listKeys)if(state[key]!==undefined&&(!Array.isArray(state[key])||state[key].some(x=>!validObject(x))))mark('INVALID_'+key.toUpperCase());
  if(!Array.isArray(state.trips)||!Array.isArray(state.schedules)||!Array.isArray(state.expenses))mark('REQUIRED_ARRAY_MISSING');
  if(issues.length)return {schema:1,mode:'dry-run',ready:false,counts:null,issues};
+ if(backup?.format==='tripoh-core-export'&&backup.complete===false)mark('PARTIAL_EXPORT_NOT_FULL_BACKUP',1,'review');
  const all=k=>state[k]??[];
  const selected=all('trips').filter(t=>t.id===sourceTripId);
  if(selected.length!==1){mark('TRIP_NOT_UNIQUE');return {schema:1,mode:'dry-run',ready:false,counts:null,issues};}

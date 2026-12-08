@@ -2,6 +2,7 @@
 // Limits include base64 overhead. Receipts can be rejected if legibility cannot be retained at the cap.
 export const LIMIT=140000;
 export function validImage(v,receipt=false){const max=receipt?1600:800;return !!v&&typeof v.image==='string'&&v.image.length<=LIMIT&&/^data:image\/(webp|jpeg);base64,[A-Za-z0-9+/=]+$/.test(v.image)&&Number.isInteger(v.width)&&Number.isInteger(v.height)&&v.width>=1&&v.height>=1&&v.width<=max&&v.height<=max;}
+export function recentImages(rows){const millis=x=>x.savedAt?.toMillis?.()??0;return [...rows].sort((a,b)=>millis(b)-millis(a)||Number(b.id)-Number(a.id));}
 export async function compressImage(file,receipt=false){
  if(!file||!/^image\//.test(file.type)||file.size>25*1024*1024)throw Error('25MB 이하 이미지 파일을 선택하세요.');
  const bitmap=await createImageBitmap(file);try{
@@ -19,7 +20,7 @@ export function createMediaStore({db,f,session}){
  const slot=(n,receipt)=>{const x=String(n);if(!(receipt?['1','2','3']:['1','2','3','4','5']).includes(x))throw Error('사진 슬롯 확인');return x;};
  return {
   async list(t,k,receipt=false){await session();const s=await db.getDocsFromServer(db.collection(f,...path(t,k,receipt)));return s.docs.map(d=>({...d.data(),id:d.id})).filter(d=>validImage(d,receipt));},
-  async save(t,k,n,v,receipt=false){await session();if(!validImage(v,receipt))throw Error('압축 이미지 규격 확인');await db.setDoc(db.doc(f,...path(t,k,receipt),slot(n,receipt)),{image:v.image,width:v.width,height:v.height});},
+  async save(t,k,n,v,receipt=false){await session();if(!validImage(v,receipt))throw Error('압축 이미지 규격 확인');await db.setDoc(db.doc(f,...path(t,k,receipt),slot(n,receipt)),{image:v.image,width:v.width,height:v.height,savedAt:db.serverTimestamp()});},
   async remove(t,k,n,receipt=false){await session();await db.deleteDoc(db.doc(f,...path(t,k,receipt),slot(n,receipt)));}
  };
 }

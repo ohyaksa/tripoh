@@ -1,5 +1,5 @@
 import {orderTotals} from './menu-store.mjs';
-import {compressImage} from './media-store.mjs';
+import {compressImage,recentImages} from './media-store.mjs';
 const add=(p,t,s)=>{const e=document.createElement(t);if(s!==undefined)e.textContent=s;p.append(e);return e;};
 const money=n=>Number(n).toLocaleString('ko-KR')+'원';
 function button(p,label,fn,error,active){const b=add(p,'button',label);b.type='button';b.onclick=async()=>{if(!active())return;b.disabled=true;try{await fn();}catch(e){if(active())error(e);}finally{b.disabled=false;}};return b;}
@@ -22,9 +22,10 @@ export function mountMenu({root,api,member,tripId,schedule,error,active}){
 export function mountMedia({root,api,tripId,key,receipt=false,writable,error,active}){
  const store=api.media,max=receipt?3:5,d=add(root,'details');add(d,'summary',receipt?'영수증 (최대 3장)':'여행 사진 (최대 5장)');const out=add(d,'div');let seq=0;
  async function load(){const stamp=++seq;out.replaceChildren();add(out,'p','이미지 조회 중');const rows=await store.list(tripId,key,receipt);if(!active()||!d.open||stamp!==seq)return;out.replaceChildren();
-  const ordered=[...rows].sort((a,b)=>Number(b.id)-Number(a.id));
-  const gallery=add(out,'div');let idx=0;const image=add(gallery,'img');image.style.cssText='display:block;max-width:100%;max-height:65vh;object-fit:contain';image.alt=receipt?'영수증 압축 이미지':'여행 사진';
+  const ordered=recentImages(rows);
+  const thumbnails=add(out,'div');thumbnails.style.cssText='display:flex;gap:6px;overflow-x:auto';const gallery=add(out,'div');let idx=0;const image=add(gallery,'img');image.style.cssText='display:block;max-width:100%;max-height:65vh;object-fit:contain';image.alt=receipt?'영수증 압축 이미지':'여행 사진';
   const info=add(gallery,'small');const show=()=>{const p=ordered[idx];if(!p){gallery.hidden=true;return;}image.src=p.image;info.textContent=(idx+1)+' / '+ordered.length+' · 슬롯 '+p.id;};show();
+  for(const [i,p] of ordered.slice(0,3).entries()){const b=add(thumbnails,'button');b.type='button';b.style.cssText='padding:2px;min-width:64px;background:white';b.setAttribute('aria-label','사진 '+(i+1)+' 확대');const im=add(b,'img');im.src=p.image;im.alt='사진 '+(i+1);im.style.cssText='width:64px;height:64px;object-fit:cover;display:block';b.onclick=()=>{idx=i;show();};}
   if(ordered.length>1){button(gallery,'이전',()=>{idx=(idx+ordered.length-1)%ordered.length;show()},error,active);button(gallery,'다음',()=>{idx=(idx+1)%ordered.length;show()},error,active);}
   if(writable&&ordered.length)button(gallery,'표시 이미지 삭제',async()=>{if(confirm('이미지를 삭제할까요?')){await store.remove(tripId,key,ordered[idx].id,receipt);await load();}},error,active);
   if(!rows.length)add(out,'p','등록된 이미지 없음');

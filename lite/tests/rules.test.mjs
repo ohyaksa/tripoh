@@ -1,6 +1,6 @@
 // Execute only against the local Firestore Emulator. No production credentials.
 import {initializeTestEnvironment,assertSucceeds,assertFails} from '@firebase/rules-unit-testing';
-import {doc,getDoc,getDocs,collection,setDoc,updateDoc,deleteDoc,query,where} from 'firebase/firestore';
+import {doc,getDoc,getDocs,collection,setDoc,updateDoc,deleteDoc,query,where,serverTimestamp} from 'firebase/firestore';
 import {readFile} from 'node:fs/promises';
 import test from 'node:test';
 const env=await initializeTestEnvironment({projectId:'demo-tripoh-lite',firestore:{rules:await readFile(new URL('../firestore.rules',import.meta.url),'utf8')}});
@@ -200,4 +200,19 @@ try{
   await assertFails(getDoc(ph(guest,nextKey)));
  });
  await test('V29.2 공유 지도 분류 필드만 허용',async()=>{const p=doc(master,'sharedTrips','8'.repeat(48));await assertSucceeds(setDoc(p,{...share,trip:{...share.trip,scope:'domestic'}}));await assertSucceeds(setDoc(p,{...share,trip:{...share.trip,scope:'overseas'}}));await assertFails(setDoc(p,{...share,trip:{...share.trip,scope:'invalid'}}));await assertFails(setDoc(p,{...share,trip:{...share.trip,scope:'domestic',groupId:'private'}}));await assertSucceeds(deleteDoc(p));});
+ await test('V30 차량 ID 배정 및 사진 저장 시각 제약',async()=>{
+  const c=f=>doc(f,'trips','v26-a','cars','v30-car');
+  const v={name:'가상 차량',capacity:3,driver:'마스터',riders:['회원'],driverId:'master',riderIds:[memberData.memberId]};
+  await assertSucceeds(setDoc(c(master),v));
+  await assertSucceeds(getDoc(c(member)));
+  await assertFails(updateDoc(c(member),{driverId:memberData.memberId}));
+  await assertFails(setDoc(c(master),{...v,driverId:memberData.memberId}));
+  await assertFails(setDoc(c(master),{...v,riders:['회원','회원'],riderIds:[memberData.memberId,memberData.memberId]}));
+  const p=f=>doc(f,'trips','v26-a','schedules','s1','photos','5');
+  const photo={image:'data:image/webp;base64,YQ==',width:800,height:600};
+  await assertSucceeds(setDoc(p(master),{...photo,savedAt:serverTimestamp()}));
+  await assertFails(setDoc(p(master),{...photo,savedAt:new Date(0)}));
+  await assertFails(setDoc(p(member),{...photo,savedAt:serverTimestamp()}));
+  await assertSucceeds(getDoc(p(member)));
+ });
 }finally{await env.cleanup();}
