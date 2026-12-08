@@ -1,6 +1,6 @@
 // Execute only against the local Firestore Emulator. No production credentials.
 import {initializeTestEnvironment,assertSucceeds,assertFails} from '@firebase/rules-unit-testing';
-import {doc,getDoc,getDocs,collection,setDoc,updateDoc,deleteDoc,query,where,serverTimestamp} from 'firebase/firestore';
+import {doc,getDoc,getDocs,collection,setDoc,updateDoc,deleteDoc,query,where,serverTimestamp,writeBatch} from 'firebase/firestore';
 import {readFile} from 'node:fs/promises';
 import test from 'node:test';
 const env=await initializeTestEnvironment({projectId:'demo-tripoh-lite',firestore:{rules:await readFile(new URL('../firestore.rules',import.meta.url),'utf8')}});
@@ -232,5 +232,20 @@ try{
   await assertFails(setDoc(doc(master,'trips','v26-a','menus','s1'),{open:true}));
   await assertSucceeds(updateDoc(t(master),{status:'완료 대기중'}));
   await assertSucceeds(updateDoc(s(master),{budget:2500}));
+ });
+ await test('V33 새 여행 원자적 복구 및 기존 경로 권한 보존',async()=>{
+  const t={groupId:groupA,name:'가상 복구',region:'지역',scope:'domestic',area:'',country:'',start:'2027-01-01',end:'2027-01-02',people:2,status:'계획중'};
+  const s={day:1,time:'09:00',place:'가상',category:'식당',budgetCategory:'식당',budget:100,address:'',phone:'',lat:null,lng:null,memo:'',expenseMemo:'',done:false};
+  const e={stage:'여행중',cat:'식당',place:'가상',amount:100,scheduleId:'s1',memo:'',authorMemberId:memberData.memberId};
+  const p=(f,id,...r)=>doc(f,'trips',id,...r);
+  const build=(f,id,expense=e)=>{const b=writeBatch(f);b.set(p(f,id),t);b.set(p(f,id,'schedules','s1'),s);b.set(p(f,id,'expenses','e1'),expense);return b;};
+  await assertFails(setDoc(p(master,'orphan','schedules','s1'),s));
+  await assertFails(build(member,'member-restore').commit());
+  await assertFails(build(master,'failed-restore',{...e,scheduleId:'missing'}).commit());
+  await assertSucceeds(build(master,'valid-restore').commit());
+  await assertSucceeds(getDoc(p(member,'valid-restore','expenses','e1')));
+  await assertFails(getDoc(p(outsider,'valid-restore','expenses','e1')));
+  await assertSucceeds(updateDoc(p(master,'valid-restore'),{status:'여행완료'}));
+  const forbidden=writeBatch(master);forbidden.update(p(master,'valid-restore'),{status:'완료 대기중'});forbidden.set(p(master,'valid-restore','schedules','s2'),s);await assertFails(forbidden.commit());
  });
 }finally{await env.cleanup();}

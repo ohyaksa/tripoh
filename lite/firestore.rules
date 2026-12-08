@@ -98,6 +98,11 @@ service cloud.firestore {
    let d = get(tripPath(t)).data;
    return d.get('archived',false)==false && d.status!='여행완료';
   }
+  // Atomic restore: new root must be created in the same transaction. Never reopen an existing root implicitly.
+  function newEditableTrip(t) {
+   return !exists(tripPath(t)) && existsAfter(tripPath(t))
+    && getAfter(tripPath(t)).data.get('archived',false)==false && getAfter(tripPath(t)).data.status!='여행완료';
+  }
   function validTripStatus(d,o) {
    return o.status!='여행완료' || (d.status=='완료 대기중' && d.diff(o).affectedKeys().hasOnly(['status']));
   }
@@ -177,12 +182,13 @@ service cloud.firestore {
    match /notices/{noticeId} {
     allow get,list: if tripAccess(tripId);
     // Five fixed slots keep the maximum at five even with concurrent writes.
-    allow create,update: if master() && editableTrip(tripId) && noticeId in ['1','2','3','4','5'] && noticeShape(request.resource.data);
+    allow create: if master() && (editableTrip(tripId) || newEditableTrip(tripId)) && noticeId in ['1','2','3','4','5'] && noticeShape(request.resource.data);
+    allow update: if master() && editableTrip(tripId) && noticeId in ['1','2','3','4','5'] && noticeShape(request.resource.data);
     allow delete: if master() && editableTrip(tripId);
    }
    match /checklists/{itemId} {
     allow get,list: if tripAccess(tripId);
-    allow create: if master() && editableTrip(tripId) && idOk(itemId) && checkShape(request.resource.data);
+    allow create: if master() && (editableTrip(tripId) || newEditableTrip(tripId)) && idOk(itemId) && checkShape(request.resource.data);
     allow update: if checkShape(request.resource.data) && (
       (master() && editableTrip(tripId)) ||
       (editableTrip(tripId) && tripAccess(tripId) && ownsTripIdentity(tripId,resource.data.assignee) && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['done'])));
@@ -196,7 +202,8 @@ service cloud.firestore {
    }
    match /cars/{carId} {
     allow get,list: if tripAccess(tripId);
-    allow create,update: if master() && editableTrip(tripId) && idOk(carId) && carShape(request.resource.data);
+    allow create: if master() && (editableTrip(tripId) || newEditableTrip(tripId)) && idOk(carId) && carShape(request.resource.data);
+    allow update: if master() && editableTrip(tripId) && idOk(carId) && carShape(request.resource.data);
     allow delete: if master() && editableTrip(tripId);
    }
    function menuPath(s) { return /databases/$(database)/documents/trips/$(tripId)/menus/$(s); }
@@ -260,7 +267,8 @@ service cloud.firestore {
    }
    match /schedules/{scheduleId} {
     allow get,list: if tripAccess(tripId);
-    allow create,update: if master() && editableTrip(tripId) && idOk(scheduleId) && scheduleShape(request.resource.data);
+    allow create: if master() && (editableTrip(tripId) || newEditableTrip(tripId)) && idOk(scheduleId) && scheduleShape(request.resource.data);
+    allow update: if master() && editableTrip(tripId) && idOk(scheduleId) && scheduleShape(request.resource.data);
     match /photos/{slot} {
      allow get,list: if tripAccess(tripId);
      allow create,update: if master() && editableTrip(tripId) && exists(schedulePath(tripId,scheduleId)) && slot in ['1','2','3','4','5'] && photoShape(request.resource.data) && request.resource.data.width <= 800 && request.resource.data.height <= 800;
@@ -271,6 +279,8 @@ service cloud.firestore {
     allow get,list: if tripAccess(tripId);
     allow create: if editableTrip(tripId) && idOk(expenseId) && expenseShape(request.resource.data) && request.resource.data.get('archived',false)==false
      && ((master() && (request.resource.data.scheduleId == '' || linked(tripId,request.resource.data))) || ownAllowedExpense(tripId,request.resource.data));
+    allow create: if master() && newEditableTrip(tripId) && idOk(expenseId) && expenseShape(request.resource.data)
+      && (request.resource.data.scheduleId=='' || existsAfter(schedulePath(tripId,request.resource.data.scheduleId)));
     allow update: if editableTrip(tripId) && expenseShape(request.resource.data)
      && request.resource.data.authorMemberId == resource.data.authorMemberId
      && ((master() && (request.resource.data.scheduleId == '' || linked(tripId,request.resource.data)))

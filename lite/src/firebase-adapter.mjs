@@ -1,3 +1,4 @@
+import {createCoreRestoreStore} from './restore-store.mjs';
 import {createBackupStore} from './backup-store.mjs';
 import {createShareStore} from './share-store.mjs';
 import {createMenuStore} from './menu-store.mjs';
@@ -24,6 +25,7 @@ export async function connect(config){
   }
   async function requireMaster(){if((await session()).role!=='master')throw Error('마스터만 가능');}
   return {
+    restore:createCoreRestoreStore({db,f,session,randomId}),
     backup:createBackupStore({db,f,session}),
     menus:createMenuStore({db,f,session,randomId}),
     media:createMediaStore({db,f,session}),
