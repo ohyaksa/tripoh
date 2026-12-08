@@ -215,4 +215,22 @@ try{
   await assertFails(setDoc(p(member),{...photo,savedAt:serverTimestamp()}));
   await assertSucceeds(getDoc(p(member)));
  });
+ await test('V32 완료 여행 읽기 유지, 모든 변경 차단 및 명시적 재개방',async()=>{
+  const t=f=>doc(f,'trips','v26-a'),s=f=>doc(f,'trips','v26-a','schedules','s1'),e=f=>doc(f,'trips','v26-a','expenses','e1');
+  await assertSucceeds(updateDoc(t(master),{status:'여행완료'}));
+  await assertSucceeds(getDoc(s(member)));
+  await assertFails(updateDoc(s(master),{budget:100}));
+  await assertFails(updateDoc(e(master),{amount:1}));
+  await assertFails(updateDoc(e(member),{amount:1}));
+  await assertFails(updateDoc(t(master),{name:'변경'}));
+  await assertFails(updateDoc(t(master),{archived:true,shareEpoch:2}));
+  await assertFails(updateDoc(t(master),{status:'완료 대기중',name:'변경'}));
+  await assertFails(updateDoc(t(member),{status:'완료 대기중'}));
+  await assertFails(setDoc(doc(master,'trips','v26-a','notices','1'),{title:'x',body:'x',date:'2027-04-01'}));
+  await assertFails(updateDoc(doc(master,'trips','v26-a','cars','v30-car'),{capacity:5}));
+  await assertFails(deleteDoc(doc(master,'trips','v26-a','schedules','s1','photos','5')));
+  await assertFails(setDoc(doc(master,'trips','v26-a','menus','s1'),{open:true}));
+  await assertSucceeds(updateDoc(t(master),{status:'완료 대기중'}));
+  await assertSucceeds(updateDoc(s(master),{budget:2500}));
+ });
 }finally{await env.cleanup();}

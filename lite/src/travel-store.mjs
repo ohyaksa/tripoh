@@ -29,6 +29,7 @@ export function createTravelStore({db,f,session,randomId}){
  const create=async(r,d)=>db.runTransaction(f,async tx=>{if((await tx.get(r)).exists())throw Error('중복 ID');tx.set(r,d);});
  return {
   watchCore(t,baseline,onChange,onError){return watchTripCore({db,f,t:id(t),baseline,onChange,onError});},
+  async setCompleted(t,complete){await master();const r=doc('trips',id(t));await db.runTransaction(f,async tx=>{const s=await tx.get(r);if(!s.exists()||s.data().archived===true)throw Error('활성 여행 없음');const old=s.data().status;if(complete){if(old==='여행완료')return;tx.update(r,{status:'여행완료'});}else{if(old!=='여행완료')throw Error('완료된 여행만 재개방할 수 있습니다.');tx.update(r,{status:'완료 대기중'});}});},
   async archiveTrip(t,archived){await master();const r=doc('trips',id(t));await db.runTransaction(f,async tx=>{const s=await tx.get(r);if(!s.exists())throw Error('여행 없음');const v=s.data(),next=archived===true;if((v.archived===true)===next)return;tx.update(r,{archived:next,shareEpoch:(v.shareEpoch??0)+(next?1:0)});});},
   async archiveRecord(t,k,kind,archived){await master();if(!['schedules','expenses'].includes(kind))throw Error('자료 유형 확인');const trip=await parent(t);if(trip.archived===true)throw Error('여행을 먼저 복구하세요.');await db.updateDoc(doc('trips',id(t),kind,id(k)),{archived:archived===true});},
   async listTrips(){const u=await session(),c=col('trips');return list(u.role==='master'?c:db.query(c,db.where('groupId','==',id(u.groupId))));},

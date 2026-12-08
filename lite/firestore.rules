@@ -94,6 +94,13 @@ service cloud.firestore {
   // V26 trip-scoped repository. Only master manages trips and schedules until representative policy is finalized.
   function tripPath(t) { return /databases/$(database)/documents/trips/$(t); }
   function liveTrip(t) { return exists(tripPath(t)) && get(tripPath(t)).data.get('archived',false) == false; }
+  function editableTrip(t) {
+   let d = get(tripPath(t)).data;
+   return d.get('archived',false)==false && d.status!='여행완료';
+  }
+  function validTripStatus(d,o) {
+   return o.status!='여행완료' || (d.status=='완료 대기중' && d.diff(o).affectedKeys().hasOnly(['status']));
+  }
   function archiveFields(d) { return d.get('archived',false) is bool; }
   function tripEpoch(d) { return d.get('shareEpoch',0); }
   function validTripArchive(d,o) {
@@ -136,15 +143,15 @@ service cloud.firestore {
   function schedulePath(t,s) { return /databases/$(database)/documents/trips/$(t)/schedules/$(s); }
   function linked(t,d) { return d.scheduleId != '' && exists(schedulePath(t,d.scheduleId)); }
   function ownAllowedExpense(t,d) {
-   return google() && liveTrip(t) && groupMember(get(tripPath(t)).data.groupId)
+   return google() && editableTrip(t) && groupMember(get(tripPath(t)).data.groupId)
     && d.get('archived',false)==false && d.authorMemberId == get(memberPath()).data.memberId
     && linked(t,d) && get(schedulePath(t,d.scheduleId)).data.get('archived',false)==false && get(schedulePath(t,d.scheduleId)).data.budget >= 1
     && d.cat == get(schedulePath(t,d.scheduleId)).data.budgetCategory;
   }
   match /trips/{tripId} {
    allow get,list: if master() || (google() && groupMember(resource.data.groupId));
-   allow create: if master() && idOk(tripId) && tripShape(request.resource.data) && request.resource.data.get('archived',false)==false && tripEpoch(request.resource.data)==0;
-   allow update: if master() && tripShape(request.resource.data) && request.resource.data.groupId == resource.data.groupId && validTripArchive(request.resource.data,resource.data);
+   allow create: if master() && idOk(tripId) && tripShape(request.resource.data) && request.resource.data.get('archived',false)==false && tripEpoch(request.resource.data)==0 && request.resource.data.status!='여행완료';
+   allow update: if master() && tripShape(request.resource.data) && request.resource.data.groupId == resource.data.groupId && validTripArchive(request.resource.data,resource.data) && validTripStatus(request.resource.data,resource.data);
    // Whole-trip removal and cross-group transfer intentionally denied until explicit safe cascade design.
    function ownsTripIdentity(t,m) {
     return (master() && m == 'master') || (google() && exists(tripPath(t)) && groupMember(get(tripPath(t)).data.groupId) && get(memberPath()).data.memberId == m);
@@ -170,38 +177,38 @@ service cloud.firestore {
    match /notices/{noticeId} {
     allow get,list: if tripAccess(tripId);
     // Five fixed slots keep the maximum at five even with concurrent writes.
-    allow create,update: if master() && exists(tripPath(tripId)) && noticeId in ['1','2','3','4','5'] && noticeShape(request.resource.data);
-    allow delete: if master() && exists(tripPath(tripId));
+    allow create,update: if master() && editableTrip(tripId) && noticeId in ['1','2','3','4','5'] && noticeShape(request.resource.data);
+    allow delete: if master() && editableTrip(tripId);
    }
    match /checklists/{itemId} {
     allow get,list: if tripAccess(tripId);
-    allow create: if master() && exists(tripPath(tripId)) && idOk(itemId) && checkShape(request.resource.data);
+    allow create: if master() && editableTrip(tripId) && idOk(itemId) && checkShape(request.resource.data);
     allow update: if checkShape(request.resource.data) && (
-      (master() && exists(tripPath(tripId))) ||
-      (liveTrip(tripId) && tripAccess(tripId) && ownsTripIdentity(tripId,resource.data.assignee) && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['done'])));
-    allow delete: if master() && exists(tripPath(tripId));
+      (master() && editableTrip(tripId)) ||
+      (editableTrip(tripId) && tripAccess(tripId) && ownsTripIdentity(tripId,resource.data.assignee) && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['done'])));
+    allow delete: if master() && editableTrip(tripId);
    }
    match /personalChecks/{memberId}/items/{itemId} {
     allow get,list: if tripAccess(tripId) && ownsTripIdentity(tripId,memberId);
-    allow create,update: if liveTrip(tripId) && tripAccess(tripId) && ownsTripIdentity(tripId,memberId) && idOk(itemId)
+    allow create,update: if editableTrip(tripId) && tripAccess(tripId) && ownsTripIdentity(tripId,memberId) && idOk(itemId)
       && checkShape(request.resource.data) && request.resource.data.assignee == memberId;
-    allow delete: if liveTrip(tripId) && tripAccess(tripId) && ownsTripIdentity(tripId,memberId);
+    allow delete: if editableTrip(tripId) && tripAccess(tripId) && ownsTripIdentity(tripId,memberId);
    }
    match /cars/{carId} {
     allow get,list: if tripAccess(tripId);
-    allow create,update: if master() && exists(tripPath(tripId)) && idOk(carId) && carShape(request.resource.data);
-    allow delete: if master() && exists(tripPath(tripId));
+    allow create,update: if master() && editableTrip(tripId) && idOk(carId) && carShape(request.resource.data);
+    allow delete: if master() && editableTrip(tripId);
    }
    function menuPath(s) { return /databases/$(database)/documents/trips/$(tripId)/menus/$(s); }
    function itemPath(s,i) { return /databases/$(database)/documents/trips/$(tripId)/menus/$(s)/items/$(i); }
    function foodSchedule(s) {
-    return liveTrip(tripId) && exists(schedulePath(tripId,s)) && get(schedulePath(tripId,s)).data.get('archived',false)==false && get(schedulePath(tripId,s)).data.budgetCategory in ['식당','카페/간식'];
+    return editableTrip(tripId) && exists(schedulePath(tripId,s)) && get(schedulePath(tripId,s)).data.get('archived',false)==false && get(schedulePath(tripId,s)).data.budgetCategory in ['식당','카페/간식'];
    }
    function menuOpen(s) {
     let t = get(tripPath(tripId)).data;
     let schedule = get(schedulePath(tripId,s)).data;
     let menu = get(menuPath(s)).data;
-    return t.get('archived',false)==false && schedule.get('archived',false)==false && menu.open == true;
+    return t.get('archived',false)==false && t.status!='여행완료' && schedule.get('archived',false)==false && menu.open == true;
    }
    function memberOrderIdentity(m,name) {
     let identity = get(memberPath()).data;
@@ -249,22 +256,22 @@ service cloud.firestore {
    function receiptWrite(e) {
     let expense = get(expensePath(e)).data;
     return expense.get('archived',false)==false
-      && ((master() && liveTrip(tripId)) || ownAllowedExpense(tripId,expense));
+      && ((master() && editableTrip(tripId)) || ownAllowedExpense(tripId,expense));
    }
    match /schedules/{scheduleId} {
     allow get,list: if tripAccess(tripId);
-    allow create,update: if master() && exists(tripPath(tripId)) && idOk(scheduleId) && scheduleShape(request.resource.data);
+    allow create,update: if master() && editableTrip(tripId) && idOk(scheduleId) && scheduleShape(request.resource.data);
     match /photos/{slot} {
      allow get,list: if tripAccess(tripId);
-     allow create,update: if master() && exists(schedulePath(tripId,scheduleId)) && slot in ['1','2','3','4','5'] && photoShape(request.resource.data) && request.resource.data.width <= 800 && request.resource.data.height <= 800;
-     allow delete: if master() && exists(schedulePath(tripId,scheduleId));
+     allow create,update: if master() && editableTrip(tripId) && exists(schedulePath(tripId,scheduleId)) && slot in ['1','2','3','4','5'] && photoShape(request.resource.data) && request.resource.data.width <= 800 && request.resource.data.height <= 800;
+     allow delete: if master() && editableTrip(tripId) && exists(schedulePath(tripId,scheduleId));
     }
    }
    match /expenses/{expenseId} {
     allow get,list: if tripAccess(tripId);
-    allow create: if liveTrip(tripId) && idOk(expenseId) && expenseShape(request.resource.data) && request.resource.data.get('archived',false)==false
+    allow create: if editableTrip(tripId) && idOk(expenseId) && expenseShape(request.resource.data) && request.resource.data.get('archived',false)==false
      && ((master() && (request.resource.data.scheduleId == '' || linked(tripId,request.resource.data))) || ownAllowedExpense(tripId,request.resource.data));
-    allow update: if liveTrip(tripId) && expenseShape(request.resource.data)
+    allow update: if editableTrip(tripId) && expenseShape(request.resource.data)
      && request.resource.data.authorMemberId == resource.data.authorMemberId
      && ((master() && (request.resource.data.scheduleId == '' || linked(tripId,request.resource.data)))
       || (ownAllowedExpense(tripId,resource.data) && ownAllowedExpense(tripId,request.resource.data)
