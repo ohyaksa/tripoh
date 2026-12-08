@@ -59,7 +59,76 @@ service cloud.firestore {
     && request.resource.data.notices is list && request.resource.data.stats is map;
    allow delete: if master();
   }
-  // No broad fallback access, no private travel data read/write until the actual travel schema is integrated.
+  // V26 trip-scoped repository. Only master manages trips and schedules until representative policy is finalized.
+  function tripPath(t) { return /databases/$(database)/documents/trips/$(t); }
+  function tripAccess(t) {
+   return master() || (google() && exists(tripPath(t)) && groupMember(get(tripPath(t)).data.groupId));
+  }
+  function idOk(v) { return v is string && v.matches('^[-_a-zA-Z0-9]{1,128}  match /{document=**} { allow read, write: if false; }
+ }
+}
+); }
+  function textOk(v,n) { return v is string && v.size() <= n; }
+  function moneyOk(v) { return v is int && v >= 0 && v <= 1000000000000; }
+  function dateOk(v) { return v is string && v.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}  match /{document=**} { allow read, write: if false; }
+ }
+}
+); }
+  function tripShape(d) {
+   return d.keys().hasAll(['groupId','name','region','scope','area','country','start','end','people','status'])
+    && d.keys().hasOnly(['groupId','name','region','scope','area','country','start','end','people','status'])
+    && idOk(d.groupId) && exists(/databases/$(database)/documents/groups/$(d.groupId))
+    && textOk(d.name,160) && d.name.size()>0 && textOk(d.region,160)
+    && d.scope in ['domestic','overseas','kr'] && textOk(d.area,80) && textOk(d.country,80)
+    && dateOk(d.start) && dateOk(d.end) && d.people is int && d.people > 0 && d.people <= 1000
+    && d.status in ['계획중','여행중','완료 대기중','완료대기중','여행완료'];
+  }
+  function scheduleShape(d) {
+   return d.keys().hasAll(['day','time','place','category','budgetCategory','budget','address','phone','lat','lng','memo','expenseMemo','done'])
+    && d.keys().hasOnly(['day','time','place','category','budgetCategory','budget','address','phone','lat','lng','memo','expenseMemo','done'])
+    && d.day is int && d.day >= 1 && d.day <= 366 && textOk(d.time,12)
+    && textOk(d.place,160) && d.place.size()>0 && textOk(d.category,80) && textOk(d.budgetCategory,80)
+    && moneyOk(d.budget) && textOk(d.address,300) && textOk(d.phone,60) && textOk(d.memo,2000) && textOk(d.expenseMemo,2000)
+    && ((d.lat == null && d.lng == null) || (d.lat is number && d.lng is number && d.lat >= -90 && d.lat <= 90 && d.lng >= -180 && d.lng <= 180))
+    && d.done is bool;
+  }
+  function expenseShape(d) {
+   return d.keys().hasAll(['stage','cat','place','amount','scheduleId','memo','authorMemberId'])
+    && d.keys().hasOnly(['stage','cat','place','amount','scheduleId','memo','authorMemberId'])
+    && textOk(d.stage,40) && textOk(d.cat,80) && textOk(d.place,160) && d.place.size()>0
+    && moneyOk(d.amount) && (d.scheduleId == '' || idOk(d.scheduleId))
+    && textOk(d.memo,2000) && idOk(d.authorMemberId);
+  }
+  function schedulePath(t,s) { return /databases/$(database)/documents/trips/$(t)/schedules/$(s); }
+  function linked(t,d) { return d.scheduleId != '' && exists(schedulePath(t,d.scheduleId)); }
+  function ownAllowedExpense(t,d) {
+   return google() && exists(tripPath(t)) && groupMember(get(tripPath(t)).data.groupId)
+    && d.authorMemberId == get(memberPath()).data.memberId
+    && linked(t,d) && get(schedulePath(t,d.scheduleId)).data.budget >= 1
+    && d.cat == get(schedulePath(t,d.scheduleId)).data.budgetCategory;
+  }
+  match /trips/{tripId} {
+   allow get,list: if master() || (google() && groupMember(resource.data.groupId));
+   allow create: if master() && idOk(tripId) && tripShape(request.resource.data);
+   allow update: if master() && tripShape(request.resource.data) && request.resource.data.groupId == resource.data.groupId;
+   // Whole-trip removal and cross-group transfer intentionally denied until explicit safe cascade design.
+   match /schedules/{scheduleId} {
+    allow get,list: if tripAccess(tripId);
+    allow create,update: if master() && exists(tripPath(tripId)) && idOk(scheduleId) && scheduleShape(request.resource.data);
+   }
+   match /expenses/{expenseId} {
+    allow get,list: if tripAccess(tripId);
+    allow create: if exists(tripPath(tripId)) && idOk(expenseId) && expenseShape(request.resource.data)
+     && ((master() && (request.resource.data.scheduleId == '' || linked(tripId,request.resource.data))) || ownAllowedExpense(tripId,request.resource.data));
+    allow update: if exists(tripPath(tripId)) && expenseShape(request.resource.data)
+     && request.resource.data.authorMemberId == resource.data.authorMemberId
+     && ((master() && (request.resource.data.scheduleId == '' || linked(tripId,request.resource.data)))
+      || (ownAllowedExpense(tripId,resource.data) && ownAllowedExpense(tripId,request.resource.data)
+       && request.resource.data.scheduleId == resource.data.scheduleId));
+    // No hard deletion in this development candidate.
+   }
+  }
+  // Default deny for all other paths (notices, photos, orders, checklists, cars pending).
   match /{document=**} { allow read, write: if false; }
  }
 }

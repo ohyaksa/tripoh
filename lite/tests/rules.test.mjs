@@ -1,6 +1,6 @@
 // Execute only against the local Firestore Emulator. No production credentials.
 import {initializeTestEnvironment,assertSucceeds,assertFails} from '@firebase/rules-unit-testing';
-import {doc,getDoc,getDocs,collection,setDoc,updateDoc,deleteDoc} from 'firebase/firestore';
+import {doc,getDoc,getDocs,collection,setDoc,updateDoc,deleteDoc,query,where} from 'firebase/firestore';
 import {readFile} from 'node:fs/promises';
 import test from 'node:test';
 const env=await initializeTestEnvironment({projectId:'demo-tripoh-lite',firestore:{rules:await readFile(new URL('../firestore.rules',import.meta.url),'utf8')}});
@@ -42,5 +42,45 @@ try{
   await assertFails(deleteDoc(doc(member,'sharedTrips',token)));
   await assertSucceeds(deleteDoc(doc(master,'sharedTrips',token)));
   await assertFails(getDoc(doc(guest,'sharedTrips',token)));
+ });
+
+ await test('V26 여행 그룹 분리와 연결 일정 지출 권한',async()=>{
+  const t={groupId:groupA,name:'가상 여행',region:'지역',scope:'domestic',area:'',country:'대한민국',start:'2027-04-01',end:'2027-04-03',people:3,status:'계획중'};
+  const schedule={day:1,time:'09:00',place:'가상 식당',category:'식당',budgetCategory:'식당',budget:2000,address:'',phone:'',lat:null,lng:null,memo:'',expenseMemo:'',done:false};
+  const expense={stage:'여행중',cat:'식당',place:'가상 식당',amount:1200,scheduleId:'s1',memo:'',authorMemberId:memberData.memberId};
+  const path=(f,...p)=>doc(f,'trips',...p);
+  await assertSucceeds(setDoc(path(master,'v26-a'),t));
+  await assertSucceeds(setDoc(path(master,'v26-b'),{...t,groupId:groupB}));
+  await assertFails(setDoc(path(member,'forged'),t));
+  await assertFails(updateDoc(path(master,'v26-a'),{groupId:groupB}));
+  await assertSucceeds(getDoc(path(member,'v26-a')));
+  await assertFails(getDoc(path(member,'v26-b')));
+  await assertFails(getDoc(path(outsider,'v26-a')));
+  await assertFails(getDoc(path(wrongUid,'v26-a')));
+  await assertFails(getDoc(path(guest,'v26-a')));
+  await assertSucceeds(getDocs(query(collection(member,'trips'),where('groupId','==',groupA))));
+  await assertFails(getDocs(collection(member,'trips')));
+  await assertSucceeds(setDoc(path(master,'v26-a','schedules','s1'),schedule));
+  await assertSucceeds(setDoc(path(master,'v26-a','schedules','zero'),{...schedule,budget:0}));
+  await assertSucceeds(setDoc(path(master,'v26-b','schedules','other'),schedule));
+  await assertFails(updateDoc(path(member,'v26-a','schedules','s1'),{budget:5000}));
+  await assertFails(getDoc(path(member,'v26-b','schedules','other')));
+  await assertSucceeds(setDoc(path(member,'v26-a','expenses','e1'),expense));
+  await assertSucceeds(updateDoc(path(member,'v26-a','expenses','e1'),{amount:1500}));
+  await assertFails(setDoc(path(member,'v26-a','expenses','wrong-author'),{...expense,authorMemberId:'forged'}));
+  await assertFails(setDoc(path(member,'v26-a','expenses','zero'),{...expense,scheduleId:'zero'}));
+  await assertFails(setDoc(path(member,'v26-a','expenses','cross'),{...expense,scheduleId:'other'}));
+  await assertFails(setDoc(path(member,'v26-a','expenses','unlinked'),{...expense,scheduleId:''}));
+  await assertFails(setDoc(path(member,'v26-a','expenses','wrong-cat'),{...expense,cat:'쇼핑'}));
+  await assertFails(updateDoc(path(member,'v26-a','expenses','e1'),{scheduleId:'zero'}));
+  await assertFails(setDoc(path(member,'v26-b','expenses','e1'),{...expense,scheduleId:'other'}));
+  await assertSucceeds(setDoc(path(master,'v26-a','expenses','m1'),{...expense,scheduleId:'',authorMemberId:'master'}));
+  await assertFails(updateDoc(path(member,'v26-a','expenses','m1'),{amount:1}));
+  await assertFails(deleteDoc(path(member,'v26-a','expenses','e1')));
+  await assertFails(deleteDoc(path(master,'v26-a')));
+  await assertSucceeds(updateDoc(doc(master,'members',memberData.email),{active:false}));
+  await assertFails(getDoc(path(member,'v26-a')));
+  await assertFails(updateDoc(path(member,'v26-a','expenses','e1'),{amount:1}));
+  await assertSucceeds(updateDoc(doc(master,'members',memberData.email),{active:true}));
  });
 }finally{await env.cleanup();}
