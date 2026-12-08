@@ -83,4 +83,36 @@ try{
   await assertFails(updateDoc(path(member,'v26-a','expenses','e1'),{amount:1}));
   await assertSucceeds(updateDoc(doc(master,'members',memberData.email),{active:true}));
  });
+
+ await test('V27 공지·공용 준비물·개인 준비물·차량 권한 및 여행 격리',async()=>{
+  const path=(f,...p)=>doc(f,'trips','v26-a',...p);
+  const n={title:'가상 공지',body:'안내',date:'2027-04-01'};
+  const check={title:'가상 준비물',category:'공용',assignee:memberData.memberId,done:false};
+  const personal={...check,category:'개인'};
+  const car={name:'가상 차량',capacity:3,driver:'A',riders:['B','C']};
+  await assertSucceeds(setDoc(path(master,'notices','1'),n));
+  await assertFails(setDoc(path(master,'notices','6'),n));
+  await assertFails(setDoc(path(master,'notices','2'),{...n,title:'x'.repeat(31)}));
+  await assertSucceeds(getDoc(path(member,'notices','1')));
+  await assertFails(getDoc(path(outsider,'notices','1')));
+  await assertFails(updateDoc(path(member,'notices','1'),{body:'변조'}));
+  await assertSucceeds(setDoc(path(master,'checklists','c1'),check));
+  await assertSucceeds(updateDoc(path(member,'checklists','c1'),{done:true}));
+  await assertFails(updateDoc(path(member,'checklists','c1'),{title:'변조'}));
+  await assertFails(setDoc(path(member,'checklists','c2'),check));
+  await assertSucceeds(setDoc(path(master,'checklists','c2'),{...check,assignee:'other'}));
+  await assertFails(updateDoc(path(member,'checklists','c2'),{done:true}));
+  await assertSucceeds(setDoc(path(member,'personalChecks',memberData.memberId,'items','p1'),personal));
+  await assertSucceeds(getDoc(path(member,'personalChecks',memberData.memberId,'items','p1')));
+  await assertFails(getDoc(path(master,'personalChecks',memberData.memberId,'items','p1')));
+  await assertFails(getDoc(path(outsider,'personalChecks',memberData.memberId,'items','p1')));
+  await assertFails(setDoc(path(member,'personalChecks','other','items','p1'),{...personal,assignee:'other'}));
+  await assertFails(updateDoc(path(member,'personalChecks',memberData.memberId,'items','p1'),{assignee:'other'}));
+  await assertSucceeds(setDoc(path(master,'cars','car1'),car));
+  await assertFails(setDoc(path(master,'cars','car2'),{...car,capacity:2}));
+  await assertSucceeds(getDoc(path(member,'cars','car1')));
+  await assertFails(updateDoc(path(member,'cars','car1'),{capacity:4}));
+  await assertFails(getDoc(path(guest,'cars','car1')));
+  await assertSucceeds(deleteDoc(path(member,'personalChecks',memberData.memberId,'items','p1')));
+ });
 }finally{await env.cleanup();}

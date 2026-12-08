@@ -1,0 +1,5 @@
+# V27 integrated development candidate
+V26 rule syntax repair: JavaScript replacement-string interpolation of regex anchors was the cause, not a permissions failure. The final default deny remains intact.
+Added an actual server-backed travel UI under lite/ with trip, schedule and expense create/update, group access, budget and actual totals and server-sourced redacted share snapshots. No automatic data transfer.
+Added per-trip notices (five fixed slots), shared checklists (master manage, assigned member may change done only), owner-only personal checklists, and master-managed cars with capacity checks. Names in car records are display text, not member identity bindings; do not use them for authorization. Personal checklist is private to its owner, including from other master sessions.
+Remaining: complete V23 UI parity, menus/orders, map/photo/receipt storage, realtime sync, safe trip/schedule/expense deletion, shared live refresh, migration, final group representative policy, production rules approval and master bootstrap. No operational config or deployment.

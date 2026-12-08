@@ -1,0 +1,2 @@
+import test from 'node:test';import assert from 'node:assert/strict';import {totals} from '../src/travel-ui.mjs';
+test('서버 여행 통계, 순수 여행비용 및 혼합 분류',()=>{const a=[{budget:1000,budgetCategory:'식당'},{budget:100,budgetCategory:'쇼핑'}],b=[{amount:800,cat:'식당'},{amount:50,cat:'쇼핑'}];assert.deepEqual(totals(a,b),{budget:1100,actual:850,pureBudget:1000,pureActual:800});assert.equal(totals(a,[{amount:50,cat:'쇼핑·기념품'}]).pureActual,null);});

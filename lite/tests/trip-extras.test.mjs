@@ -1,0 +1,3 @@
+import test from 'node:test';import assert from 'node:assert/strict';import {carData,checkData} from '../src/trip-extras.mjs';
+test('차량 인승과 중복 탑승 방지',()=>{assert.deepEqual(carData({name:'가상차',capacity:3,driver:'A',riders:'B,C'}),{name:'가상차',capacity:3,driver:'A',riders:['B','C']});assert.throws(()=>carData({name:'가상차',capacity:2,driver:'A',riders:'B,C'}));assert.throws(()=>carData({name:'가상차',capacity:3,driver:'A',riders:'A'}));});
+test('준비물은 허용 필드만 저장',()=>{assert.deepEqual(checkData({title:'준비물',category:'공용',assignee:'member-a',done:true,private:'x'}),{title:'준비물',category:'공용',assignee:'member-a',done:true});assert.throws(()=>checkData({title:'',assignee:'member-a'}));});

@@ -64,16 +64,10 @@ service cloud.firestore {
   function tripAccess(t) {
    return master() || (google() && exists(tripPath(t)) && groupMember(get(tripPath(t)).data.groupId));
   }
-  function idOk(v) { return v is string && v.matches('^[-_a-zA-Z0-9]{1,128}  match /{document=**} { allow read, write: if false; }
- }
-}
-); }
+  function idOk(v) { return v is string && v.matches('^[-_a-zA-Z0-9]{1,128}$'); }
   function textOk(v,n) { return v is string && v.size() <= n; }
   function moneyOk(v) { return v is int && v >= 0 && v <= 1000000000000; }
-  function dateOk(v) { return v is string && v.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}  match /{document=**} { allow read, write: if false; }
- }
-}
-); }
+  function dateOk(v) { return v is string && v.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$'); }
   function tripShape(d) {
    return d.keys().hasAll(['groupId','name','region','scope','area','country','start','end','people','status'])
     && d.keys().hasOnly(['groupId','name','region','scope','area','country','start','end','people','status'])
@@ -112,6 +106,48 @@ service cloud.firestore {
    allow create: if master() && idOk(tripId) && tripShape(request.resource.data);
    allow update: if master() && tripShape(request.resource.data) && request.resource.data.groupId == resource.data.groupId;
    // Whole-trip removal and cross-group transfer intentionally denied until explicit safe cascade design.
+   function ownsTripIdentity(t,m) {
+    return (master() && m == 'master') || (google() && exists(tripPath(t)) && groupMember(get(tripPath(t)).data.groupId) && get(memberPath()).data.memberId == m);
+   }
+   function noticeShape(d) {
+    return d.keys().hasAll(['title','body','date']) && d.keys().hasOnly(['title','body','date'])
+      && textOk(d.title,30) && d.title.size()>0 && textOk(d.body,300) && dateOk(d.date);
+   }
+   function checkShape(d) {
+    return d.keys().hasAll(['title','category','assignee','done']) && d.keys().hasOnly(['title','category','assignee','done'])
+      && textOk(d.title,120) && d.title.size()>0 && textOk(d.category,80)
+      && (d.assignee == '' || idOk(d.assignee)) && d.done is bool;
+   }
+   function carShape(d) {
+    return d.keys().hasAll(['name','capacity','driver','riders']) && d.keys().hasOnly(['name','capacity','driver','riders'])
+      && textOk(d.name,80) && d.name.size()>0 && d.capacity is int && d.capacity>=1 && d.capacity<=20
+      && textOk(d.driver,80) && d.riders is list && d.riders.size() <= d.capacity - 1;
+   }
+   match /notices/{noticeId} {
+    allow get,list: if tripAccess(tripId);
+    // Five fixed slots keep the maximum at five even with concurrent writes.
+    allow create,update: if master() && exists(tripPath(tripId)) && noticeId in ['1','2','3','4','5'] && noticeShape(request.resource.data);
+    allow delete: if master() && exists(tripPath(tripId));
+   }
+   match /checklists/{itemId} {
+    allow get,list: if tripAccess(tripId);
+    allow create: if master() && exists(tripPath(tripId)) && idOk(itemId) && checkShape(request.resource.data);
+    allow update: if checkShape(request.resource.data) && (
+      (master() && exists(tripPath(tripId))) ||
+      (tripAccess(tripId) && ownsTripIdentity(tripId,resource.data.assignee) && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['done'])));
+    allow delete: if master() && exists(tripPath(tripId));
+   }
+   match /personalChecks/{memberId}/items/{itemId} {
+    allow get,list: if tripAccess(tripId) && ownsTripIdentity(tripId,memberId);
+    allow create,update: if tripAccess(tripId) && ownsTripIdentity(tripId,memberId) && idOk(itemId)
+      && checkShape(request.resource.data) && request.resource.data.assignee == memberId;
+    allow delete: if tripAccess(tripId) && ownsTripIdentity(tripId,memberId);
+   }
+   match /cars/{carId} {
+    allow get,list: if tripAccess(tripId);
+    allow create,update: if master() && exists(tripPath(tripId)) && idOk(carId) && carShape(request.resource.data);
+    allow delete: if master() && exists(tripPath(tripId));
+   }
    match /schedules/{scheduleId} {
     allow get,list: if tripAccess(tripId);
     allow create,update: if master() && exists(tripPath(tripId)) && idOk(scheduleId) && scheduleShape(request.resource.data);
@@ -128,7 +164,7 @@ service cloud.firestore {
     // No hard deletion in this development candidate.
    }
   }
-  // Default deny for all other paths (notices, photos, orders, checklists, cars pending).
+  // Default deny for all other paths (photos and menu orders pending).
   match /{document=**} { allow read, write: if false; }
  }
 }

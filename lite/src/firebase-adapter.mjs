@@ -1,3 +1,4 @@
+import {createTripExtras} from './trip-extras.mjs';
 import {createTravelStore} from './travel-store.mjs';
 import {canonicalEmail,memberInput,randomId,validToken,checkConfig} from './core.mjs';
 // No project is configured by this package. Pin known modular SDK, not a claim of latest.
@@ -19,6 +20,7 @@ export async function connect(config){
   }
   async function requireMaster(){if((await session()).role!=='master')throw Error('마스터만 가능');}
   return {
+    extras:createTripExtras({db,f,session,randomId}),
     travel:createTravelStore({db,f,session,randomId}),
     watch: cb=>auth.onAuthStateChanged(a,cb),
     login:()=>auth.signInWithPopup(a,new auth.GoogleAuthProvider()),logout:()=>auth.signOut(a),session,

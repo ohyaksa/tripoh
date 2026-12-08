@@ -1,0 +1,77 @@
+import {renderExtras} from './extras-ui.mjs';
+// V27 minimal server-backed travel UI. No local demo fallback. All writes use the V26 repository.
+export const CATEGORIES=['식당','카페/간식','장보기','교통비','숙박비','관광비/입장료','통신/보험비','기념품','쇼핑','지인 선물비용','타인 물건 구입비용','기타비용'];
+const EXCLUDED=new Set(['쇼핑','지인 선물비용','타인 물건 구입비용']);
+export function totals(schedules,expenses){
+ const sum=(a,k)=>a.reduce((n,x)=>n+Number(x[k]||0),0);
+ const mixed=[...schedules.map(x=>x.budgetCategory),...expenses.map(x=>x.cat)].some(x=>['쇼핑·기념품','기념품·쇼핑'].includes(x));
+ return {budget:sum(schedules,'budget'),actual:sum(expenses,'amount'),pureBudget:mixed?null:sum(schedules.filter(x=>!EXCLUDED.has(x.budgetCategory)),'budget'),pureActual:mixed?null:sum(expenses.filter(x=>!EXCLUDED.has(x.cat)),'amount')};
+}
+const node=(tag,text)=>{const e=document.createElement(tag);if(text!==undefined)e.textContent=String(text);return e;};
+const add=(p,t,s)=>{const e=node(t,s);p.append(e);return e;};
+const fmt=n=>n===null?'분류 검토 필요':Number(n).toLocaleString('ko-KR')+'원';
+const options=(values)=>values.map(x=>typeof x==='string'?{value:x,label:x}:x);
+export function mountTravel(root,api,member,{status,isCurrent}){
+ const master=member.role==='master', store=api.travel;
+ let alive=true,seq=0,selected='',loaded=null,tripList=[],groups=[],roster=[];
+ const active=()=>alive&&isCurrent();
+ const error=e=>{if(active())status(e?.message??String(e));};
+ const heading=add(root,'h3','여행 목록'),picker=add(root,'select');picker.setAttribute('aria-label','여행 선택');
+ const listBar=add(root,'div'),detail=add(root,'div'),editor=add(root,'div');
+ function action(p,label,fn){const b=add(p,'button',label);b.type='button';b.onclick=async()=>{b.disabled=true;try{await fn();}catch(e){error(e)}finally{b.disabled=false;}};return b;}
+ function field(form,label,name,value='',choices=null,type='text',required=true){
+  const l=add(form,'label',label);const el=node(choices?'select':'input');el.name=name;el.required=required;
+  if(choices){for(const o of options(choices)){const a=node('option',o.label);a.value=o.value;el.append(a);}if(value!==''&&!Array.from(el.options).some(o=>o.value===String(value))){const a=node('option',String(value));a.value=value;el.append(a);}}
+  else{el.type=type;if(type==='number')el.step='1';}
+  el.value=String(value??'');l.append(el);return el;
+ }
+ function formFor(title,fields,submit){
+  editor.replaceChildren();add(editor,'h3',title);const f=add(editor,'form');const controls=fields(f);const save=add(f,'button','저장');save.type='submit';
+  action(f,'취소',()=>editor.replaceChildren());
+  f.onsubmit=async e=>{e.preventDefault();save.disabled=true;try{if(!active())return;await submit(Object.fromEntries(new FormData(f)),controls);if(!active())return;editor.replaceChildren();await refresh();if(active())status('서버 저장 완료');}catch(err){error(err)}finally{save.disabled=false;}};
+  return controls;
+ }
+ function tripEditor(t){
+  const x=t??{groupId:groups[0]?.id,name:'',region:'',scope:'domestic',start:'',end:'',people:1,status:'계획중'};
+  formFor(t?'여행 수정':'여행 등록',f=>{const g=field(f,'소속 그룹','groupId',x.groupId,groups.map(g=>({value:g.id,label:g.name})));if(t)g.disabled=true;
+   field(f,'여행 제목','name',x.name);field(f,'지역','region',x.region,null,'text',false);field(f,'국내·해외','scope',x.scope,[{value:'domestic',label:'국내'},{value:'overseas',label:'해외'}]);field(f,'국가','country',x.country,null,'text',false);field(f,'세부 지역','area',x.area,null,'text',false);field(f,'출발일','start',x.start,null,'date');field(f,'종료일','end',x.end,null,'date');field(f,'인원','people',x.people,null,'number');field(f,'상태','status',x.status,['계획중','여행중','완료 대기중','여행완료']);},
+   async v=>{if(t)await store.updateTrip(t.id,{...v,groupId:t.groupId});else selected=await store.createTrip(v);});
+ }
+ function scheduleEditor(s){
+  const t=loaded.trip.id,x=s??{day:1,time:'09:00',place:'',category:'식당',budgetCategory:'식당',budget:0};
+  formFor(s?'일정 수정':'일정 추가',f=>{field(f,'일차','day',x.day,null,'number');field(f,'시간','time',x.time,null,'time');field(f,'장소','place',x.place);field(f,'일정 분류','category',x.category,null,'text',false);field(f,'가계부 분류','budgetCategory',x.budgetCategory,CATEGORIES);field(f,'예산(원)','budget',x.budget,null,'number');for(const [label,k] of [['주소','address'],['전화','phone'],['장소 메모','memo'],['지출 메모','expenseMemo']])field(f,label,k,x[k],null,'text',false);field(f,'위도','lat',x.lat,null,'text',false);field(f,'경도','lng',x.lng,null,'text',false);},
+   v=>store.saveSchedule(t,{...v,done:x.done===true},s?.id??null));
+ }
+ function expenseEditor(e){
+  const t=loaded.trip.id,schedules=loaded.schedules.filter(s=>master||s.budget>=1);
+  const x=e??{stage:'여행중',scheduleId:'',cat:'식당',place:'',amount:0,memo:''};
+  formFor(e?'지출 수정':'지출 입력',f=>{
+   field(f,'지출 시기','stage',x.stage,['여행전','여행중','여행후']);
+   const linked=field(f,'연결 일정','scheduleId',x.scheduleId,[{value:'',label:master?'연결 없음':'일정 선택'},...schedules.map(s=>({value:s.id,label:s.day+'일차 '+s.time+' '+s.place}))], 'text',!master);
+   const cat=field(f,'분류','cat',x.cat,CATEGORIES),place=field(f,'장소','place',x.place);
+   function apply(){const s=schedules.find(s=>s.id===linked.value);if(s){if(!Array.from(cat.options).some(o=>o.value===s.budgetCategory)){const o=node('option',s.budgetCategory);o.value=s.budgetCategory;cat.append(o);}cat.value=s.budgetCategory;place.value=s.place;}else if(!master){cat.value='';place.value='';}}
+   linked.onchange=apply;if(e&&!master)linked.disabled=true;if(!master)cat.disabled=true;
+   if(!e&&!master&&schedules.length){linked.value=schedules[0].id;apply();}
+   field(f,'금액(원)','amount',x.amount,null,'number');field(f,'지출 메모','memo',x.memo,null,'text',false);return {linked,cat};
+  },(v,c)=>store.saveExpense(t,{...v,scheduleId:c.linked.value,cat:c.cat.value},e?.id??null));
+ }
+ function render(){
+  detail.replaceChildren();if(!loaded)return;const {trip,schedules,expenses}=loaded;
+  add(detail,'h3',trip.name);add(detail,'p',trip.start+' ~ '+trip.end+' · '+trip.status);
+  if(master)action(detail,'여행 수정',()=>tripEditor(trip));
+  const sum=totals(schedules,expenses);add(detail,'p','예산 '+fmt(sum.budget)+' / 지출 '+fmt(sum.actual)+' / 차액 '+fmt(sum.budget-sum.actual));add(detail,'p','순수 여행비용 '+fmt(sum.pureActual));
+  add(detail,'h3','여행 일정');if(master)action(detail,'일정 추가',()=>scheduleEditor());
+  for(const s of [...schedules].sort((a,b)=>a.day-b.day||a.time.localeCompare(b.time))){
+   const a=add(detail,'article');add(a,'strong',s.day+'일차 '+s.time+' · '+s.place);add(a,'p',s.category+' / 예산 '+fmt(s.budget));if(s.address)add(a,'small',s.address);if(s.memo)add(a,'p',s.memo);if(master)action(a,'일정 수정',()=>scheduleEditor(s));
+  }
+  add(detail,'h3','가계부');if(master||schedules.some(s=>s.budget>=1))action(detail,'지출 입력',()=>expenseEditor());
+  for(const e of expenses){const a=add(detail,'article');add(a,'strong',e.place+' · '+fmt(e.amount));add(a,'small',e.stage+' · '+e.cat);if(e.memo)add(a,'p',e.memo);if(master||(e.authorMemberId===member.memberId&&schedules.some(s=>s.id===e.scheduleId&&s.budget>=1)))action(a,'지출 수정',()=>expenseEditor(e));}
+  add(detail,'h3','카테고리별 통계');for(const c of [...new Set([...CATEGORIES,...schedules.map(s=>s.budgetCategory),...expenses.map(e=>e.cat)])]){const a=schedules.filter(s=>s.budgetCategory===c),b=expenses.filter(e=>e.cat===c);const v=totals(a,b);if(v.budget||v.actual)add(detail,'p',c+' · 예산 '+fmt(v.budget)+' ('+a.length+'건) / 지출 '+fmt(v.actual)+' ('+b.length+'건)');}
+  renderExtras({root:detail,tripId:trip.id,data:loaded.extras,api,member,roster:roster.filter(m=>m.groupId===trip.groupId),reload:()=>select(trip.id),error,active:()=>active()&&selected===trip.id});
+  add(detail,'small','현재 개발판은 여행·일정·지출 삭제, 사진, 지도, 메뉴 주문 화면 연결 전입니다.');
+ }
+ async function select(t){selected=t;const stamp=++seq;loaded=null;detail.replaceChildren();editor.replaceChildren();if(!t||!active())return;add(detail,'p','서버에서 여행 자료 조회 중');try{const [v,extras]=await Promise.all([store.getTrip(t),api.extras.load(t)]);if(active()&&seq===stamp){loaded={...v,extras};render();}}catch(e){if(active()&&seq===stamp){detail.replaceChildren();error(e);}throw e;}}
+ async function refresh(){if(!active())return;const [rows,gs,rs]=await Promise.all([store.listTrips(),master?api.groups():Promise.resolve([]),master?api.list():Promise.resolve([])]);if(!active())return;tripList=rows;groups=gs;roster=rs;picker.replaceChildren();const empty=add(picker,'option','여행 선택');empty.value='';for(const t of rows){const o=add(picker,'option',t.name+' · '+t.start);o.value=t.id;}if(!rows.some(t=>t.id===selected))selected=rows[0]?.id??'';picker.value=selected;await select(selected);}
+ picker.onchange=()=>select(picker.value).catch(()=>{});action(listBar,'여행 새로고침',refresh);if(master)action(listBar,'새 여행 등록',()=>{if(!groups.length)throw Error('회원관리에서 그룹을 먼저 생성하세요.');tripEditor();});
+ return {refresh,clear(){alive=false;seq++;loaded=null;tripList=[];groups=[];roster=[];root.replaceChildren();},async shareSource(){if(!active()||!selected||!master)throw Error('공유할 여행을 선택하세요.');const t=selected,[v,extra]=await Promise.all([store.getTrip(t),api.extras.load(t)]);if(!active()||t!==selected)throw Error('여행 선택 변경됨');return {trips:[v.trip],schedules:v.schedules.map(s=>({...s,tripId:t})),expenses:v.expenses.map(e=>({...e,tripId:t})),notices:extra.notices.map(n=>({...n,tripId:t}))};}};
+}
