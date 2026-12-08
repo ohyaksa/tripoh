@@ -1,12 +1,5 @@
-# TripOh Lite — isolated V24/V25 development candidate
-
-This directory contains the V24 member administration and single-trip read-only sharing modules, and V25 local migration preflight. Not a production app. The original main README and legacy application/data remain untouched. No actual member information, travel data, private keys, or live Firebase configuration is included.
-
-- Google-only sign-in and master-managed email allowlist. Initial master UID must be configured by a trusted administrator in the separately verified development project.
-- Groups, member UID binding, suspension/reinstatement; private travel paths remain denied pending integration.
-- Public share snapshot: selected trip only, opaque 192-bit token, exact document read only. Snapshot, not live sync; no map/photos yet. Review free text before any sharing. Revocation cannot retract copies already downloaded.
-- Preflight reports counts and issue codes only, makes no writes, and never infers ownership. It is not migration authorization.
-- Existing travel app integration, group representative scope, actual Auth, photo storage, and real-device tests are pending.
-- Firebase Spark only; no billing upgrade, production deployment or legacy migration. Do not connect the old V1.5 project.
-- Run `npm test` with Node 22. For the isolated Rules emulator run `npm install --no-audit --no-fund` and `npm run test:rules` with Java 21. Demo project only, no credentials.
-- The PR workflow runs only standard Linux CI, with a time limit, no production secrets or deployment.
+# TripOh V34 — limited integration trial
+New travel program, separate Firebase project tripoh-4566b only (Spark). Existing group-trip-app V1.5 and its data are not migrated or changed. The public Firebase Web SDK configuration is the same as the previously verified Google auth probe; it is not an administrator credential. No private credential or UID is committed.
+Entry: /tripoh/lite/ on GitHub Pages. Prior /tripoh/auth-probe/ stays intact. Google only, master-managed allowlist, trusted administrator must first register system/master.uid in Firebase console; client cannot create this document. Until the reviewed Rules are published, the application remains unable to access Firestore under deny-all. No billing change, Storage, IAM or external paid service.
+Verified baseline V34 CI 48144279226: 43 core tests, 10 Rules suites, fixture browser smoke. Actual Firebase Rules/indexes and first master registration require authorized console action. New travel only, synthetic test data. Kakao embedded map key unconfigured; external navigation links remain available. Existing migration and full restore deferred.
+See docs/V34-release-scope.md and docs/V34-integration-runbook.md.
