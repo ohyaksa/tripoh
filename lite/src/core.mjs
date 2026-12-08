@@ -16,7 +16,7 @@ export const category=v=>categoryAlias[v]??str(v,60);
 // Do not infer ownership of legacy unscoped notices or photos. No receipts, payers, phone numbers, notes, member IDs, internal IDs.
 export function projectShare(state,tripId){
   const t=state.trips?.find(x=>x.id===tripId);if(!t)throw Error('선택 여행 없음');
-  const schedules=(state.schedules??[]).filter(s=>s.tripId===tripId).map(s=>({day:money(s.day),time:str(s.time,12),place:str(s.place),category:str(s.category,60),budgetCategory:category(s.budgetCategory),budget:money(s.budget)})).sort((a,b)=>a.day-b.day||a.time.localeCompare(b.time));
+  const schedules=(state.schedules??[]).filter(s=>s.tripId===tripId).map(s=>({day:money(s.day),time:str(s.time,12),place:str(s.place),category:str(s.category,60),budgetCategory:category(s.budgetCategory),budget:money(s.budget),lat:Number.isFinite(s.lat)&&Math.abs(s.lat)<=90&&Number.isFinite(s.lng)&&Math.abs(s.lng)<=180?s.lat:null,lng:Number.isFinite(s.lat)&&Math.abs(s.lat)<=90&&Number.isFinite(s.lng)&&Math.abs(s.lng)<=180?s.lng:null})).sort((a,b)=>a.day-b.day||a.time.localeCompare(b.time));
   const expenses=(state.expenses??[]).filter(e=>e.tripId===tripId).map(e=>({stage:str(e.stage,30),category:category(e.cat),place:str(e.place),amount:money(e.amount)}));
   const notices=(state.notices??[]).filter(n=>n.tripId===tripId).slice(0,5).map(n=>({title:str(n.title,30),body:str(n.body,300),date:str(n.date,20)}));
   const total=(xs,k)=>xs.reduce((a,x)=>a+x[k],0);

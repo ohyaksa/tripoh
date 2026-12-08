@@ -1,3 +1,4 @@
+import {renderRoute} from './route-weather.mjs';
 import {mountMenu,mountMedia} from './menu-media-ui.mjs';
 import {renderExtras} from './extras-ui.mjs';
 // V27 minimal server-backed travel UI. No local demo fallback. All writes use the V26 repository.
@@ -18,7 +19,7 @@ export function mountTravel(root,api,member,{status,isCurrent}){
  const active=()=>alive&&isCurrent();
  const error=e=>{if(active())status(e?.message??String(e));};
  const heading=add(root,'h3','여행 목록'),picker=add(root,'select');picker.setAttribute('aria-label','여행 선택');
- const listBar=add(root,'div'),detail=add(root,'div'),editor=add(root,'div');
+ const listBar=add(root,'div'),archiveBar=add(root,'div'),detail=add(root,'div'),editor=add(root,'div');
  function action(p,label,fn){const b=add(p,'button',label);b.type='button';b.onclick=async()=>{b.disabled=true;try{await fn();}catch(e){error(e)}finally{b.disabled=false;}};return b;}
  function field(form,label,name,value='',choices=null,type='text',required=true){
   const l=add(form,'label',label);const el=node(choices?'select':'input');el.name=name;el.required=required;
@@ -59,23 +60,26 @@ export function mountTravel(root,api,member,{status,isCurrent}){
  function render(){
   detail.replaceChildren();if(!loaded)return;const {trip,schedules,expenses}=loaded;
   add(detail,'h3',trip.name);add(detail,'p',trip.start+' ~ '+trip.end+' · '+trip.status);
-  if(master)action(detail,'여행 수정',()=>tripEditor(trip));
+  if(master){action(detail,'여행 수정',()=>tripEditor(trip));action(detail,'여행 삭제(보관)',async()=>{if(!confirm('여행을 보관함으로 이동할까요? 기존 공유 링크가 차단됩니다.'))return;if(!confirm('다시 확인합니다. 기록은 보존되지만 기존 공유 링크는 복구되지 않습니다.'))return;await store.archiveTrip(trip.id,true);await refresh();});}
   const sum=totals(schedules,expenses);add(detail,'p','예산 '+fmt(sum.budget)+' / 지출 '+fmt(sum.actual)+' / 차액 '+fmt(sum.budget-sum.actual));add(detail,'p','순수 여행비용 '+fmt(sum.pureActual));
+  renderRoute(detail,schedules,{start:trip.start});
   add(detail,'h3','여행 일정');if(master)action(detail,'일정 추가',()=>scheduleEditor());
   for(const s of [...schedules].sort((a,b)=>a.day-b.day||a.time.localeCompare(b.time))){
-   const a=add(detail,'article');add(a,'strong',s.day+'일차 '+s.time+' · '+s.place);add(a,'p',s.category+' / 예산 '+fmt(s.budget));if(s.address)add(a,'small',s.address);if(s.memo)add(a,'p',s.memo);if(master)action(a,'일정 수정',()=>scheduleEditor(s));
+   const a=add(detail,'article');add(a,'strong',s.day+'일차 '+s.time+' · '+s.place);add(a,'p',s.category+' / 예산 '+fmt(s.budget));if(s.address)add(a,'small',s.address);if(s.memo)add(a,'p',s.memo);if(master){action(a,'일정 수정',()=>scheduleEditor(s));action(a,'일정 삭제(보관)',async()=>{if(!confirm('일정을 보관할까요? 연결 지출·메뉴·사진 원본은 보존됩니다. 공개 자료는 별도로 갱신해야 합니다.'))return;await store.archiveRecord(trip.id,s.id,'schedules',true);await select(trip.id);});}
    mountMedia({root:a,api,tripId:trip.id,key:s.id,writable:master,error,active:()=>active()&&selected===trip.id});
    if(['식당','카페/간식'].includes(s.budgetCategory))mountMenu({root:a,api,member,tripId:trip.id,schedule:s,error,active:()=>active()&&selected===trip.id});
   }
   add(detail,'h3','가계부');if(master||schedules.some(s=>s.budget>=1))action(detail,'지출 입력',()=>expenseEditor());
   for(const e of expenses){const a=add(detail,'article');add(a,'strong',e.place+' · '+fmt(e.amount));add(a,'small',e.stage+' · '+e.cat);if(e.memo)add(a,'p',e.memo);if(master||(e.authorMemberId===member.memberId&&schedules.some(s=>s.id===e.scheduleId&&s.budget>=1)))action(a,'지출 수정',()=>expenseEditor(e));
+   if(master)action(a,'지출 삭제(보관)',async()=>{if(!confirm('이 지출을 보관할까요? 활성 비용 합계에서 제외되며 영수증 원본은 보존됩니다. 공개 자료는 별도로 갱신해야 합니다.'))return;await store.archiveRecord(trip.id,e.id,'expenses',true);await select(trip.id);});
    if(master||e.authorMemberId===member.memberId)mountMedia({root:a,api,tripId:trip.id,key:e.id,receipt:true,writable:master||schedules.some(s=>s.id===e.scheduleId&&s.budget>=1&&s.budgetCategory===e.cat),error,active:()=>active()&&selected===trip.id});}
   add(detail,'h3','카테고리별 통계');for(const c of [...new Set([...CATEGORIES,...schedules.map(s=>s.budgetCategory),...expenses.map(e=>e.cat)])]){const a=schedules.filter(s=>s.budgetCategory===c),b=expenses.filter(e=>e.cat===c);const v=totals(a,b);if(v.budget||v.actual)add(detail,'p',c+' · 예산 '+fmt(v.budget)+' ('+a.length+'건) / 지출 '+fmt(v.actual)+' ('+b.length+'건)');}
   renderExtras({root:detail,tripId:trip.id,data:loaded.extras,api,member,roster:roster.filter(m=>m.groupId===trip.groupId),reload:()=>select(trip.id),error,active:()=>active()&&selected===trip.id});
-  add(detail,'small','현재 개발판은 여행·일정·지출 삭제 및 지도·날씨 연결 전입니다. 사진·메뉴는 선택 시 서버에서 조회합니다.');
+  if(master){const saved=add(detail,'details');add(saved,'summary','보관된 일정·지출 복구');for(const [kind,rows] of [['schedules',loaded.archivedSchedules],['expenses',loaded.archivedExpenses]])for(const x of rows){const a=add(saved,'article');add(a,'strong',x.place);action(a,'복구',async()=>{await store.archiveRecord(trip.id,x.id,kind,false);await select(trip.id);});}}
+  add(detail,'small','보관은 원본 삭제가 아닙니다. 사진·메뉴·날씨는 선택 시 조회하며, 공개 링크는 직접 갱신합니다.');
  }
- async function select(t){selected=t;const stamp=++seq;loaded=null;detail.replaceChildren();editor.replaceChildren();if(!t||!active())return;add(detail,'p','서버에서 여행 자료 조회 중');try{const [v,extras]=await Promise.all([store.getTrip(t),api.extras.load(t)]);if(active()&&seq===stamp){loaded={...v,extras};render();}}catch(e){if(active()&&seq===stamp){detail.replaceChildren();error(e);}throw e;}}
- async function refresh(){if(!active())return;const [rows,gs,rs]=await Promise.all([store.listTrips(),master?api.groups():Promise.resolve([]),master?api.list():Promise.resolve([])]);if(!active())return;tripList=rows;groups=gs;roster=rs;picker.replaceChildren();const empty=add(picker,'option','여행 선택');empty.value='';for(const t of rows){const o=add(picker,'option',t.name+' · '+t.start);o.value=t.id;}if(!rows.some(t=>t.id===selected))selected=rows[0]?.id??'';picker.value=selected;await select(selected);}
+ async function select(t){selected=t;const stamp=++seq;loaded=null;detail.replaceChildren();editor.replaceChildren();if(!t||!active())return;add(detail,'p','서버에서 여행 자료 조회 중');try{const [v,extras]=await Promise.all([store.getTrip(t),api.extras.load(t)]);if(active()&&seq===stamp){if(v.trip.archived===true){detail.replaceChildren();add(detail,'p','보관된 여행입니다.');return;}loaded={...v,schedules:v.schedules.filter(x=>x.archived!==true),expenses:v.expenses.filter(x=>x.archived!==true),archivedSchedules:v.schedules.filter(x=>x.archived===true),archivedExpenses:v.expenses.filter(x=>x.archived===true),extras};render();}}catch(e){if(active()&&seq===stamp){detail.replaceChildren();error(e);}throw e;}}
+ async function refresh(){if(!active())return;const [rows,gs,rs]=await Promise.all([store.listTrips(),master?api.groups():Promise.resolve([]),master?api.list():Promise.resolve([])]);if(!active())return;tripList=rows.filter(x=>x.archived!==true);groups=gs;roster=rs;archiveBar.replaceChildren();if(master){const d=add(archiveBar,'details');add(d,'summary','보관된 여행 복구');for(const t of rows.filter(x=>x.archived===true)){const a=add(d,'article');add(a,'strong',t.name);action(a,'복구',async()=>{await store.archiveTrip(t.id,false);await refresh();});}}picker.replaceChildren();const empty=add(picker,'option','여행 선택');empty.value='';for(const t of tripList){const o=add(picker,'option',t.name+' · '+t.start);o.value=t.id;}if(!tripList.some(t=>t.id===selected))selected=tripList[0]?.id??'';picker.value=selected;await select(selected);}
  picker.onchange=()=>select(picker.value).catch(()=>{});action(listBar,'여행 새로고침',refresh);if(master)action(listBar,'새 여행 등록',()=>{if(!groups.length)throw Error('회원관리에서 그룹을 먼저 생성하세요.');tripEditor();});
- return {refresh,clear(){alive=false;seq++;loaded=null;tripList=[];groups=[];roster=[];root.replaceChildren();},async shareSource(){if(!active()||!selected||!master)throw Error('공유할 여행을 선택하세요.');const t=selected,[v,extra]=await Promise.all([store.getTrip(t),api.extras.load(t)]);if(!active()||t!==selected)throw Error('여행 선택 변경됨');return {trips:[v.trip],schedules:v.schedules.map(s=>({...s,tripId:t})),expenses:v.expenses.map(e=>({...e,tripId:t})),notices:extra.notices.map(n=>({...n,tripId:t}))};}};
+ return {refresh,clear(){alive=false;seq++;loaded=null;tripList=[];groups=[];roster=[];root.replaceChildren();},async shareSource(){if(!active()||!selected||!master)throw Error('공유할 여행을 선택하세요.');const t=selected,[v,extra]=await Promise.all([store.getTrip(t),api.extras.load(t)]);if(!active()||t!==selected)throw Error('여행 선택 변경됨');if(v.trip.archived===true)throw Error('보관된 여행은 공유할 수 없습니다.');return {trips:[v.trip],schedules:v.schedules.filter(x=>x.archived!==true).map(s=>({...s,tripId:t})),expenses:v.expenses.filter(x=>x.archived!==true).map(e=>({...e,tripId:t})),notices:extra.notices.map(n=>({...n,tripId:t}))};}};
 }

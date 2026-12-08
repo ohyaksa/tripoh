@@ -1,3 +1,4 @@
+import {createShareStore} from './share-store.mjs';
 import {createMenuStore} from './menu-store.mjs';
 import {createMediaStore} from './media-store.mjs';
 import {createTripExtras} from './trip-extras.mjs';
@@ -33,8 +34,6 @@ export async function connect(config){
     async list(){await requireMaster();return (await db.getDocsFromServer(db.collection(f,'members'))).docs.map(x=>x.data());},
     async register(input){await requireMaster();const v=memberInput({...input,memberId:randomId(),active:true});await db.runTransaction(f,async tx=>{const r=ref('members',v.email);if((await tx.get(r)).exists())throw Error('이미 등록된 이메일');tx.set(r,{...v,uid:null});});},
     async edit(email,changes){await requireMaster();const r=ref('members',canonicalEmail(email));await db.runTransaction(f,async tx=>{const s=await tx.get(r);if(!s.exists())throw Error('회원 없음');const v=s.data();const n=memberInput({...v,name:changes.name??v.name,groupId:changes.groupId??v.groupId,active:changes.active??v.active});tx.update(r,{name:n.name,groupId:n.groupId,active:n.active});});},
-    async publish(snapshot){await requireMaster();const token=randomId();await db.setDoc(ref('sharedTrips',token),snapshot);return token;},
-    async revoke(token){await requireMaster();if(!validToken(token))throw Error('잘못된 링크');await db.deleteDoc(ref('sharedTrips',token));},
-    async readShare(token){if(!validToken(token))throw Error('잘못된 링크');return from(ref('sharedTrips',token));}
+    ...createShareStore({db,f,session,randomId})
   };
 }

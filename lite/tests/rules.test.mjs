@@ -161,4 +161,42 @@ try{
   await assertFails(setDoc(path(member,'expenses','m1','receipts','1'),photo));
   await assertSucceeds(deleteDoc(receipt(member,'1')));
  });
+
+ await test('V29 공개 사진 정확한 키 조회, 동일 여행 연결, 여행 보관 시 영구 링크 차단',async()=>{
+  const key='f'.repeat(48),nextKey='e'.repeat(48),link='7'.repeat(48);
+  const r=f=>doc(f,'shareRegistry',link),p=f=>doc(f,'sharedTrips',link),ph=(f,k)=>doc(f,'sharedTrips',link,'publicPhotos',k),trip=f=>doc(f,'trips','v26-a');
+  const photo={image:'data:image/webp;base64,YQ==',width:800,height:600,caption:'가상 사진'};
+  const snap={...share,schema:2,photoKeys:[key],updatedAt:new Date()};
+  await assertFails(setDoc(r(member),{tripId:'v26-a',epoch:0}));
+  await assertSucceeds(setDoc(r(master),{tripId:'v26-a',epoch:0}));
+  await assertFails(getDoc(r(guest)));
+  await assertFails(updateDoc(r(master),{tripId:'v26-b'}));
+  await assertSucceeds(setDoc(p(master),snap));
+  await assertSucceeds(setDoc(ph(master,key),photo));
+  await assertSucceeds(setDoc(ph(master,nextKey),photo));
+  await assertSucceeds(getDoc(ph(guest,key)));
+  await assertFails(getDoc(ph(guest,nextKey)));
+  await assertFails(getDocs(collection(guest,'sharedTrips',link,'publicPhotos')));
+  await assertFails(updateDoc(ph(guest,key),{caption:'변조'}));
+  await assertSucceeds(updateDoc(p(master),{photoKeys:[nextKey]}));
+  await assertFails(getDoc(ph(guest,key)));
+  await assertSucceeds(getDoc(ph(guest,nextKey)));
+  await assertFails(updateDoc(trip(member),{archived:true,shareEpoch:1}));
+  await assertFails(updateDoc(trip(master),{archived:true}));
+  await assertSucceeds(updateDoc(trip(master),{archived:true,shareEpoch:1}));
+  await assertFails(getDoc(p(guest)));
+  await assertFails(getDoc(ph(guest,nextKey)));
+  await assertFails(setDoc(doc(member,'trips','v26-a','expenses','archived-new'),{stage:'여행중',cat:'식당',place:'가상',amount:10,scheduleId:'s1',memo:'',authorMemberId:memberData.memberId}));
+  await assertSucceeds(updateDoc(trip(master),{archived:false,shareEpoch:1}));
+  await assertFails(getDoc(p(guest)));
+  await assertFails(updateDoc(trip(master),{shareEpoch:0}));
+  await assertSucceeds(updateDoc(doc(master,'trips','v26-a','schedules','s1'),{archived:true}));
+  await assertFails(updateDoc(doc(member,'trips','v26-a','expenses','e1'),{amount:500}));
+  await assertSucceeds(updateDoc(doc(master,'trips','v26-a','schedules','s1'),{archived:false}));
+  await assertSucceeds(updateDoc(doc(master,'trips','v26-a','expenses','e1'),{archived:true}));
+  await assertFails(updateDoc(doc(member,'trips','v26-a','expenses','e1'),{archived:false}));
+  await assertSucceeds(updateDoc(doc(master,'trips','v26-a','expenses','e1'),{archived:false}));
+  await assertSucceeds(deleteDoc(p(master)));
+  await assertFails(getDoc(ph(guest,nextKey)));
+ });
 }finally{await env.cleanup();}

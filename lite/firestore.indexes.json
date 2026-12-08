@@ -10,6 +10,11 @@
       "collectionGroup": "receipts",
       "fieldPath": "image",
       "indexes": []
+    },
+    {
+      "collectionGroup": "publicPhotos",
+      "fieldPath": "image",
+      "indexes": []
     }
   ]
 }
