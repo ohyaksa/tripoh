@@ -148,9 +148,58 @@ service cloud.firestore {
     allow create,update: if master() && exists(tripPath(tripId)) && idOk(carId) && carShape(request.resource.data);
     allow delete: if master() && exists(tripPath(tripId));
    }
+   function menuPath(s) { return /databases/$(database)/documents/trips/$(tripId)/menus/$(s); }
+   function itemPath(s,i) { return /databases/$(database)/documents/trips/$(tripId)/menus/$(s)/items/$(i); }
+   function foodSchedule(s) {
+    return exists(schedulePath(tripId,s)) && get(schedulePath(tripId,s)).data.budgetCategory in ['식당','카페/간식'];
+   }
+   function menuOpen(s) { return exists(menuPath(s)) && get(menuPath(s)).data.open == true; }
+   function menuItemShape(d) {
+    return d.keys().hasAll(['name','price','enabled']) && d.keys().hasOnly(['name','price','enabled'])
+      && textOk(d.name,100) && d.name.size()>0 && moneyOk(d.price) && d.enabled is bool;
+   }
+   match /menus/{scheduleId} {
+    allow get,list: if tripAccess(tripId);
+    allow create,update: if master() && idOk(scheduleId) && foodSchedule(scheduleId)
+      && request.resource.data.keys().hasOnly(['open']) && request.resource.data.open is bool;
+    match /items/{itemId} {
+     allow get,list: if tripAccess(tripId);
+     allow create: if master() && idOk(itemId) && menuOpen(scheduleId) && foodSchedule(scheduleId) && menuItemShape(request.resource.data);
+     allow update: if master() && menuOpen(scheduleId) && menuItemShape(request.resource.data)
+       && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['enabled']);
+     match /orders/{memberId} {
+      allow get,list: if tripAccess(tripId);
+      allow create,update: if tripAccess(tripId) && ownsTripIdentity(tripId,memberId)
+       && menuOpen(scheduleId) && exists(itemPath(scheduleId,itemId)) && get(itemPath(scheduleId,itemId)).data.enabled == true
+       && request.resource.data.keys().hasAll(['qty','name']) && request.resource.data.keys().hasOnly(['qty','name'])
+       && request.resource.data.qty is int && request.resource.data.qty >= 0 && request.resource.data.qty <= 99
+       && ((master() && request.resource.data.name == '마스터') ||
+          (!master() && request.resource.data.name == get(memberPath()).data.name));
+     }
+    }
+   }
+   function photoShape(d) {
+    return d.keys().hasAll(['image','width','height']) && d.keys().hasOnly(['image','width','height'])
+     && d.image is string && d.image.size() <= 140000
+     && d.image.matches('^data:image/(webp|jpeg);base64,[A-Za-z0-9+/=]+$')
+     && d.width is int && d.width >= 1 && d.width <= 1600
+     && d.height is int && d.height >= 1 && d.height <= 1600;
+   }
+   function expensePath(e) { return /databases/$(database)/documents/trips/$(tripId)/expenses/$(e); }
+   function receiptAccess(e) {
+    return exists(expensePath(e)) && (master() || (tripAccess(tripId) && ownsTripIdentity(tripId,get(expensePath(e)).data.authorMemberId)));
+   }
+   function receiptWrite(e) {
+    return exists(expensePath(e)) && (master() || ownAllowedExpense(tripId,get(expensePath(e)).data));
+   }
    match /schedules/{scheduleId} {
     allow get,list: if tripAccess(tripId);
     allow create,update: if master() && exists(tripPath(tripId)) && idOk(scheduleId) && scheduleShape(request.resource.data);
+    match /photos/{slot} {
+     allow get,list: if tripAccess(tripId);
+     allow create,update: if master() && exists(schedulePath(tripId,scheduleId)) && slot in ['1','2','3','4','5'] && photoShape(request.resource.data) && request.resource.data.width <= 800 && request.resource.data.height <= 800;
+     allow delete: if master() && exists(schedulePath(tripId,scheduleId));
+    }
    }
    match /expenses/{expenseId} {
     allow get,list: if tripAccess(tripId);
@@ -161,10 +210,15 @@ service cloud.firestore {
      && ((master() && (request.resource.data.scheduleId == '' || linked(tripId,request.resource.data)))
       || (ownAllowedExpense(tripId,resource.data) && ownAllowedExpense(tripId,request.resource.data)
        && request.resource.data.scheduleId == resource.data.scheduleId));
+    match /receipts/{slot} {
+     allow get,list: if receiptAccess(expenseId);
+     allow create,update: if receiptWrite(expenseId) && slot in ['1','2','3'] && photoShape(request.resource.data);
+     allow delete: if receiptWrite(expenseId);
+    }
     // No hard deletion in this development candidate.
    }
   }
-  // Default deny for all other paths (photos and menu orders pending).
+  // Default deny for all other paths.
   match /{document=**} { allow read, write: if false; }
  }
 }

@@ -1,3 +1,5 @@
+import {createMenuStore} from './menu-store.mjs';
+import {createMediaStore} from './media-store.mjs';
 import {createTripExtras} from './trip-extras.mjs';
 import {createTravelStore} from './travel-store.mjs';
 import {canonicalEmail,memberInput,randomId,validToken,checkConfig} from './core.mjs';
@@ -20,6 +22,8 @@ export async function connect(config){
   }
   async function requireMaster(){if((await session()).role!=='master')throw Error('마스터만 가능');}
   return {
+    menus:createMenuStore({db,f,session,randomId}),
+    media:createMediaStore({db,f,session}),
     extras:createTripExtras({db,f,session,randomId}),
     travel:createTravelStore({db,f,session,randomId}),
     watch: cb=>auth.onAuthStateChanged(a,cb),

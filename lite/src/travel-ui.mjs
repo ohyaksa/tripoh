@@ -1,3 +1,4 @@
+import {mountMenu,mountMedia} from './menu-media-ui.mjs';
 import {renderExtras} from './extras-ui.mjs';
 // V27 minimal server-backed travel UI. No local demo fallback. All writes use the V26 repository.
 export const CATEGORIES=['식당','카페/간식','장보기','교통비','숙박비','관광비/입장료','통신/보험비','기념품','쇼핑','지인 선물비용','타인 물건 구입비용','기타비용'];
@@ -63,12 +64,15 @@ export function mountTravel(root,api,member,{status,isCurrent}){
   add(detail,'h3','여행 일정');if(master)action(detail,'일정 추가',()=>scheduleEditor());
   for(const s of [...schedules].sort((a,b)=>a.day-b.day||a.time.localeCompare(b.time))){
    const a=add(detail,'article');add(a,'strong',s.day+'일차 '+s.time+' · '+s.place);add(a,'p',s.category+' / 예산 '+fmt(s.budget));if(s.address)add(a,'small',s.address);if(s.memo)add(a,'p',s.memo);if(master)action(a,'일정 수정',()=>scheduleEditor(s));
+   mountMedia({root:a,api,tripId:trip.id,key:s.id,writable:master,error,active:()=>active()&&selected===trip.id});
+   if(['식당','카페/간식'].includes(s.budgetCategory))mountMenu({root:a,api,member,tripId:trip.id,schedule:s,error,active:()=>active()&&selected===trip.id});
   }
   add(detail,'h3','가계부');if(master||schedules.some(s=>s.budget>=1))action(detail,'지출 입력',()=>expenseEditor());
-  for(const e of expenses){const a=add(detail,'article');add(a,'strong',e.place+' · '+fmt(e.amount));add(a,'small',e.stage+' · '+e.cat);if(e.memo)add(a,'p',e.memo);if(master||(e.authorMemberId===member.memberId&&schedules.some(s=>s.id===e.scheduleId&&s.budget>=1)))action(a,'지출 수정',()=>expenseEditor(e));}
+  for(const e of expenses){const a=add(detail,'article');add(a,'strong',e.place+' · '+fmt(e.amount));add(a,'small',e.stage+' · '+e.cat);if(e.memo)add(a,'p',e.memo);if(master||(e.authorMemberId===member.memberId&&schedules.some(s=>s.id===e.scheduleId&&s.budget>=1)))action(a,'지출 수정',()=>expenseEditor(e));
+   if(master||e.authorMemberId===member.memberId)mountMedia({root:a,api,tripId:trip.id,key:e.id,receipt:true,writable:master||schedules.some(s=>s.id===e.scheduleId&&s.budget>=1&&s.budgetCategory===e.cat),error,active:()=>active()&&selected===trip.id});}
   add(detail,'h3','카테고리별 통계');for(const c of [...new Set([...CATEGORIES,...schedules.map(s=>s.budgetCategory),...expenses.map(e=>e.cat)])]){const a=schedules.filter(s=>s.budgetCategory===c),b=expenses.filter(e=>e.cat===c);const v=totals(a,b);if(v.budget||v.actual)add(detail,'p',c+' · 예산 '+fmt(v.budget)+' ('+a.length+'건) / 지출 '+fmt(v.actual)+' ('+b.length+'건)');}
   renderExtras({root:detail,tripId:trip.id,data:loaded.extras,api,member,roster:roster.filter(m=>m.groupId===trip.groupId),reload:()=>select(trip.id),error,active:()=>active()&&selected===trip.id});
-  add(detail,'small','현재 개발판은 여행·일정·지출 삭제, 사진, 지도, 메뉴 주문 화면 연결 전입니다.');
+  add(detail,'small','현재 개발판은 여행·일정·지출 삭제 및 지도·날씨 연결 전입니다. 사진·메뉴는 선택 시 서버에서 조회합니다.');
  }
  async function select(t){selected=t;const stamp=++seq;loaded=null;detail.replaceChildren();editor.replaceChildren();if(!t||!active())return;add(detail,'p','서버에서 여행 자료 조회 중');try{const [v,extras]=await Promise.all([store.getTrip(t),api.extras.load(t)]);if(active()&&seq===stamp){loaded={...v,extras};render();}}catch(e){if(active()&&seq===stamp){detail.replaceChildren();error(e);}throw e;}}
  async function refresh(){if(!active())return;const [rows,gs,rs]=await Promise.all([store.listTrips(),master?api.groups():Promise.resolve([]),master?api.list():Promise.resolve([])]);if(!active())return;tripList=rows;groups=gs;roster=rs;picker.replaceChildren();const empty=add(picker,'option','여행 선택');empty.value='';for(const t of rows){const o=add(picker,'option',t.name+' · '+t.start);o.value=t.id;}if(!rows.some(t=>t.id===selected))selected=rows[0]?.id??'';picker.value=selected;await select(selected);}

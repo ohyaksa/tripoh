@@ -1,0 +1,38 @@
+import {orderTotals} from './menu-store.mjs';
+import {compressImage} from './media-store.mjs';
+const add=(p,t,s)=>{const e=document.createElement(t);if(s!==undefined)e.textContent=s;p.append(e);return e;};
+const money=n=>Number(n).toLocaleString('ko-KR')+'원';
+function button(p,label,fn,error,active){const b=add(p,'button',label);b.type='button';b.onclick=async()=>{if(!active())return;b.disabled=true;try{await fn();}catch(e){if(active())error(e);}finally{b.disabled=false;}};return b;}
+export function mountMenu({root,api,member,tripId,schedule,error,active}){
+ const master=member.role==='master',mid=master?'master':member.memberId,store=api.menus,s=schedule.id;
+ const d=add(root,'details');add(d,'summary','식당·카페 메뉴 주문');const out=add(d,'div');let seq=0;
+ async function load(){const stamp=++seq;out.replaceChildren();add(out,'p','주문 조회 중');const m=await store.load(tripId,s);if(!active()||!d.open||stamp!==seq)return;out.replaceChildren();
+  if(!m){add(out,'p','메뉴판이 없습니다.');if(master)button(out,'메뉴판 만들기',async()=>{await store.setOpen(tripId,s,true);await load();},error,active);return;}
+  add(out,'strong',m.open?'주문 가능':'주문 마감');
+  if(master)button(out,m.open?'주문 마감':'주문 재개',async()=>{await store.setOpen(tripId,s,!m.open);await load();},error,active);
+  if(master&&m.open){const f=add(out,'form');const name=add(f,'input');name.placeholder='메뉴명';name.required=true;name.maxLength=100;const price=add(f,'input');price.type='number';price.min='0';price.step='1';price.required=true;price.placeholder='가격(원)';const save=add(f,'button','메뉴 추가');save.type='submit';f.onsubmit=async e=>{e.preventDefault();save.disabled=true;try{if(active()){await store.addItem(tripId,s,{name:name.value,price:price.value});await load();}}catch(e){if(active())error(e);}finally{save.disabled=false;}};}
+  const v=orderTotals(m.items);for(const i of v.rows){const a=add(out,'article');add(a,'strong',i.name+' · '+money(i.price)+(i.enabled?'':' · 판매 종료'));add(a,'p','전체 '+i.count+'개 / '+money(i.amount));for(const o of i.orders.filter(o=>o.qty>0))add(a,'small',o.name+' '+o.qty+'개');
+   if(m.open&&i.enabled){const q=add(a,'input');q.type='number';q.min='0';q.max='99';q.step='1';q.value=String(i.orders.find(o=>o.id===mid)?.qty??0);q.setAttribute('aria-label','내 주문 수량');button(a,'내 주문 저장',async()=>{await store.saveOrder(tripId,s,i.id,q.value);await load();},error,active);
+    if(master)button(a,'판매 종료',async()=>{if(confirm('기존 주문은 보존하고 추가 주문만 차단합니다.')){await store.disableItem(tripId,s,i.id);await load();}},error,active);}
+  }
+  add(out,'h4','개인별 합계');for(const p of v.people.filter(p=>p.qty>0))add(out,'p',p.name+' · '+p.qty+'개 / '+money(p.amount));add(out,'strong','전체 '+v.qty+'개 / '+money(v.total));
+ }
+ d.ontoggle=()=>{if(d.open)load().catch(e=>{if(active())error(e)});else{seq++;out.replaceChildren();}};
+}
+export function mountMedia({root,api,tripId,key,receipt=false,writable,error,active}){
+ const store=api.media,max=receipt?3:5,d=add(root,'details');add(d,'summary',receipt?'영수증 (최대 3장)':'여행 사진 (최대 5장)');const out=add(d,'div');let seq=0;
+ async function load(){const stamp=++seq;out.replaceChildren();add(out,'p','이미지 조회 중');const rows=await store.list(tripId,key,receipt);if(!active()||!d.open||stamp!==seq)return;out.replaceChildren();
+  const ordered=[...rows].sort((a,b)=>Number(b.id)-Number(a.id));
+  const gallery=add(out,'div');let idx=0;const image=add(gallery,'img');image.style.cssText='display:block;max-width:100%;max-height:65vh;object-fit:contain';image.alt=receipt?'영수증 압축 이미지':'여행 사진';
+  const info=add(gallery,'small');const show=()=>{const p=ordered[idx];if(!p){gallery.hidden=true;return;}image.src=p.image;info.textContent=(idx+1)+' / '+ordered.length+' · 슬롯 '+p.id;};show();
+  if(ordered.length>1){button(gallery,'이전',()=>{idx=(idx+ordered.length-1)%ordered.length;show()},error,active);button(gallery,'다음',()=>{idx=(idx+1)%ordered.length;show()},error,active);}
+  if(writable&&ordered.length)button(gallery,'표시 이미지 삭제',async()=>{if(confirm('이미지를 삭제할까요?')){await store.remove(tripId,key,ordered[idx].id,receipt);await load();}},error,active);
+  if(!rows.length)add(out,'p','등록된 이미지 없음');
+  if(!writable)return;
+  const slot=add(out,'select');for(let i=1;i<=max;i++){const o=add(slot,'option',String(i)+'번 '+(rows.some(x=>x.id===String(i))?'교체':'빈 슬롯'));o.value=String(i);}const free=Array.from({length:max},(_,i)=>String(i+1)).find(i=>!rows.some(x=>x.id===i));if(free)slot.value=free;
+  const input=add(out,'input');input.type='file';input.accept='image/*';const preview=add(out,'img');preview.style.cssText='display:block;max-width:100%;max-height:65vh;object-fit:contain';preview.alt='압축 결과 미리보기';preview.hidden=true;let pending=null,request=0;
+  const save=button(out,'압축본 저장',async()=>{if(!pending)return;if(rows.some(x=>x.id===slot.value)&&!confirm('기존 슬롯 사진을 교체할까요?'))return;if(receipt&&!confirm('압축본에서 영수증 글자가 읽히는지 확인하셨습니까?'))return;await store.save(tripId,key,slot.value,pending,receipt);await load();},error,active);save.disabled=true;
+  input.onchange=async()=>{const n=++request;pending=null;save.disabled=true;preview.hidden=true;try{const file=input.files[0];if(!file)return;const compressed=await compressImage(file,receipt);if(!active()||!d.open||stamp!==seq||n!==request)return;pending=compressed;preview.src=pending.image;preview.hidden=false;save.disabled=false;}catch(e){if(active())error(e)}};
+ }
+ d.ontoggle=()=>{if(d.open)load().catch(e=>{if(active())error(e)});else{seq++;out.replaceChildren();}};
+}
