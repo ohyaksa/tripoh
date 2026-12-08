@@ -58,7 +58,7 @@ service cloud.firestore {
     && (get(sharedPath(t)).data.schema == 1 || (get(sharedPath(t)).data.schema == 2 && shareBound(t)));
   }
   function shareShape(d) {
-   return d.active is bool && d.trip is map && d.trip.keys().hasOnly(['name','region','start','end'])
+   return d.active is bool && d.trip is map && d.trip.keys().hasOnly(['name','region','start','end','scope']) && d.trip.get('scope','unknown') in ['domestic','overseas','unknown']
     && d.schedules is list && d.expenses is list && d.notices is list && d.stats is map
     && d.keys().hasAll(['schema','active','trip','schedules','expenses','notices','stats'])
     && ((d.schema == 1 && d.keys().hasOnly(['schema','active','trip','schedules','expenses','notices','stats']))

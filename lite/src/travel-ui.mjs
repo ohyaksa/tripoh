@@ -1,3 +1,4 @@
+import {mapProvider,mountKakaoPicker} from './map-provider.mjs';
 import {renderRoute} from './route-weather.mjs';
 import {mountMenu,mountMedia} from './menu-media-ui.mjs';
 import {renderExtras} from './extras-ui.mjs';
@@ -41,7 +42,7 @@ export function mountTravel(root,api,member,{status,isCurrent}){
  }
  function scheduleEditor(s){
   const t=loaded.trip.id,x=s??{day:1,time:'09:00',place:'',category:'식당',budgetCategory:'식당',budget:0};
-  formFor(s?'일정 수정':'일정 추가',f=>{field(f,'일차','day',x.day,null,'number');field(f,'시간','time',x.time,null,'time');field(f,'장소','place',x.place);field(f,'일정 분류','category',x.category,null,'text',false);field(f,'가계부 분류','budgetCategory',x.budgetCategory,CATEGORIES);field(f,'예산(원)','budget',x.budget,null,'number');for(const [label,k] of [['주소','address'],['전화','phone'],['장소 메모','memo'],['지출 메모','expenseMemo']])field(f,label,k,x[k],null,'text',false);field(f,'위도','lat',x.lat,null,'text',false);field(f,'경도','lng',x.lng,null,'text',false);},
+  formFor(s?'일정 수정':'일정 추가',f=>{field(f,'일차','day',x.day,null,'number');field(f,'시간','time',x.time,null,'time');field(f,'장소','place',x.place);field(f,'일정 분류','category',x.category,null,'text',false);field(f,'가계부 분류','budgetCategory',x.budgetCategory,CATEGORIES);field(f,'예산(원)','budget',x.budget,null,'number');for(const [label,k] of [['주소','address'],['전화','phone'],['장소 메모','memo'],['지출 메모','expenseMemo']])field(f,label,k,x[k],null,'text',false);field(f,'위도','lat',x.lat,null,'text',false);field(f,'경도','lng',x.lng,null,'text',false);if(mapProvider(loaded.trip.scope)==='kakao')mountKakaoPicker(f,{active});},
    v=>store.saveSchedule(t,{...v,done:x.done===true},s?.id??null));
  }
  function expenseEditor(e){
@@ -62,7 +63,7 @@ export function mountTravel(root,api,member,{status,isCurrent}){
   add(detail,'h3',trip.name);add(detail,'p',trip.start+' ~ '+trip.end+' · '+trip.status);
   if(master){action(detail,'여행 수정',()=>tripEditor(trip));action(detail,'여행 삭제(보관)',async()=>{if(!confirm('여행을 보관함으로 이동할까요? 기존 공유 링크가 차단됩니다.'))return;if(!confirm('다시 확인합니다. 기록은 보존되지만 기존 공유 링크는 복구되지 않습니다.'))return;await store.archiveTrip(trip.id,true);await refresh();});}
   const sum=totals(schedules,expenses);add(detail,'p','예산 '+fmt(sum.budget)+' / 지출 '+fmt(sum.actual)+' / 차액 '+fmt(sum.budget-sum.actual));add(detail,'p','순수 여행비용 '+fmt(sum.pureActual));
-  renderRoute(detail,schedules,{start:trip.start});
+  renderRoute(detail,schedules,{start:trip.start,scope:trip.scope});
   add(detail,'h3','여행 일정');if(master)action(detail,'일정 추가',()=>scheduleEditor());
   for(const s of [...schedules].sort((a,b)=>a.day-b.day||a.time.localeCompare(b.time))){
    const a=add(detail,'article');add(a,'strong',s.day+'일차 '+s.time+' · '+s.place);add(a,'p',s.category+' / 예산 '+fmt(s.budget));if(s.address)add(a,'small',s.address);if(s.memo)add(a,'p',s.memo);if(master){action(a,'일정 수정',()=>scheduleEditor(s));action(a,'일정 삭제(보관)',async()=>{if(!confirm('일정을 보관할까요? 연결 지출·메뉴·사진 원본은 보존됩니다. 공개 자료는 별도로 갱신해야 합니다.'))return;await store.archiveRecord(trip.id,s.id,'schedules',true);await select(trip.id);});}

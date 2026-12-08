@@ -24,7 +24,7 @@ export function projectShare(state,tripId){
   // Legacy ambiguous mixed category cannot be reliably split; flag instead of silently estimating.
   const ambiguous=[...schedules.map(x=>x.budgetCategory),...expenses.map(x=>x.category)].some(x=>x==='쇼핑·기념품'||x==='기념품·쇼핑');
   const stats={budget:total(schedules,'budget'),actual:total(expenses,'amount'),pureBudget:ambiguous?null:total(schedules.filter(x=>!exclude.has(x.budgetCategory)),'budget'),pureActual:ambiguous?null:total(expenses.filter(x=>!exclude.has(x.category)),'amount')};
-  const result={schema:1,active:true,trip:{name:str(t.name),region:str(t.region),start:str(t.start,10),end:str(t.end,10)},schedules,expenses,notices,stats};
+  const result={schema:1,active:true,trip:{name:str(t.name),region:str(t.region),start:str(t.start,10),end:str(t.end,10),...(['domestic','kr','overseas','global'].includes(t.scope)?{scope:['domestic','kr'].includes(t.scope)?'domestic':'overseas'}:{})},schedules,expenses,notices,stats};
   if(new TextEncoder().encode(JSON.stringify(result)).length>300_000)throw Error('공유 자료가 너무 큽니다. 여행 자료 분할이 필요합니다.');
   return result;
 }

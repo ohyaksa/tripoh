@@ -199,4 +199,5 @@ try{
   await assertSucceeds(deleteDoc(p(master)));
   await assertFails(getDoc(ph(guest,nextKey)));
  });
+ await test('V29.2 공유 지도 분류 필드만 허용',async()=>{const p=doc(master,'sharedTrips','8'.repeat(48));await assertSucceeds(setDoc(p,{...share,trip:{...share.trip,scope:'domestic'}}));await assertSucceeds(setDoc(p,{...share,trip:{...share.trip,scope:'overseas'}}));await assertFails(setDoc(p,{...share,trip:{...share.trip,scope:'invalid'}}));await assertFails(setDoc(p,{...share,trip:{...share.trip,scope:'domestic',groupId:'private'}}));await assertSucceeds(deleteDoc(p));});
 }finally{await env.cleanup();}
