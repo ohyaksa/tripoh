@@ -14,6 +14,8 @@ let browser;try{browser=await chromium.launch({headless:true});const page=await 
  await page.goto(url+'/index.html');
  await page.getByRole('heading',{name:'가상 여행',exact:true}).waitFor();
  assert.equal(await page.locator('#masterPanel').isVisible(),false);assert.equal(await page.locator('#mainNav [data-panel="masterPanel"]').isVisible(),false);
+ await page.getByRole('heading',{name:'1일차 · 27/01/01 (금)'}).waitFor();
+ await page.getByRole('button',{name:'이 일정 지출 입력'}).click();assert.equal(await page.locator('select[name=scheduleId]').inputValue(),'s1');assert.equal(await page.locator('input[name=place]').inputValue(),'가상 식당');await page.getByRole('button',{name:'취소',exact:true}).click();
  await page.getByRole('button',{name:/실제 3,000원/}).click();await page.getByText('실제 상세 내역',{exact:true}).waitFor();
  await page.getByRole('button',{name:'지출 수정',exact:true}).click();const amount=page.locator('input[name=amount]');await amount.fill('3500');await page.evaluate(()=>globalThis.__fixtureChange());await page.getByText(/서버에서 변경된 기록이 있습니다/).waitFor();assert.equal(await amount.inputValue(),'3500');
  await page.getByRole('button',{name:'저장',exact:true}).click();await page.getByText(/서버 변경이 감지되었습니다/).waitFor();
