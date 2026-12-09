@@ -227,9 +227,12 @@ service cloud.firestore {
       && textOk(d.title,30) && d.title.size()>0 && textOk(d.body,300) && dateOk(d.date);
    }
    function checkShape(d) {
-    return d.keys().hasAll(['title','category','assignee','done']) && d.keys().hasOnly(['title','category','assignee','done'])
+    return d.keys().hasAll(['title','category','assignee','done']) && d.keys().hasOnly(['title','category','assignee','done','major','price','memo','ledgerExpenseId'])
       && textOk(d.title,120) && d.title.size()>0 && textOk(d.category,80)
-      && (d.assignee == '' || idOk(d.assignee)) && d.done is bool;
+      && (d.assignee == '' || idOk(d.assignee)) && d.done is bool
+      && d.get('major','') in ['','prep','food','buy','etc']
+      && moneyOk(d.get('price',0)) && textOk(d.get('memo',''),300)
+      && (d.get('ledgerExpenseId','')=='' || idOk(d.ledgerExpenseId));
    }
    function carShape(d) {
     return d.keys().hasAll(['name','capacity','driver','riders']) && d.keys().hasOnly(['name','capacity','driver','riders','driverId','riderIds'])
@@ -247,18 +250,24 @@ service cloud.firestore {
     allow update: if master() && editableTrip(tripId) && noticeId in ['1','2','3','4','5'] && noticeShape(request.resource.data);
     allow delete: if master() && editableTrip(tripId);
    }
+   function checkLedgerLink(d) {
+    return d.get('ledgerExpenseId','')=='' || existsAfter(/databases/$(database)/documents/trips/$(tripId)/expenses/$(d.ledgerExpenseId));
+   }
+   function checkLedgerUpdate(old,d) {
+    return old.get('ledgerExpenseId','')=='' ? checkLedgerLink(d) : d.get('ledgerExpenseId','')==old.ledgerExpenseId;
+   }
    match /checklists/{itemId} {
     allow get,list: if tripAccess(tripId);
-    allow create: if master() && (editableTrip(tripId) || newEditableTrip(tripId)) && idOk(itemId) && checkShape(request.resource.data);
+    allow create: if master() && (editableTrip(tripId) || newEditableTrip(tripId)) && idOk(itemId) && checkShape(request.resource.data) && checkLedgerLink(request.resource.data);
     allow update: if checkShape(request.resource.data) && (
-      (master() && editableTrip(tripId)) ||
+      (master() && editableTrip(tripId) && checkLedgerUpdate(resource.data,request.resource.data)) ||
       (editableTrip(tripId) && tripAccess(tripId) && ownsTripIdentity(tripId,resource.data.assignee) && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['done'])));
-    allow delete: if master() && editableTrip(tripId);
+    allow delete: if master() && editableTrip(tripId) && resource.data.get('ledgerExpenseId','')=='';
    }
    match /personalChecks/{memberId}/items/{itemId} {
     allow get,list: if tripAccess(tripId) && ownsTripIdentity(tripId,memberId);
     allow create,update: if editableTrip(tripId) && tripAccess(tripId) && ownsTripIdentity(tripId,memberId) && idOk(itemId)
-      && checkShape(request.resource.data) && request.resource.data.assignee == memberId;
+      && checkShape(request.resource.data) && request.resource.data.assignee == memberId && request.resource.data.get('ledgerExpenseId','')=='';
     allow delete: if editableTrip(tripId) && tripAccess(tripId) && ownsTripIdentity(tripId,memberId);
    }
    match /cars/{carId} {
