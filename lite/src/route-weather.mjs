@@ -21,7 +21,8 @@ export async function forecast(s,date,today=localDate(),fetcher=fetch){
 const el=(tag,text)=>{const e=document.createElement(tag);if(text!==undefined)e.textContent=text;return e;};
 const add=(p,t,s)=>{const e=el(t,s);p.append(e);return e;};
 const svg=(tag,attrs)=>{const e=document.createElementNS('http://www.w3.org/2000/svg',tag);for(const [k,v] of Object.entries(attrs))e.setAttribute(k,String(v));return e;};
-let routeSerial=0;
+let routeSerial=0;const pendingMaps=new WeakMap();let mapObserver=null;
+function mountVisibleMap(root,points){const start=()=>{if(root.isConnected)renderKakaoMap(root,points);};if(typeof IntersectionObserver!=='function'){start();return;}if(!mapObserver)mapObserver=new IntersectionObserver(entries=>{for(const e of entries){if(e.isIntersecting||!e.target.isConnected){mapObserver.unobserve(e.target);const task=pendingMaps.get(e.target);pendingMaps.delete(e.target);if(e.isIntersecting&&e.target.isConnected)task?.();}}},{rootMargin:'80px'});root.style.minHeight='44px';pendingMaps.set(root,start);mapObserver.observe(root);}
 export function renderRoute(root,schedules,{start,weather=true,scope,inline=false,showList=true}={}){
  const serial=++routeSerial;
  const rows=[...schedules].sort((a,b)=>a.day-b.day||String(a.time).localeCompare(String(b.time)));
@@ -30,7 +31,7 @@ export function renderRoute(root,schedules,{start,weather=true,scope,inline=fals
  const render=()=>{if((!inline&&!panel.open)||rendered)return;rendered=true;
   const days=[...new Set(rows.map(s=>s.day))];
   for(const day of days){const r=rows.filter(s=>s.day===day),p=pointsFor(r);add(box,'h4',day+'일차');if(p.length){
-   if(provider==='kakao'){const k=add(box,'div');if(hasKakaoConfig())renderKakaoMap(k,p);else add(k,'small','카카오 지도 SDK 연결 전 · 아래 카카오맵 링크 이용 가능');}
+   if(provider==='kakao'){const k=add(box,'div');if(hasKakaoConfig())mountVisibleMap(k,p);else add(k,'small','카카오 지도 SDK 연결 전 · 아래 카카오맵 링크 이용 가능');}
    const chart=svg('svg',{viewBox:'0 0 320 210',role:'img','aria-label':'좌표 기반 이동 순서 개략도'});chart.style.cssText='width:100%;max-height:260px;background:#eef4f0;border-radius:8px';box.append(chart);
    const west=Math.min(...p.map(x=>x.lng)),east=Math.max(...p.map(x=>x.lng)),south=Math.min(...p.map(x=>x.lat)),north=Math.max(...p.map(x=>x.lat));
    const cos=Math.max(.01,Math.cos((north+south)/2*Math.PI/180)),dx=(east-west)*cos,dy=north-south,scale=Math.min(260/Math.max(dx,.00001),150/Math.max(dy,.00001));
