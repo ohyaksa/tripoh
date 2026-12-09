@@ -188,16 +188,25 @@ service cloud.firestore {
     && dateOk(d.start) && dateOk(d.end) && d.people is int && d.people > 0 && d.people <= 1000
     && d.status in ['계획중','여행중','완료 대기중','완료대기중','여행완료'];
   }
+  function alternativeShape(a) {
+   return a is map && a.keys().hasAll(['name','phone','address','budget','memo','lat','lng']) && a.keys().hasOnly(['name','phone','address','budget','memo','lat','lng'])
+    && textOk(a.name,160) && a.name.size()>0 && textOk(a.phone,60) && textOk(a.address,300) && moneyOk(a.budget) && textOk(a.memo,2000)
+    && ((a.lat==null && a.lng==null) || (a.lat is number && a.lng is number && a.lat>=-90 && a.lat<=90 && a.lng>=-180 && a.lng<=180));
+  }
+  function alternativesShape(a) {
+   return a is list && a.size()<=3 && (a.size()<1 || alternativeShape(a[0])) && (a.size()<2 || alternativeShape(a[1])) && (a.size()<3 || alternativeShape(a[2]));
+  }
   function scheduleShape(d) {
    return d.keys().hasAll(['day','time','place','category','budgetCategory','budget','address','phone','lat','lng','memo','expenseMemo','done'])
-    && d.keys().hasOnly(['day','time','place','category','budgetCategory','budget','address','phone','lat','lng','memo','expenseMemo','done','archived','manualKm','manualMins']) && archiveFields(d)
+    && d.keys().hasOnly(['day','time','place','category','budgetCategory','budget','address','phone','lat','lng','memo','expenseMemo','done','archived','manualKm','manualMins','alternatives']) && archiveFields(d)
     && d.day is int && d.day >= 1 && d.day <= 366 && textOk(d.time,12)
     && textOk(d.place,160) && d.place.size()>0 && textOk(d.category,80) && textOk(d.budgetCategory,80)
     && moneyOk(d.budget) && textOk(d.address,300) && textOk(d.phone,60) && textOk(d.memo,2000) && textOk(d.expenseMemo,2000)
     && ((d.lat == null && d.lng == null) || (d.lat is number && d.lng is number && d.lat >= -90 && d.lat <= 90 && d.lng >= -180 && d.lng <= 180))
     && d.done is bool
     && (d.get('manualKm',null)==null || (d.manualKm is number && d.manualKm>=0 && d.manualKm<=40075))
-    && (d.get('manualMins',null)==null || (d.manualMins is int && d.manualMins>=0 && d.manualMins<=10080));
+    && (d.get('manualMins',null)==null || (d.manualMins is int && d.manualMins>=0 && d.manualMins<=10080))
+    && alternativesShape(d.get('alternatives',[]));
   }
   function expenseShape(d) {
    return d.keys().hasAll(['stage','cat','place','amount','scheduleId','memo','authorMemberId'])

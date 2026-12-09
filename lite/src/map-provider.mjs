@@ -17,6 +17,14 @@ export function legLink(a,b,scope='overseas'){
  const loc=s=>validCoords(s)?s.lat+','+s.lng:query(s);
  return 'https://www.google.com/maps/dir/?'+new URLSearchParams({api:'1',origin:loc(a),destination:loc(b)});
 }
+// Google Maps URLs are free, keyless links; keep mobile-browser waypoint limit at 3.
+export function googleDayLinks(rows){
+ const places=rows.filter(s=>validCoords(s)||String(s.place??s.address??'').trim());if(!places.length)return [];
+ if(places.length===1)return [{from:1,to:1,url:locationLink(places[0],'overseas')}];
+ const loc=s=>validCoords(s)?s.lat+','+s.lng:query(s),out=[];
+ for(let i=0;i<places.length-1;i+=4){const end=Math.min(i+4,places.length-1);const p={api:'1',origin:loc(places[i]),destination:loc(places[end])};if(end>i+1)p.waypoints=places.slice(i+1,end).map(loc).join('|');const url='https://www.google.com/maps/dir/?'+new URLSearchParams(p);if(url.length>2048){for(let j=i;j<end;j++){const link=legLink(places[j],places[j+1],'overseas');if(link.length<=2048)out.push({from:j+1,to:j+2,url:link});}}else out.push({from:i+1,to:end+1,url});}
+ return out;
+}
 // External navigation is separate from the embedded map provider.
 // No paid routing API; apps calculate routes after a deliberate user click.
 const navName=s=>String(s?.place||s?.address||'장소');

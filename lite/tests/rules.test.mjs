@@ -3,6 +3,7 @@ import {initializeTestEnvironment,assertSucceeds,assertFails} from '@firebase/ru
 import {doc,getDoc,getDocs,collection,setDoc,updateDoc,deleteDoc,query,where,serverTimestamp,writeBatch} from 'firebase/firestore';
 import * as firestore from 'firebase/firestore';
 import {createShareStore} from '../src/share-store.mjs';
+import {createTravelStore} from '../src/travel-store.mjs';
 import {createTripExtras} from '../src/trip-extras.mjs';
 import {createGuestStore} from '../src/guest-store.mjs';
 import {createMenuStore,orderTotals} from '../src/menu-store.mjs';
@@ -69,6 +70,16 @@ try{
   await assertFails(getDocs(collection(member,'trips')));
   await assertSucceeds(setDoc(path(master,'v26-a','schedules','s1'),schedule));
   await assertSucceeds(setDoc(path(master,'v26-a','schedules','zero'),{...schedule,budget:0}));
+  const candidate={name:'대안',budget:2200,phone:'',address:'',memo:'',lat:null,lng:null};
+  await assertSucceeds(setDoc(path(master,'v26-a','schedules','alt-old'),{...schedule,done:true,alternatives:[candidate]}));
+  await assertFails(updateDoc(path(master,'v26-a','schedules','alt-old'),{alternatives:[{...candidate,lat:10}]}));
+  const oldExpense={...expense,scheduleId:'alt-old',authorMemberId:'master'};
+  await assertSucceeds(setDoc(path(master,'v26-a','expenses','alt-exp'),oldExpense));
+  const aStore=createTravelStore({db:firestore,f:master,session:async()=>({role:'master'}),randomId:()=> 'alt-new'});
+  assert.equal(await aStore.replaceWithAlternative('v26-a','alt-old',0,candidate),'alt-new');
+  const oldAlt=(await getDoc(path(master,'v26-a','schedules','alt-old'))).data(),newAlt=(await getDoc(path(master,'v26-a','schedules','alt-new'))).data();
+  assert.equal(oldAlt.archived,true);assert.equal(oldAlt.done,true);assert.equal(newAlt.place,'대안');assert.equal(newAlt.done,false);assert.equal((await getDoc(path(master,'v26-a','expenses','alt-exp'))).data().scheduleId,'alt-old');
+  await assertFails(aStore.replaceWithAlternative('v26-a','alt-old',0,candidate));
   await assertSucceeds(setDoc(path(master,'v26-b','schedules','other'),schedule));
   await assertFails(updateDoc(path(member,'v26-a','schedules','s1'),{budget:5000}));
   await assertFails(getDoc(path(member,'v26-b','schedules','other')));

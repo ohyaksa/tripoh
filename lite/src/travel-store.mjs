@@ -10,9 +10,22 @@ export function tripData(input){
  if(!d.name||d.start>d.end||!Number.isInteger(d.people)||d.people<1||d.people>1000||!['domestic','overseas','kr'].includes(d.scope)||!['계획중','여행중','완료 대기중','완료대기중','여행완료'].includes(d.status))throw Error('여행 정보 확인');
  return d;
 }
+export const MAX_ALTERNATIVES=3;
+export function alternativeData(input){
+ const a={name:text(input.name,160),phone:text(input.phone,60),address:text(input.address,300),budget:cash(input.budget??0),memo:text(input.memo,2000),lat:input.lat==null||input.lat===''?null:Number(input.lat),lng:input.lng==null||input.lng===''?null:Number(input.lng)};
+ if(!a.name||((a.lat===null)!==(a.lng===null))||(a.lat!==null&&(!Number.isFinite(a.lat)||!Number.isFinite(a.lng)||Math.abs(a.lat)>90||Math.abs(a.lng)>180)))throw Error('대안 장소 이름·좌표 확인');
+ return a;
+}
+export function replacementData(old,index){
+ if(old.archived===true||!Array.isArray(old.alternatives)||!Number.isInteger(index)||index<0||index>=old.alternatives.length)throw Error('선택한 대안 장소를 다시 확인하세요.');
+ const chosen=alternativeData(old.alternatives[index]),prior=alternativeData({...old,name:old.place});
+ const alternatives=old.alternatives.map((a,i)=>i===index?prior:alternativeData(a));
+ return scheduleData({...old,...chosen,place:chosen.name,done:false,manualKm:null,manualMins:null,expenseMemo:'',alternatives});
+}
 export function scheduleData(input){
  const d={day:Number(input.day),time:text(input.time,12),place:text(input.place,160),category:text(input.category,80),budgetCategory:text(input.budgetCategory,80),budget:cash(input.budget),address:text(input.address,300),phone:text(input.phone,60),lat:input.lat==null||input.lat===''?null:Number(input.lat),lng:input.lng==null||input.lng===''?null:Number(input.lng),memo:text(input.memo,2000),expenseMemo:text(input.expenseMemo,2000),done:input.done===true};
  for(const [key,max,integer] of [['manualKm',40075,false],['manualMins',10080,true]]){if(Object.hasOwn(input,key)){const raw=input[key],v=raw===''||raw==null?null:Number(raw);if(v!==null&&(!Number.isFinite(v)||v<0||v>max||(integer&&!Number.isInteger(v))))throw Error('수동 이동 거리·시간 확인');d[key]=v;}}
+ if(Object.hasOwn(input,'alternatives')){if(!Array.isArray(input.alternatives)||input.alternatives.length>MAX_ALTERNATIVES)throw Error('대안 장소는 최대 3개입니다.');d.alternatives=input.alternatives.map(alternativeData);}
  if(!d.place||!Number.isInteger(d.day)||d.day<1||d.day>366||((d.lat===null)!==(d.lng===null))||(d.lat!==null&&(!Number.isFinite(d.lat)||!Number.isFinite(d.lng)||Math.abs(d.lat)>90||Math.abs(d.lng)>180)))throw Error('일정 정보 확인');
  return d;
 }
@@ -40,6 +53,7 @@ export function createTravelStore({db,f,session,randomId}){
   async createTrip(input){await master();const t=randomId();await create(doc('trips',t),tripData(input));return t;},
   async updateTrip(t,input){await master();const old=await parent(t),d=tripData(input);if(old.groupId!==d.groupId)throw Error('그룹 이동은 별도 절차 필요');await db.updateDoc(doc('trips',t),d);},
   async setScheduleDone(t,s,done){await master();await parent(t);await db.updateDoc(doc('trips',id(t),'schedules',id(s)),{done:done===true});},
+  async replaceWithAlternative(t,s,index,expected){await master();await parent(t);const old=doc('trips',id(t),'schedules',id(s)),nextId=randomId(),next=doc('trips',t,'schedules',nextId);await db.runTransaction(f,async tx=>{const [a,b]=await Promise.all([tx.get(old),tx.get(next)]);if(!a.exists()||b.exists())throw Error('일정 상태 또는 신규 ID 확인');const source=a.data();if(JSON.stringify(source.alternatives?.[index])!==JSON.stringify(expected))throw Error('대안 장소가 변경되었습니다. 다시 조회하세요.');const data=replacementData(source,index);tx.set(next,data);tx.update(old,{archived:true});});return nextId;},
   async saveSchedule(t,input,s=null){await master();await parent(t);const d=scheduleData(input);if(s){await db.updateDoc(doc('trips',t,'schedules',id(s)),d);return s;}s=randomId();await create(doc('trips',t,'schedules',s),d);return s;},
   async saveExpense(t,input,e=null){const u=await session();await parent(t);const r=doc('trips',t,'expenses',e?id(e):randomId());await db.runTransaction(f,async tx=>{
    const old=e?(await tx.get(r)):null;if(e&&!old.exists())throw Error('지출 없음');

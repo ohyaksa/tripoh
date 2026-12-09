@@ -1,4 +1,4 @@
-import {mapProvider,locationLink,legLink,hasKakaoConfig,renderKakaoMap,validCoords,externalRoutes,navPlatform,mountCurrentLocation} from './map-provider.mjs';
+import {mapProvider,locationLink,legLink,hasKakaoConfig,renderKakaoMap,validCoords,externalRoutes,navPlatform,mountCurrentLocation,googleDayLinks} from './map-provider.mjs';
 export {locationLink,legLink} from './map-provider.mjs';
 // V29: no paid APIs. Coordinate diagram is not a navigable road route.
 export function pointsFor(schedules){
@@ -37,7 +37,7 @@ export function renderRoute(root,schedules,{start,weather=true,scope,inline=fals
  const render=()=>{if((!inline&&!panel.open)||rendered)return;rendered=true;
   if(!inline&&showList)mountCurrentLocation(box,scope);
   const days=[...new Set(rows.map(s=>s.day))];
-  for(const day of days){const r=rows.filter(s=>s.day===day),p=pointsFor(r);add(box,'h4',day+'일차');if(p.length){
+  for(const day of days){const r=rows.filter(s=>s.day===day),p=pointsFor(r);add(box,'h4',day+'일차');if(provider==='google'){for(const route of googleDayLinks(r)){const a=add(box,'a',route.from===route.to?'Google Maps 장소 보기':'Google Maps '+route.from+'~'+route.to+'번 경로 보기');a.href=route.url;a.target='_blank';a.rel='noopener noreferrer';a.style.cssText='display:block;padding:10px;margin:4px 0;border:1px solid #b9cbc4;border-radius:8px';}add(box,'small','무료 Google Maps 연결 · 실제 경로는 Google Maps에서 계산됩니다.');}if(p.length){
    const useKakao=provider==='kakao'&&hasKakaoConfig();const k=provider==='kakao'?add(box,'div'):null;
    if(k&&!useKakao)add(k,'small','카카오 지도 SDK 연결 전 · 외부 카카오맵 이용 가능');
    const fallback=add(box,'div');fallback.dataset.routeFallback='true';fallback.hidden=useKakao;
