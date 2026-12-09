@@ -29,15 +29,15 @@ export function mountMedia({root,api,tripId,key,receipt=false,writable,error,act
  async function load({savedSlot=null}={}){const stamp=++seq;out.replaceChildren();const loading=add(out,'p',savedSlot?savedSlot+'번 슬롯 저장 응답 성공 · 이미지 조회 중':'이미지 조회 중');loading.setAttribute('role','status');let rows;
   try{rows=await mediaReadDeadline(()=>store.list(tripId,key,receipt),readTimeoutMs);}
   catch(e){if(!visible()||stamp!==seq)return;out.replaceChildren();const line=add(out,'p',(savedSlot?savedSlot+'번 슬롯 저장 응답 성공 · ':'')+'이미지 조회 실패: '+(e.code?e.code+' · ':'')+(e.message||String(e)));line.setAttribute('role','status');line.style.color='#a32626';add(out,'small','기존 사진을 보호하기 위해 조회 성공 전에는 추가·교체·삭제하지 않습니다.');button(out,'이미지 다시 조회',()=>load({savedSlot}),error,visible);return;}
-  if(!visible()||stamp!==seq)return;out.replaceChildren();if(savedSlot){const line=add(out,'p',rows.some(x=>x.id===savedSlot)?savedSlot+'번 슬롯 저장 및 조회 완료':savedSlot+'번 슬롯 저장 응답 성공 · 조회 목록에서 확인되지 않음');line.setAttribute('role','status');}
+  if(!visible()||stamp!==seq)return;out.replaceChildren();const waiting=store.pendingSlots?.(tripId,key,receipt)??[];if(waiting.length){const line=add(out,'p',waiting.map(x=>x.slot+'번 슬롯 '+(x.stage==='auth'?'인증 확인':'서버 저장')+' 응답 대기 중').join(' / '));line.setAttribute('role','status');button(out,'저장 상태 다시 조회',()=>load(),error,visible);}if(savedSlot){const line=add(out,'p',rows.some(x=>x.id===savedSlot)?savedSlot+'번 슬롯 저장 및 조회 완료':savedSlot+'번 슬롯 저장 응답 성공 · 조회 목록에서 확인되지 않음');line.setAttribute('role','status');}
   const ordered=recentImages(rows);
   const thumbnails=add(out,'div');thumbnails.style.cssText='display:flex;gap:6px;overflow-x:auto';const gallery=add(out,'div');let idx=0;const image=add(gallery,'img');image.style.cssText='display:block;max-width:100%;max-height:65vh;object-fit:contain';image.alt=receipt?'영수증 압축 이미지':'여행 사진';
   const info=add(gallery,'small');const show=()=>{const p=ordered[idx];if(!p){gallery.hidden=true;return;}image.src=p.image;info.textContent=(idx+1)+' / '+ordered.length+' · 슬롯 '+p.id;};show();
   for(const [i,p] of ordered.slice(0,3).entries()){const b=add(thumbnails,'button');b.type='button';b.style.cssText='padding:2px;min-width:64px;background:white';b.setAttribute('aria-label','사진 '+(i+1)+' 확대');const im=add(b,'img');im.src=p.image;im.alt='사진 '+(i+1);im.style.cssText='width:64px;height:64px;object-fit:cover;display:block';b.onclick=()=>{idx=i;show();};}
   if(ordered.length>1){button(gallery,'이전',()=>{idx=(idx+ordered.length-1)%ordered.length;show()},error,active);button(gallery,'다음',()=>{idx=(idx+1)%ordered.length;show()},error,active);}
-  if(writable&&ordered.length)button(gallery,'표시 이미지 삭제',async()=>{if(confirm('이미지를 삭제할까요?')){await store.remove(tripId,key,ordered[idx].id,receipt);await load();}},error,active);
+  if(writable&&ordered.length&&!waiting.length)button(gallery,'표시 이미지 삭제',async()=>{if(confirm('이미지를 삭제할까요?')){await store.remove(tripId,key,ordered[idx].id,receipt);await load();}},error,active);
   if(!rows.length)add(out,'p','등록된 이미지 없음');
-  if(!writable)return;
+  if(!writable||waiting.length)return;
   const controls=add(out,'div');const infoLine=add(controls,'p','이미지를 선택한 뒤 압축본 저장을 누르세요.');infoLine.setAttribute('role','status');
   const slot=add(controls,'select');slot.setAttribute('aria-label','저장할 이미지 슬롯');for(let i=1;i<=max;i++){const o=add(slot,'option',String(i)+'번 '+(rows.some(x=>x.id===String(i))?'교체':'빈 슬롯'));o.value=String(i);}const free=Array.from({length:max},(_,i)=>String(i+1)).find(i=>!rows.some(x=>x.id===i));if(free)slot.value=free;
   const input=add(controls,'input');input.type='file';input.accept='image/*';input.setAttribute('aria-label','저장할 이미지 파일');
@@ -47,8 +47,8 @@ export function mountMedia({root,api,tripId,key,receipt=false,writable,error,act
   const notice=(s,fail=false)=>{infoLine.textContent=s;infoLine.style.color=fail?'#a32626':'';};
   const ready=()=>{save.disabled=!pending||busy;slot.disabled=busy;input.disabled=busy;};
   slot.onchange=()=>{if(pending&&!busy)notice(slot.value+'번 슬롯에 저장할 준비가 되었습니다.');};
-  save.onclick=async()=>{if(!current()||busy||!pending)return;const target=slot.value,value=pending;if(rows.some(x=>x.id===target)&&!confirm('기존 '+target+'번 슬롯 사진을 교체할까요?'))return;if(receipt&&!confirm('압축본에서 영수증 글자가 읽히는지 확인하셨습니까?'))return;busy=true;ready();notice(target+'번 슬롯 서버 저장 중…');let written=false;const slow=setTimeout(()=>{if(current())notice(target+'번 슬롯 저장 응답 대기 중 · 중복 저장하지 마세요.');},12000);
-   try{await store.save(tripId,key,target,value,receipt);written=true;if(!current())return;await load({savedSlot:target});}
+  save.onclick=async()=>{if(!current()||busy||!pending)return;const target=slot.value,value=pending;if(rows.some(x=>x.id===target)&&!confirm('기존 '+target+'번 슬롯 사진을 교체할까요?'))return;if(receipt&&!confirm('압축본에서 영수증 글자가 읽히는지 확인하셨습니까?'))return;busy=true;ready();notice(target+'번 슬롯 서버 저장 중…');let written=false,stage='auth';const label=()=>stage==='auth'?'인증 확인':'서버 저장';const size=Math.ceil(value.image.length/1024)+'KiB 전송 데이터';const slow=setTimeout(()=>{if(current())notice(target+'번 슬롯 '+label()+' 응답 대기 중 · '+size+' · 중복 저장하지 마세요.');},12000);
+   try{await store.save(tripId,key,target,value,receipt,{onStage:s=>{stage=s;if(current()&&s!=='ack')notice(target+'번 슬롯 '+label()+' 중 · '+size);}});written=true;if(!current())return;await load({savedSlot:target});}
    catch(e){if(!active()||!d.open)return;const message=(e.code?e.code+' · ':'')+(e.message||String(e));if(written){out.replaceChildren();const line=add(out,'p',target+'번 슬롯 저장 응답 성공 · 조회 실패: '+message);line.setAttribute('role','status');button(out,'이미지 다시 조회',()=>load({savedSlot:target}),error,visible);}else if(current()){notice(target+'번 슬롯 저장 실패: '+message,true);error(e);}}
    finally{clearTimeout(slow);busy=false;if(current())ready();}
   };

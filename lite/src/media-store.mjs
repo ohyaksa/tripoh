@@ -15,12 +15,22 @@ export async function compressImage(file,receipt=false){
  }finally{bitmap.close();}
 }
 const id=x=>{if(typeof x!=='string'||!/^[-_a-zA-Z0-9]{1,128}$/.test(x))throw Error('ID 확인');return x;};
+// Pending saves are tracked for the lifetime of the connected page, including gallery reopen.
 export function createMediaStore({db,f,session}){
+ const pending=new Map();
  const path=(t,k,receipt)=>['trips',id(t),receipt?'expenses':'schedules',id(k),receipt?'receipts':'photos'];
  const slot=(n,receipt)=>{const x=String(n);if(!(receipt?['1','2','3']:['1','2','3','4','5']).includes(x))throw Error('사진 슬롯 확인');return x;};
  return {
   async list(t,k,receipt=false){await session();const s=await db.getDocsFromServer(db.collection(f,...path(t,k,receipt)));return s.docs.map(d=>({...d.data(),id:d.id})).filter(d=>validImage(d,receipt));},
-  async save(t,k,n,v,receipt=false){await session();if(!validImage(v,receipt))throw Error('압축 이미지 규격 확인');await db.setDoc(db.doc(f,...path(t,k,receipt),slot(n,receipt)),{image:v.image,width:v.width,height:v.height,savedAt:db.serverTimestamp()});},
-  async remove(t,k,n,receipt=false){await session();await db.deleteDoc(db.doc(f,...path(t,k,receipt),slot(n,receipt)));}
+  pendingSlots(t,k,receipt=false){const prefix=path(t,k,receipt).join('/')+'/';return [...pending.entries()].filter(([p])=>p.startsWith(prefix)).map(([p,state])=>({slot:p.slice(prefix.length),stage:state.stage,bytes:state.bytes}));},
+  async save(t,k,n,v,receipt=false,{onStage=()=>{}}={}){
+   if(!validImage(v,receipt))throw Error('압축 이미지 규격 확인');
+   const parts=[...path(t,k,receipt),slot(n,receipt)],p=parts.join('/');
+   if(pending.has(p))throw Object.assign(Error('이 슬롯의 기존 저장 응답을 기다리고 있습니다.'),{code:'media/write-pending'});
+   const state={stage:'auth',bytes:v.image.length};pending.set(p,state);
+   const stage=s=>{state.stage=s;try{onStage(s,{bytes:state.bytes});}catch{/* UI must not interrupt write */}};
+   try{stage('auth');await session();stage('write');await db.setDoc(db.doc(f,...parts),{image:v.image,width:v.width,height:v.height,savedAt:db.serverTimestamp()});stage('ack');}finally{pending.delete(p);}
+  },
+  async remove(t,k,n,receipt=false){const parts=[...path(t,k,receipt),slot(n,receipt)];if(pending.has(parts.join('/')))throw Error('저장 응답 대기 중에는 삭제할 수 없습니다.');await session();if(pending.has(parts.join('/')))throw Error('저장 응답 대기 중에는 삭제할 수 없습니다.');await db.deleteDoc(db.doc(f,...parts));}
  };
 }
