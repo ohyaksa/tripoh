@@ -82,7 +82,7 @@ export async function renderKakaoMap(root,points){
    badge.onclick=()=>{info?.close();const c=document.createElement('div');c.style.cssText='padding:8px;min-width:120px;max-width:240px;';c.textContent=s.number+'. '+s.time+' '+s.place;info=new maps.InfoWindow({position:pos,content:c,removable:true});info.open(map);};
    new maps.CustomOverlay({position:pos,content:badge,yAnchor:.5,map});
   }
-  for(let i=1;i<points.length;i++){const a=points[i-1],b=points[i];if(b.number!==a.number+1)continue;new maps.Polyline({map,path:[point(maps,a),point(maps,b)],strokeWeight:4,strokeColor:'#276a58',strokeOpacity:.85,endArrow:true});}
+  for(let i=1;i<points.length;i++){const a=points[i-1],b=points[i];if(b.number!==a.number+1)continue;new maps.Polyline({map,path:[point(maps,a),point(maps,b)],strokeWeight:b.done===true?6:3,strokeColor:b.done===true?'#17634c':'#276a58',strokeOpacity:.85,endArrow:true});}
   let previousSize='';const fit=()=>{if(!host.isConnected)return;const w=host.clientWidth,h=host.clientHeight;if(!w||!h){previousSize='';return;}const size=w+'x'+h;if(size===previousSize)return;previousSize=size;map.relayout();if(points.length>1&&points.some(s=>s.lat!==points[0].lat||s.lng!==points[0].lng))map.setBounds(bounds);else map.setCenter(point(maps,points[0]));};
   fit();if(typeof ResizeObserver==='function'){const observer=new ResizeObserver(()=>{if(!host.isConnected){observer.disconnect();return;}fit();});observer.observe(host);}
   status.textContent='카카오맵 · 일정 번호와 직선 이동 방향 (도로 경로 아님)';return true;
