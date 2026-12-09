@@ -1,6 +1,7 @@
 import {createCoreRestoreStore} from './restore-store.mjs';
 import {createBackupStore} from './backup-store.mjs';
 import {createShareStore} from './share-store.mjs';
+import {createGuestStore} from './guest-store.mjs';
 import {createMenuStore} from './menu-store.mjs';
 import {createMediaStore} from './media-store.mjs';
 import {createTripExtras} from './trip-extras.mjs';
@@ -24,10 +25,12 @@ export async function connect(config){
     return {...m,role:'member'};
   }
   async function requireMaster(){if((await session()).role!=='master')throw Error('마스터만 가능');}
+  const guests=createGuestStore({db,f,session,randomId});
   return {
+    guests,
     restore:createCoreRestoreStore({db,f,session,randomId}),
     backup:createBackupStore({db,f,session}),
-    menus:createMenuStore({db,f,session,randomId}),
+    menus:createMenuStore({db,f,session,randomId,guests}),
     media:createMediaStore({db,f,session}),
     extras:createTripExtras({db,f,session,randomId}),
     travel:createTravelStore({db,f,session,randomId}),
