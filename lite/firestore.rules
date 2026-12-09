@@ -104,18 +104,22 @@ service cloud.firestore {
 
   // V39 scoped bearer invitation. Tokens are private capabilities, never returned in group order records.
   function guestInvitePath(key) { return /databases/$(database)/documents/guestInvites/$(key); }
-  function guestBound(g) {
-   return g.active == true && liveTrip(g.tripId) && g.epoch == tripEpoch(get(tripPath(g.tripId)).data)
-     && sharedReadable(g.shareToken) && exists(registryPath(g.shareToken))
-     && get(registryPath(g.shareToken)).data.tripId == g.tripId;
+  function guestBoundWithTrip(g,trip) {
+   let registry = get(registryPath(g.shareToken)).data;
+   let shared = get(sharedPath(g.shareToken)).data;
+   return g.active == true && trip.get('archived',false)==false && g.epoch == tripEpoch(trip)
+     && g.shareToken.matches('^[a-f0-9]{48}$') && shared.schema==2 && shared.active==true
+     && registry.tripId==g.tripId && registry.epoch==g.epoch;
   }
-  function guestReadable(key) { return key.matches('^[a-f0-9]{48}$') && exists(guestInvitePath(key)) && guestBound(get(guestInvitePath(key)).data); }
+  function guestBound(g) { return guestBoundWithTrip(g,get(tripPath(g.tripId)).data); }
+  function guestReadable(key) { return key.matches('^[a-f0-9]{48}$') && guestBound(get(guestInvitePath(key)).data); }
   function guestOrderWrite(key,s,i) {
    let g = get(guestInvitePath(key)).data;
+   let trip = get(tripPath(g.tripId)).data;
    let schedule = get(/databases/$(database)/documents/trips/$(g.tripId)/schedules/$(s)).data;
    let menu = get(/databases/$(database)/documents/trips/$(g.tripId)/menus/$(s)).data;
    let item = get(/databases/$(database)/documents/trips/$(g.tripId)/menus/$(s)/items/$(i)).data;
-   return guestReadable(key) && editableTrip(g.tripId) && schedule.get('archived',false)==false
+   return key.matches('^[a-f0-9]{48}$') && guestBoundWithTrip(g,trip) && trip.status!='여행완료' && schedule.get('archived',false)==false
      && schedule.budgetCategory in ['식당','카페/간식'] && menu.open == true && item.enabled == true
      && exists(/databases/$(database)/documents/sharedTrips/$(g.shareToken)/guestMenus/$(s))
      && request.resource.data.keys().hasAll(['qty']) && request.resource.data.keys().hasOnly(['qty'])
