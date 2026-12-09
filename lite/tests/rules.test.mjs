@@ -54,6 +54,7 @@ try{
   await assertFails(getDoc(doc(guest,'sharedTrips',token)));
  });
 
+ await test('legacy inventory is master-only and direct revocation preserves trip records',async()=>{const legacy='9'.repeat(48),ref=doc(master,'sharedTrips',legacy);await assertSucceeds(setDoc(ref,share));const store=createShareStore({db:firestore,f:master,session:async()=>({role:'master'}),randomId:()=>legacy});const result=await store.listLegacyShares();assert.ok(result.rows.some(r=>r.token===legacy&&r.active));assert.equal(result.truncated,false);for(const f of [member,guest,outsider])await assertFails(getDocs(query(collection(f,'sharedTrips'),where('schema','==',1),firestore.limit(101))));await assertFails(getDocs(collection(master,'sharedTrips')));await store.revoke(legacy);assert.ok(!(await store.listLegacyShares()).rows.some(r=>r.token===legacy));await assertFails(getDoc(doc(guest,'sharedTrips',legacy)));assert.equal((await getDoc(doc(master,'trips','private'))).data().secret,'private');});
  await test('V26 여행 그룹 분리와 연결 일정 지출 권한',async()=>{
   const t={groupId:groupA,name:'가상 여행',region:'지역',scope:'domestic',area:'',country:'대한민국',start:'2027-04-01',end:'2027-04-03',people:3,status:'계획중'};
   const schedule={day:1,time:'09:00',place:'가상 식당',category:'식당',budgetCategory:'식당',budget:2000,address:'',phone:'',lat:null,lng:null,memo:'',expenseMemo:'',done:false};
@@ -87,6 +88,10 @@ try{
   await assertFails(getDoc(path(member,'v26-b','schedules','other')));
   await assertSucceeds(setDoc(path(member,'v26-a','expenses','e1'),expense));
   await assertSucceeds(updateDoc(path(member,'v26-a','expenses','e1'),{amount:1500}));
+  await assertSucceeds(updateDoc(doc(master,'members',memberData.email),{groupId:groupB}));
+  await assertFails(getDoc(path(member,'v26-a','expenses','e1')));await assertSucceeds(getDoc(path(member,'v26-b')));
+  assert.equal((await getDoc(path(master,'v26-a','expenses','e1'))).data().authorMemberId,memberData.memberId);
+  await assertSucceeds(updateDoc(doc(master,'members',memberData.email),{groupId:groupA}));await assertSucceeds(getDoc(path(member,'v26-a','expenses','e1')));await assertFails(getDoc(path(member,'v26-b')));
   await assertFails(setDoc(path(member,'v26-a','expenses','wrong-author'),{...expense,authorMemberId:'forged'}));
   await assertFails(setDoc(path(member,'v26-a','expenses','zero'),{...expense,scheduleId:'zero'}));
   await assertFails(setDoc(path(member,'v26-a','expenses','cross'),{...expense,scheduleId:'other'}));

@@ -76,6 +76,8 @@ service cloud.firestore {
   }
   match /sharedTrips/{token} {
    allow get: if master() || sharedReadable(token);
+   // Explicit legacy inventory for existing master; never expose a public listing.
+   allow list: if master() && resource.data.schema==1 && request.query.limit<=101;
    allow create,update: if master() && token.matches('^[a-f0-9]{48}$') && shareShape(request.resource.data);
    allow delete: if master();
    match /guestMenus/{scheduleId} {

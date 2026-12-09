@@ -9,6 +9,7 @@ export function createShareStore({db,f,session,randomId}){
  const keys=v=>Array.isArray(v?.photoKeys)?v.photoKeys.filter(validToken):[];
  return {
   async listForTrip(tripId){await requireMaster();if(!/^[A-Za-z0-9_-]{1,128}$/.test(tripId??''))throw Error('여행 선택 필요');const t=await db.getDocFromServer(doc('trips',tripId));if(!t.exists())throw Error('여행 없음');const r=await db.getDocsFromServer(db.query(db.collection(f,'shareRegistry'),db.where('tripId','==',tripId)));const rows=[];for(const x of r.docs){if(!validToken(x.id))continue;const s=await db.getDocFromServer(root(x.id));const d=s.exists()?s.data():null;rows.push({token:x.id,active:!!d&&d.active===true&&d.schema===2&&t.data().archived!==true&&x.data().epoch===(t.data().shareEpoch??0),updatedAt:d?.updatedAt??null,photoCount:Array.isArray(d?.photoKeys)?d.photoKeys.length:0});}return rows;},
+  async listLegacyShares(){await requireMaster();const rows=await db.getDocsFromServer(db.query(db.collection(f,'sharedTrips'),db.where('schema','==',1),db.limit(101)));return {truncated:rows.size>100,rows:rows.docs.slice(0,100).map(x=>{const d=x.data();return {token:x.id,active:d.active===true,name:String(d.trip?.name??'제목 미확인').slice(0,160),start:String(d.trip?.start??'').slice(0,10),end:String(d.trip?.end??'').slice(0,10)};})};},
   async publish(snapshot,{tripId,photos=[],token=null}={}){
    await requireMaster();if(!/^[A-Za-z0-9_-]{1,128}$/.test(tripId??''))throw Error('서버 여행을 먼저 선택하세요.');
    if(snapshot?.schema!==1||!Array.isArray(photos)||photos.length>MAX_PUBLIC_PHOTOS)throw Error('공유 자료 확인');
