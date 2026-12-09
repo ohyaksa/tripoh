@@ -12,6 +12,7 @@ export function tripData(input){
 }
 export function scheduleData(input){
  const d={day:Number(input.day),time:text(input.time,12),place:text(input.place,160),category:text(input.category,80),budgetCategory:text(input.budgetCategory,80),budget:cash(input.budget),address:text(input.address,300),phone:text(input.phone,60),lat:input.lat==null||input.lat===''?null:Number(input.lat),lng:input.lng==null||input.lng===''?null:Number(input.lng),memo:text(input.memo,2000),expenseMemo:text(input.expenseMemo,2000),done:input.done===true};
+ for(const [key,max,integer] of [['manualKm',40075,false],['manualMins',10080,true]]){if(Object.hasOwn(input,key)){const raw=input[key],v=raw===''||raw==null?null:Number(raw);if(v!==null&&(!Number.isFinite(v)||v<0||v>max||(integer&&!Number.isInteger(v))))throw Error('수동 이동 거리·시간 확인');d[key]=v;}}
  if(!d.place||!Number.isInteger(d.day)||d.day<1||d.day>366||((d.lat===null)!==(d.lng===null))||(d.lat!==null&&(!Number.isFinite(d.lat)||!Number.isFinite(d.lng)||Math.abs(d.lat)>90||Math.abs(d.lng)>180)))throw Error('일정 정보 확인');
  return d;
 }
@@ -36,6 +37,7 @@ export function createTravelStore({db,f,session,randomId}){
   async getTrip(t){const trip=await parent(t);const [schedules,expenses]=await Promise.all([list(col('trips',t,'schedules')),list(col('trips',t,'expenses'))]);return {trip,schedules,expenses};},
   async createTrip(input){await master();const t=randomId();await create(doc('trips',t),tripData(input));return t;},
   async updateTrip(t,input){await master();const old=await parent(t),d=tripData(input);if(old.groupId!==d.groupId)throw Error('그룹 이동은 별도 절차 필요');await db.updateDoc(doc('trips',t),d);},
+  async setScheduleDone(t,s,done){await master();await parent(t);await db.updateDoc(doc('trips',id(t),'schedules',id(s)),{done:done===true});},
   async saveSchedule(t,input,s=null){await master();await parent(t);const d=scheduleData(input);if(s){await db.updateDoc(doc('trips',t,'schedules',id(s)),d);return s;}s=randomId();await create(doc('trips',t,'schedules',s),d);return s;},
   async saveExpense(t,input,e=null){const u=await session();await parent(t);const r=doc('trips',t,'expenses',e?id(e):randomId());await db.runTransaction(f,async tx=>{
    const old=e?(await tx.get(r)):null;if(e&&!old.exists())throw Error('지출 없음');
