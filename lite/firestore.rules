@@ -138,6 +138,12 @@ service cloud.firestore {
      && editableTrip(request.resource.data.tripId) && guestBound(request.resource.data);
    allow update: if master() && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['active'])
      && resource.data.active==true && request.resource.data.active==false;
+   // Explicit one-time acceptance by the holder of this active invitation capability.
+   allow update: if guestReadable(key)
+     && !resource.data.keys().hasAny(['acceptedAt'])
+     && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['acceptedAt'])
+     && request.resource.data.keys().hasAll(['acceptedAt'])
+     && request.resource.data.acceptedAt == request.time;
    match /menuOrders/{scheduleId}/items/{itemId} {
     allow get,list: if master() || guestReadable(key);
     allow create,update: if idOk(scheduleId) && idOk(itemId) && guestOrderWrite(key,scheduleId,itemId);
