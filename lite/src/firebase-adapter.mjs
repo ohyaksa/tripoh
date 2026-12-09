@@ -6,7 +6,7 @@ import {createMenuStore} from './menu-store.mjs';
 import {createMediaStore} from './media-store.mjs';
 import {createTripExtras} from './trip-extras.mjs';
 import {createTravelStore} from './travel-store.mjs';
-import {canonicalEmail,memberInput,randomId,validToken,checkConfig} from './core.mjs';
+import {canonicalEmail,memberInput,memberGroups,randomId,validToken,checkConfig} from './core.mjs';
 // No project is configured by this package. Pin known modular SDK, not a claim of latest.
 export async function connect(config){
   checkConfig(config);
@@ -36,11 +36,11 @@ export async function connect(config){
     travel:createTravelStore({db,f,session,randomId}),
     watch: cb=>auth.onAuthStateChanged(a,cb),
     login:()=>auth.signInWithPopup(a,new auth.GoogleAuthProvider()),logout:()=>auth.signOut(a),session,
-    async groups(){await requireMaster();return (await db.getDocsFromServer(db.collection(f,'groups'))).docs.map(x=>({id:x.id,name:x.data().name}));},
+    async groups(){const u=await session();if(u.role==='master')return (await db.getDocsFromServer(db.collection(f,'groups'))).docs.map(x=>({id:x.id,name:x.data().name}));const rows=await Promise.all(memberGroups(u).map(id=>db.getDocFromServer(ref('groups',id))));return rows.filter(x=>x.exists()).map(x=>({id:x.id,name:x.data().name}));},
     async createGroup(name){await requireMaster();name=String(name??'').trim();if(!name||name.length>80)throw Error('그룹 이름을 확인하세요.');const id=randomId();await db.setDoc(ref('groups',id),{name});return id;},
     async list(){await requireMaster();return (await db.getDocsFromServer(db.collection(f,'members'))).docs.map(x=>x.data());},
     async register(input){await requireMaster();const v=memberInput({...input,memberId:randomId(),active:true});await db.runTransaction(f,async tx=>{const r=ref('members',v.email);if((await tx.get(r)).exists())throw Error('이미 등록된 이메일');tx.set(r,{...v,uid:null});});},
-    async edit(email,changes){await requireMaster();const r=ref('members',canonicalEmail(email));await db.runTransaction(f,async tx=>{const s=await tx.get(r);if(!s.exists())throw Error('회원 없음');const v=s.data();const n=memberInput({...v,name:changes.name??v.name,groupId:changes.groupId??v.groupId,active:changes.active??v.active});tx.update(r,{name:n.name,groupId:n.groupId,active:n.active});});},
+    async edit(email,changes){await requireMaster();const r=ref('members',canonicalEmail(email));await db.runTransaction(f,async tx=>{const s=await tx.get(r);if(!s.exists())throw Error('회원 없음');const v=s.data();const ids=changes.groupIds??(changes.groupId!==undefined?[changes.groupId]:memberGroups(v));const primary=ids.includes(v.groupId)?v.groupId:ids[0];const n=memberInput({...v,name:changes.name??v.name,groupId:primary,groupIds:ids,active:changes.active??v.active});tx.update(r,{name:n.name,groupId:n.groupId,groupIds:n.groupIds,active:n.active});});},
     ...createShareStore({db,f,session,randomId})
   };
 }

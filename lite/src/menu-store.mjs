@@ -1,3 +1,4 @@
+import {inMemberGroup} from './core.mjs';
 // V28: menu price is immutable. Disable old item and create replacement rather than rewrite order history.
 const id=x=>{if(typeof x!=='string'||!/^[-_a-zA-Z0-9]{1,128}$/.test(x))throw Error('ID 확인');return x;};
 export function menuItem(input){const name=String(input.name??'').trim(),price=Number(input.price);if(!name||name.length>100||!Number.isSafeInteger(price)||price<0||price>1e12)throw Error('메뉴 이름·가격 확인');return {name,price,enabled:true};}
@@ -17,7 +18,7 @@ export function createMenuStore({db,f,session,randomId,guests=null}){
    if(target?.guest){if(u.role!=='master'||!guests)throw Error('마스터만 초대자 주문 입력 가능');return guests.masterSave(t,s,i,q,target);}
    if(target){if(u.role!=='master')throw Error('다른 회원의 주문은 마스터만 입력할 수 있습니다.');if(!/^[a-f0-9]{48}$/.test(target.id??'')||typeof target.email!=='string'||target.email!==target.email.toLowerCase()||!target.email.includes('@')||target.email.includes('/')||target.email.length>254)throw Error('주문자 확인');
     const [trip,person]=await Promise.all([db.getDocFromServer(doc('trips',id(t))),db.getDocFromServer(doc('members',target.email))]);const member=person.exists()?person.data():null;
-    if(!trip.exists()||!member||member.active!==true||member.memberId!==target.id||member.groupId!==trip.data().groupId)throw Error('현재 여행 그룹의 활성 회원만 주문할 수 있습니다.');mid=member.memberId;name=member.name;}
+    if(!trip.exists()||!member||member.active!==true||member.memberId!==target.id||!inMemberGroup(member,trip.data().groupId))throw Error('현재 여행 그룹의 활성 회원만 주문할 수 있습니다.');mid=member.memberId;name=member.name;}
    await db.setDoc(doc(...p(t,s,'items',id(i),'orders',mid)),{qty:quantity(q),name});}
  };
 }

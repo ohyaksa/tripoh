@@ -11,19 +11,28 @@ service cloud.firestore {
   }
   function ownEmail(email) { return google() && request.auth.token.email.lower() == email; }
   function memberPath() { return /databases/$(database)/documents/members/$(request.auth.token.email.lower()); }
+  function assignedGroups(d) { return d.get('groupIds',[d.groupId]); }
   function groupMember(g) {
    return google() && exists(memberPath()) && get(memberPath()).data.active == true
-    && get(memberPath()).data.groupId == g
+    && g in assignedGroups(get(memberPath()).data)
     && get(memberPath()).data.uid == request.auth.uid;
+  }
+  function validGroup(g) { return g is string && g.matches('^[-_a-zA-Z0-9]{1,80}$') && exists(/databases/$(database)/documents/groups/$(g)); }
+  function validGroups(d) {
+   let a=assignedGroups(d);
+   return a is list && a.size()>=1 && a.size()<=8 && a.toSet().size()==a.size() && d.groupId in a
+    && validGroup(a[0]) && (a.size()<2 || validGroup(a[1])) && (a.size()<3 || validGroup(a[2]))
+    && (a.size()<4 || validGroup(a[3])) && (a.size()<5 || validGroup(a[4]))
+    && (a.size()<6 || validGroup(a[5])) && (a.size()<7 || validGroup(a[6])) && (a.size()<8 || validGroup(a[7]));
   }
   function memberShape(email) {
    let d = request.resource.data;
-   return d.keys().hasAll(['email','name','groupId','memberId','active','uid']) && d.keys().hasOnly(['email','name','groupId','memberId','active','uid'])
+   return d.keys().hasAll(['email','name','groupId','memberId','active','uid']) && d.keys().hasOnly(['email','name','groupId','memberId','active','uid','groupIds'])
     && d.email == email && email == email.lower() && email.size() <= 254
     && d.name is string && d.name.size() > 0 && d.name.size() <= 80
     && d.memberId is string && d.memberId.matches('^[a-f0-9]{48}$')
     && d.groupId is string && d.groupId.matches('^[-_a-zA-Z0-9]{1,80}$')
-    && exists(/databases/$(database)/documents/groups/$(d.groupId))
+    && validGroups(d)
     && d.active is bool && (d.uid == null || d.uid is string);
   }
   match /system/master {
@@ -321,7 +330,7 @@ service cloud.firestore {
     let identity = get(memberPath()).data;
     let trip = get(tripPath(tripId)).data;
     return identity.active == true && identity.uid == request.auth.uid
-      && identity.groupId == trip.groupId && identity.memberId == m && identity.name == name;
+      && trip.groupId in assignedGroups(identity) && identity.memberId == m && identity.name == name;
    }
    function orderIdentity(m,name) {
     return google() && ((m == 'master' && name == '마스터' && master())

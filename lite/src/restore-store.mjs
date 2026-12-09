@@ -1,3 +1,4 @@
+import {inMemberGroup} from './core.mjs';
 // V33: bounded atomic core restore only. No silent loss, no identity guessing, no overwrite.
 import {validateArchive} from './backup-store.mjs';
 import {tripData,scheduleData,expenseData} from './travel-store.mjs';
@@ -44,8 +45,8 @@ export function createCoreRestoreStore({db,f,session,randomId}){
  const master=async()=>{const s=await session();if(s.role!=='master')throw Error('마스터만 복구 가능');return s;};
  async function inspect(archive,groupId,targetTripId=randomId()){
   await master();const group=await db.getDocFromServer(db.doc(f,'groups',groupId));if(!group.exists())throw Error('대상 그룹 없음');
-  const roster=await db.getDocsFromServer(db.query(db.collection(f,'members'),db.where('groupId','==',groupId)));
-  return planCoreRestore(archive,{targetTripId,groupId,memberIds:roster.docs.map(d=>d.data().memberId)});
+  const roster=await db.getDocsFromServer(db.collection(f,'members'));
+  return planCoreRestore(archive,{targetTripId,groupId,memberIds:roster.docs.map(d=>d.data()).filter(m=>inMemberGroup(m,groupId)).map(m=>m.memberId)});
  }
  return {inspect,async restore(archive,groupId,targetTripId,confirmation){
   if(confirmation!=='RESTORE_NEW_TRIP')throw Error('새 여행 복구 명시 확인 필요');
@@ -93,7 +94,7 @@ const fromDb=v=>{const d=JSON.parse(JSON.stringify(v));for(const k of ['savedAt'
 const toDb=(db,v)=>{const d={...v};for(const k of ['savedAt','acceptedAt'])if(d[k]!=null)d[k]=new db.Timestamp(d[k].seconds,d[k].nanoseconds);return d;};
 export function createFullRestoreStore({db,f,session,randomId}){
  const master=async()=>{const s=await session();if(s.role!=='master'||!s.uid)throw Error('마스터만 복원 가능');return s;},ref=(...p)=>db.doc(f,...p);
- async function inspect(archive,groupId,targetTripId=randomId()){await master();const group=await db.getDocFromServer(ref('groups',groupId));if(!group.exists())throw Error('대상 그룹 없음');const roster=await db.getDocsFromServer(db.query(db.collection(f,'members'),db.where('groupId','==',groupId)));const plan=planFullRestore(archive,{groupId,targetTripId,memberIds:roster.docs.map(d=>d.data().memberId)});return {...plan,hash:await planHash(plan)};}
+ async function inspect(archive,groupId,targetTripId=randomId()){await master();const group=await db.getDocFromServer(ref('groups',groupId));if(!group.exists())throw Error('대상 그룹 없음');const roster=await db.getDocsFromServer(db.collection(f,'members'));const plan=planFullRestore(archive,{groupId,targetTripId,memberIds:roster.docs.map(d=>d.data()).filter(m=>inMemberGroup(m,groupId)).map(m=>m.memberId)});return {...plan,hash:await planHash(plan)};}
  async function restore(archive,groupId,targetTripId,confirmation,{active=()=>true,onProgress=()=>{}}={}){
   if(confirmation!=='RESTORE_NEW_TRIP')throw Error('새 여행 복원 명시 확인 필요');const user=await master(),p=await inspect(archive,groupId,targetTripId),job=ref('restoreJobs',targetTripId),root=ref('trips',targetTripId),marker={ownerUid:user.uid,hash:p.hash,records:p.records,root:p.root,state:'open'};
   const ensure=async()=>{if(!active()||(await master()).uid!==user.uid)throw Error('복원 일시 중지 · 같은 파일과 복원 ID로 이어서 실행하세요.');};
