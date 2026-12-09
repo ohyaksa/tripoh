@@ -265,6 +265,10 @@ try{
   await assertFails(setDoc(doc(master,'trips','v26-a','menus','s1'),{open:true}));
   await assertSucceeds(updateDoc(t(master),{status:'완료 대기중'}));
   await assertSucceeds(updateDoc(s(master),{budget:2500}));
+  await assertSucceeds(updateDoc(s(master),{manualKm:24.5,manualMins:35}));
+  await assertFails(updateDoc(s(master),{manualKm:-1}));
+  await assertFails(updateDoc(s(master),{manualMins:1.5}));
+  await assertSucceeds(updateDoc(s(master),{manualKm:null,manualMins:null}));
  });
  await test('V33 새 여행 원자적 복구 및 기존 경로 권한 보존',async()=>{
   const t={groupId:groupA,name:'가상 복구',region:'지역',scope:'domestic',area:'',country:'',start:'2027-01-01',end:'2027-01-02',people:2,status:'계획중'};
