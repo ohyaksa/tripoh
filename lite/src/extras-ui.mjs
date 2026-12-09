@@ -1,3 +1,4 @@
+import {CHECK_GROUPS,uncheckedText} from './trip-extras.mjs';
 const el=(tag,s)=>{const e=document.createElement(tag);if(s!==undefined)e.textContent=s;return e;};
 const add=(p,tag,s)=>{const e=el(tag,s);p.append(e);return e;};
 export function renderExtras({root,sections,tripId,data,api,member,roster,reload,error,active}){
@@ -14,10 +15,18 @@ export function renderExtras({root,sections,tripId,data,api,member,roster,reload
  for(const [i,n] of notices.entries()){const a=add(noticesRoot,i<3?'article':'details');if(i>=3)add(a,'summary',n.title);else add(a,'strong',n.title);add(a,'p',n.body);add(a,'small',n.date);if(master){form(a,'공지 수정',noticeFields(n),v=>x.saveNotice(tripId,v,n.id));button(a,'공지 삭제',confirmRemove('공지',()=>x.removeNotice(tripId,n.id)));}}
  if(master&&notices.length<5)form(noticesRoot,'공지 추가',noticeFields({date:new Date().toISOString().slice(0,10)}),v=>x.saveNotice(tripId,v));
  function checks(title,rows,personal){
-  add(checksRoot,'h3',title);add(checksRoot,'p',rows.filter(v=>v.done).length+' / '+rows.length+' 완료');
-  const fields=v=>[{label:'준비물',name:'title',value:v.title,max:120,required:true},{label:'분류',name:'category',value:v.category,max:80},...(personal?[]:[{label:'담당자',name:'assignee',value:v.assignee,options:[{value:'',label:'미지정'},{value:'master',label:'마스터'},...roster.map(m=>({value:m.memberId,label:m.name}))]}])];
-  for(const v of rows){const a=add(checksRoot,'article');add(a,'strong',v.title);add(a,'small',v.category+(personal?'':' · '+labelFor(v.assignee))+(v.done?' · 완료':' · 준비 중'));if(master||personal||v.assignee===identity)button(a,v.done?'완료 취소':'완료',()=>x.markCheck(tripId,v.id,!v.done,personal));if(master||personal){form(a,'수정',fields(v),d=>x.saveCheck(tripId,{...d,done:v.done},v.id,personal));button(a,'삭제',confirmRemove('준비물',()=>x.removeCheck(tripId,v.id,personal)));}}
+  const header=add(checksRoot,'div');header.className='panel-heading';add(header,'h3',title);add(header,'small',rows.filter(v=>v.done).length+' / '+rows.length+' 완료');
+  const bar=add(checksRoot,'div');bar.className='action-row';if(master&&!personal)button(bar,'기본템플릿',async()=>{if(confirm('원본 기본 준비물 6개 중 없는 항목만 추가할까요? 구입 금액은 직접 확인해야 합니다.'))await x.addDefaultChecks(tripId);});
+  const copy=add(bar,'button','미완료 복사');copy.type='button';const output=add(checksRoot,'textarea');output.hidden=true;output.readOnly=true;output.setAttribute('aria-label',title+' 복사용 내용');copy.onclick=async()=>{const value=uncheckedText(rows,labelFor);if(!value){copy.textContent='모두 완료';return;}const report='[미완료 '+title+']\n'+value;if(!confirm('준비물과 담당자 이름이 포함된 내용을 복사할까요?'))return;try{await navigator.clipboard.writeText(report);copy.textContent='복사 완료';output.hidden=true;}catch{output.value=report;output.hidden=false;output.focus();output.select();}};
+  const groupOptions=[{value:'',label:'미분류'},...CHECK_GROUPS.map(([value,label])=>({value,label}))];
+  const fields=v=>[{label:'항목',name:'title',value:v.title,max:120,required:true},{label:'대분류',name:'major',value:v.major??'',options:groupOptions},{label:'세부 분류·구입 장소',name:'category',value:v.category,max:80},{label:'예상 금액(원)',name:'price',value:v.price??0,type:'number',required:true},{label:'메모',name:'memo',value:v.memo,max:300},...(personal?[]:[{label:'담당자',name:'assignee',value:v.assignee,options:[{value:'',label:'미지정'},{value:'master',label:'마스터'},...roster.map(m=>({value:m.memberId,label:m.name})),...(v.assignee&&v.assignee!=='master'&&!roster.some(m=>m.memberId===v.assignee)?[{value:v.assignee,label:'기존 지정 회원'}]:[])]}])];
   if(master||personal)form(checksRoot,'준비물 추가',fields({assignee:''}),v=>x.saveCheck(tripId,v,null,personal));
+  for(const [major,label] of [...CHECK_GROUPS,['','기존 미분류']]){const items=rows.filter(v=>(CHECK_GROUPS.some(g=>g[0]===v.major)?v.major:'')===major);if(!items.length)continue;const section=add(checksRoot,'details');section.open=items.some(v=>!v.done);add(section,'summary',label+' · '+items.filter(v=>v.done).length+'/'+items.length);
+   for(const v of items){const a=add(section,'article');a.className='check-card';add(a,'strong',v.title);add(a,'small',[v.category,personal?'':labelFor(v.assignee),v.price?Number(v.price).toLocaleString('ko-KR')+'원':'',v.done?'완료':'준비 중'].filter(Boolean).join(' · '));if(v.memo)add(a,'small',v.memo);
+    if(master||personal||v.assignee===identity)button(a,v.done?'완료 취소':'완료',()=>x.markCheck(tripId,v.id,!v.done,personal));
+    if(master&&!personal&&v.major==='buy'){if(v.ledgerExpenseId)add(a,'small','가계부 반영 완료 · 지출 수정은 가계부에서');else form(a,'가계부반영',[{label:'실제 구입 장소',name:'place',value:v.category,max:160,required:true},{label:'실제 지출 금액(원)',name:'amount',type:'number',value:'',required:true}],async input=>{if(!confirm('실제 구입 금액을 장보기 지출로 한 번 등록할까요? 예상 예산은 변경하지 않습니다.'))return;await x.postPurchase(tripId,v.id,input);});}
+    if(master||personal){const manage=add(a,'details');add(manage,'summary','항목 관리');form(manage,'수정',fields(v),d=>x.saveCheck(tripId,{...d,done:v.done},v.id,personal));if(!v.ledgerExpenseId)button(manage,'삭제',confirmRemove('준비물',()=>x.removeCheck(tripId,v.id,personal)));}}
+  }
  }
  checks('공용 준비물',data.checks,false);checks('내 준비물',data.personal,true);
  add(carsRoot,'h3','차량 배정');
