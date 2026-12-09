@@ -12,6 +12,10 @@ export function createMenuStore({db,f,session,randomId}){
   async setOpen(t,s,open){await master();await db.setDoc(doc(...p(t,s)),{open:open===true});},
   async addItem(t,s,v){await master();await db.setDoc(doc(...p(t,s,'items',randomId())),menuItem(v));},
   async disableItem(t,s,i){await master();await db.updateDoc(doc(...p(t,s,'items',id(i))),{enabled:false});},
-  async saveOrder(t,s,i,q){const u=await session(),mid=u.role==='master'?'master':id(u.memberId),name=u.role==='master'?'마스터':u.name;await db.setDoc(doc(...p(t,s,'items',id(i),'orders',mid)),{qty:quantity(q),name});}
+  async saveOrder(t,s,i,q,target=null){const u=await session();let mid=u.role==='master'?'master':id(u.memberId),name=u.role==='master'?'마스터':u.name;
+   if(target){if(u.role!=='master')throw Error('다른 회원의 주문은 마스터만 입력할 수 있습니다.');if(!/^[a-f0-9]{48}$/.test(target.id??'')||typeof target.email!=='string'||target.email!==target.email.toLowerCase()||!target.email.includes('@')||target.email.includes('/')||target.email.length>254)throw Error('주문자 확인');
+    const [trip,person]=await Promise.all([db.getDocFromServer(doc('trips',id(t))),db.getDocFromServer(doc('members',target.email))]);const member=person.exists()?person.data():null;
+    if(!trip.exists()||!member||member.active!==true||member.memberId!==target.id||member.groupId!==trip.data().groupId)throw Error('현재 여행 그룹의 활성 회원만 주문할 수 있습니다.');mid=member.memberId;name=member.name;}
+   await db.setDoc(doc(...p(t,s,'items',id(i),'orders',mid)),{qty:quantity(q),name});}
  };
 }

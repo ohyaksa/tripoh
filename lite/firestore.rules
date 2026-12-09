@@ -225,7 +225,9 @@ service cloud.firestore {
    }
    function orderIdentity(m,name) {
     return google() && ((m == 'master' && name == '마스터' && master())
-      || (m != 'master' && memberOrderIdentity(m,name)));
+      || (m != 'master' && memberOrderIdentity(m,name))
+      // V38: explicit trusted-master proxy entry. Stable member IDs only; application verifies active trip group.
+      || (master() && m.matches('^[a-f0-9]{48}$') && textOk(name,80) && name.size()>0));
    }
    function menuItemShape(d) {
     return d.keys().hasAll(['name','price','enabled']) && d.keys().hasOnly(['name','price','enabled'])
