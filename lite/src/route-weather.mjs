@@ -4,6 +4,9 @@ export {locationLink,legLink} from './map-provider.mjs';
 export function pointsFor(schedules){
  return [...schedules].sort((a,b)=>a.day-b.day||String(a.time).localeCompare(String(b.time))).map((s,i)=>({...s,number:i+1})).filter(s=>Number.isFinite(s.lat)&&Number.isFinite(s.lng)&&Math.abs(s.lat)<=90&&Math.abs(s.lng)<=180);
 }
+// Legacy V1.5 approximation: straight-line great-circle distance ×1.3, driving at 55 km/h. Not routing.
+export function segmentEstimate(a,b){if(!a||!b)return null;let autoKm=null,autoMins=null;if(validCoords(a)&&validCoords(b)){const rad=x=>x*Math.PI/180,p=rad(b.lat-a.lat),q=rad(b.lng-a.lng);const h=Math.sin(p/2)**2+Math.cos(rad(a.lat))*Math.cos(rad(b.lat))*Math.sin(q/2)**2;autoKm=6371*2*Math.asin(Math.sqrt(Math.min(1,Math.max(0,h))))*1.3;autoMins=autoKm===0?0:Math.max(5,Math.round(autoKm/55*60));}const km=Number.isFinite(a.manualKm)&&a.manualKm>=0?a.manualKm:autoKm,mins=Number.isInteger(a.manualMins)&&a.manualMins>=0?a.manualMins:autoMins;return {km,mins,manualKm:km!==null&&km===a.manualKm,manualMins:mins!==null&&mins===a.manualMins};}
+export function segmentLabel(a,b){const v=segmentEstimate(a,b);if(!v)return '';return '다음 일정까지 · '+(v.km===null?'거리 미확인':v.km.toFixed(1)+'km '+(v.manualKm?'(수동)':'(추정)'))+' / '+(v.mins===null?'시간 미확인':v.mins+'분 '+(v.manualMins?'(수동)':'(추정)'));}
 const pad=n=>String(n).padStart(2,'0');
 export function localDate(d=new Date()){return d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate());}
 export function tripDate(start,day){const d=new Date(start+'T00:00:00Z');if(!Number.isFinite(d.getTime())||!Number.isInteger(day)||day<1||day>366)throw Error('날짜 확인');d.setUTCDate(d.getUTCDate()+day-1);return d.toISOString().slice(0,10);}
@@ -42,7 +45,7 @@ export function renderRoute(root,schedules,{start,weather=true,scope,inline=fals
    const cos=Math.max(.01,Math.cos((north+south)/2*Math.PI/180)),dx=(east-west)*cos,dy=north-south,scale=Math.min(260/Math.max(dx,.00001),150/Math.max(dy,.00001));
    const xy=x=>[160+(x.lng-(west+east)/2)*cos*scale,105- (x.lat-(south+north)/2)*scale];
    const defs=svg('defs',{}),marker=svg('marker',{id:'route-arrow-'+serial+'-'+day,markerWidth:7,markerHeight:7,refX:6,refY:3,orient:'auto',markerUnits:'strokeWidth'});marker.append(svg('path',{d:'M0 0 L6 3 L0 6 Z',fill:'#447d6a'}));defs.append(marker);chart.append(defs);
-   for(let i=1;i<p.length;i++){if(p[i].number!==p[i-1].number+1)continue;const a=xy(p[i-1]),b=xy(p[i]);chart.append(svg('line',{x1:a[0],y1:a[1],x2:b[0],y2:b[1],stroke:'#447d6a','stroke-width':2,'marker-end':'url(#route-arrow-'+serial+'-'+day+')'}));}
+   for(let i=1;i<p.length;i++){if(p[i].number!==p[i-1].number+1)continue;const a=xy(p[i-1]),b=xy(p[i]);chart.append(svg('line',{x1:a[0],y1:a[1],x2:b[0],y2:b[1],stroke:'#447d6a','stroke-width':p[i].done===true?4:2,'marker-end':'url(#route-arrow-'+serial+'-'+day+')'}));}
    for(const s of p){const [x,y]=xy(s);chart.append(svg('circle',{cx:x,cy:y,r:10,fill:'#235f50',stroke:'white'}));const t=svg('text',{x,y:y+4,'font-size':10,'text-anchor':'middle',fill:'white'});t.textContent=s.number;chart.append(t);}
    add(fallback,'small','좌표 기반 직선 개략도 · 실제 도로 경로는 외부 지도에서 확인');if(useKakao)mountVisibleMap(k,p,ok=>{fallback.hidden=ok;});
   }else add(box,'p','등록된 좌표 없음 · 장소명으로 외부 지도 검색 가능');
