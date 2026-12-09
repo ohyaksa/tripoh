@@ -1,4 +1,4 @@
-import {createCoreRestoreStore} from './restore-store.mjs';
+import {createCoreRestoreStore,createFullRestoreStore} from './restore-store.mjs';
 import {createBackupStore} from './backup-store.mjs';
 import {createShareStore} from './share-store.mjs';
 import {createGuestStore} from './guest-store.mjs';
@@ -28,7 +28,7 @@ export async function connect(config){
   const guests=createGuestStore({db,f,session,randomId});
   return {
     guests,
-    restore:createCoreRestoreStore({db,f,session,randomId}),
+    restore:createCoreRestoreStore({db,f,session,randomId}),fullRestore:createFullRestoreStore({db,f,session,randomId}),
     backup:createBackupStore({db,f,session}),
     menus:createMenuStore({db,f,session,randomId,guests}),
     media:createMediaStore({db,f,session}),
