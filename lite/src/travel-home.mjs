@@ -1,8 +1,18 @@
 // V34 new-travel release UX, no inference of a stored status.
 export const statusLabel=s=>s==='완료대기중'?'완료 대기중':s;
-export function filterTrips(rows,{scope='all',year='all',status='all',group='all'}={}){
- return rows.filter(t=>!t.archived&&(scope==='all'||(scope==='domestic'?['domestic','kr'].includes(t.scope):['overseas','global'].includes(t.scope)))&&(year==='all'||String(t.start).slice(0,4)===year)&&(status==='all'||statusLabel(t.status)===status)&&(group==='all'||t.groupId===group)).sort((a,b)=>String(b.start).localeCompare(String(a.start))||String(a.name).localeCompare(String(b.name),'ko'));
+export function filterTrips(rows,{scope='all',year='all',status='all',group='all',today=null}={}){
+ return rows.filter(t=>!t.archived&&(scope==='all'||(scope==='domestic'?['domestic','kr'].includes(t.scope):['overseas','global'].includes(t.scope)))&&(year==='all'||String(t.start).slice(0,4)===year)&&(status==='all'||(today?displayStatus(t,today):statusLabel(t.status))===status)&&(group==='all'||t.groupId===group)).sort((a,b)=>String(b.start).localeCompare(String(a.start))||String(a.name).localeCompare(String(b.name),'ko'));
 }
 export function tripDay(start,day){const d=new Date(start+'T00:00:00Z');if(!Number.isInteger(day)||day<1||!Number.isFinite(d.getTime()))return '';d.setUTCDate(d.getUTCDate()+day-1);return d.toISOString().slice(2,10).replaceAll('-','/')+' ('+['일','월','화','수','목','금','토'][d.getUTCDay()]+')';}
 export function timeBand(time){if(typeof time!=='string'||!/^([01]\d|2[0-3]):[0-5]\d$/.test(time))return '시간 미정';return Number(time.slice(0,2))<12?'오전':'오후';}
 export function expenseSeed(schedule){return {stage:'여행중',scheduleId:schedule.id,cat:schedule.budgetCategory,place:schedule.place,amount:0,memo:''};}
+
+// Display state is derived from device-local calendar; completed remains authoritative. No writes.
+export function calendarDate(now=new Date()){return now.getFullYear()+'-'+String(now.getMonth()+1).padStart(2,'0')+'-'+String(now.getDate()).padStart(2,'0');}
+export function displayStatus(t,today=calendarDate()){if(t.status==='여행완료')return t.status;if(!/^\d{4}-\d{2}-\d{2}$/.test(t.start??'')||!/^\d{4}-\d{2}-\d{2}$/.test(t.end??''))return statusLabel(t.status);return today<t.start?'계획중':today>t.end?'완료 대기중':'여행중';}
+export function daysBetween(a,b){return Math.round((Date.parse(b+'T00:00:00Z')-Date.parse(a+'T00:00:00Z'))/86400000);}
+const minutes=s=>timeBand(s)==='시간 미정'?null:Number(s.slice(0,2))*60+Number(s.slice(3,5));
+export const orderedSchedules=rows=>rows.filter(s=>s.archived!==true).slice().sort((a,b)=>a.day-b.day||String(a.time).localeCompare(String(b.time))||String(a.id).localeCompare(String(b.id)));
+export function nearbySchedules(trip,rows,now=new Date()){const day=daysBetween(trip.start,calendarDate(now))+1;if(day<1||calendarDate(now)>trip.end)return [];const min=now.getHours()*60+now.getMinutes();return orderedSchedules(rows).filter(s=>s.day===day&&minutes(s.time)!==null).sort((a,b)=>Math.abs(minutes(a.time)-min)-Math.abs(minutes(b.time)-min)||String(a.time).localeCompare(String(b.time))).slice(0,3);}
+export function briefingSchedules(trip,rows,now=new Date()){const today=calendarDate(now),day=daysBetween(trip.start,today)+1,sorted=orderedSchedules(rows);if(today<trip.start)return day>=-6?sorted.slice(0,2).map((s,i)=>({s,label:i?'두번째 일정':'첫 일정'})):[];if(today>trip.end)return [];const min=now.getHours()*60+now.getMinutes(),timed=sorted.filter(s=>minutes(s.time)!==null);const before=timed.filter(s=>s.day<day||s.day===day&&minutes(s.time)<=min).at(-1),after=timed.find(s=>s.day>day||s.day===day&&minutes(s.time)>min);return [{s:before,label:'직전 일정'},{s:after,label:'다음 일정'}].filter(x=>x.s);}
+export function briefingTrip(rows,now=new Date()){const today=calendarDate(now);return rows.filter(t=>!t.archived&&t.status!=='여행완료'&&today<=t.end&&daysBetween(today,t.start)<=7).sort((a,b)=>Number(displayStatus(b,today)==='여행중')-Number(displayStatus(a,today)==='여행중')||String(a.start).localeCompare(String(b.start))||String(a.id).localeCompare(String(b.id)))[0]??null;}
