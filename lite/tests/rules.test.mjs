@@ -4,6 +4,8 @@ import {doc,getDoc,getDocs,collection,setDoc,updateDoc,deleteDoc,query,where,ser
 import * as firestore from 'firebase/firestore';
 import {createShareStore} from '../src/share-store.mjs';
 import {createTravelStore} from '../src/travel-store.mjs';
+import {createBackupStore} from '../src/backup-store.mjs';
+import {createFullRestoreStore} from '../src/restore-store.mjs';
 import {createTripExtras} from '../src/trip-extras.mjs';
 import {createGuestStore} from '../src/guest-store.mjs';
 import {createMenuStore,orderTotals} from '../src/menu-store.mjs';
@@ -325,5 +327,31 @@ try{
   let n=200;const randomId=()=>String(n++).padStart(48,'0'),session=async()=>({role:'master'});const mopts={db:firestore,f:master,session,randomId};const gopts={db:firestore,f:guest,session:async()=>{throw Error('guest must not authenticate');},randomId};
   const sharing=createShareStore(mopts),visitorShare=createShareStore(gopts),adminGuests=createGuestStore(mopts),visitor=createGuestStore(gopts),menus=createMenuStore({...mopts,guests:adminGuests});const snapshot=projectShare({trips:[{...trip,id:t}],schedules:[{...schedule,tripId:t,id:s}],expenses:[],notices:[]},t);
   const link=await sharing.publish(snapshot,{tripId:t});await assertSucceeds(visitorShare.readShare(link));const key=await adminGuests.issue(t,link,'가상 초대자');let rows=await adminGuests.listForTrip(t);if(rows.length!==1||rows[0].acceptedAt!==null||!rows[0].active)throw Error('unaccepted invite mismatch');const loaded=await visitor.load(key);if(loaded.acceptedAt)throw Error('view must not accept invite');const first=await visitor.accept(key),again=await visitor.accept(key);if(!first.acceptedAt||first.acceptedAt.toMillis()!==again.acceptedAt.toMillis())throw Error('acceptance not idempotent');rows=await adminGuests.listForTrip(t);if(!rows[0].acceptedAt||!rows[0].active)throw Error('accepted status mismatch');const catalog=await visitor.catalog(key);if(catalog.length!==1||catalog[0].items[0].id!==i)throw Error('catalog mismatch');await visitor.save(key,s,i,2);await menus.saveOrder(t,s,i,1);const v=orderTotals((await menus.load(t,s)).items);if(v.qty!==3||v.total!==4500)throw Error('combined total mismatch');await adminGuests.revoke(key);await assertFails(visitor.accept(key));await assertFails(visitor.save(key,s,i,3));const revoked=(await adminGuests.listForTrip(t))[0];if(revoked.active||!revoked.acceptedAt)throw Error('revocation lost acceptance history');const after=orderTotals((await menus.load(t,s)).items);if(after.qty!==3)throw Error('revoked order lost');await sharing.revoke(link);await assertFails(visitorShare.readShare(link));
+ });
+ await test('V42 JSON full backup and staged resume: no partial root, exact media and guest order history, original unchanged',async()=>{
+  const source='v40-share',target='v42-restored-full',p=(f,id,...a)=>doc(f,'trips',id,...a),session=async()=>({role:'master',uid:'master-uid'}),options={db:firestore,f:master,session,randomId:()=>target};
+  const photo={image:'data:image/webp;base64,YQ==',width:600,height:500};
+  await assertSucceeds(setDoc(p(master,source,'schedules','s1','photos','1'),{...photo,savedAt:serverTimestamp()}));
+  await assertSucceeds(setDoc(p(master,source,'personalChecks','master','items','own1'),{title:'내 준비물',category:'',assignee:'master',done:false}));
+  await assertSucceeds(setDoc(p(member,source,'personalChecks',memberData.memberId,'items','private1'),{title:'회원 개인 준비물',category:'',assignee:memberData.memberId,done:false}));
+  await assertSucceeds(setDoc(p(master,source,'menus','s1'),{open:false}));
+  await assertSucceeds(updateDoc(p(master,source,'schedules','s1'),{archived:true}));
+  await assertSucceeds(updateDoc(p(master,source),{status:'여행완료'}));
+  const backup=createBackupStore(options),archive=await backup.exportTrip(source,{full:true});
+  assert.equal(archive.schema,2);assert.equal(archive.records.filter(r=>r.path.includes('guestOrders')).length,1);assert.ok(archive.records.some(r=>r.path.includes('guestHistory')));assert.ok(archive.records.some(r=>r.path.includes('own1')));assert.ok(!archive.records.some(r=>r.path.includes('private1')));assert.ok(!JSON.stringify(archive).includes('shareToken'));assert.ok(!JSON.stringify(archive).includes('guestInvites'));
+  const store=createFullRestoreStore(options),plan=await store.inspect(archive,groupA,target);assert.equal(plan.records,archive.records.length);
+  let active=true;await assert.rejects(()=>store.restore(archive,groupA,target,'RESTORE_NEW_TRIP',{active:()=>active,onProgress:()=>{active=false;}}),/일시 중지/);
+  assert.equal((await getDoc(p(master,target))).exists(),false);
+  const job=doc(master,'restoreJobs',target);assert.equal((await getDoc(job)).data().state,'open');
+  await assertFails(getDoc(doc(member,'restoreJobs',target)));await assertFails(getDoc(p(member,target,'schedules','s1')));
+  await assertFails(setDoc(p(master,target),plan.root));
+  await assertFails(setDoc(p(member,target,'schedules','injected'),{day:1}));
+  active=true;const restored=await store.restore(archive,groupA,target,'RESTORE_NEW_TRIP');assert.equal(restored.records,archive.records.length);
+  assert.equal((await getDoc(job)).data().state,'done');assert.equal((await getDoc(p(master,target))).data().status,'여행완료');assert.equal((await getDoc(p(master,target,'schedules','s1'))).data().archived,true);
+  const oldPhoto=(await getDoc(p(master,source,'schedules','s1','photos','1'))).data(),newPhoto=(await getDoc(p(master,target,'schedules','s1','photos','1'))).data();assert.equal(newPhoto.savedAt.toMillis(),oldPhoto.savedAt.toMillis());assert.equal(newPhoto.image,oldPhoto.image);
+  await assertSucceeds(getDoc(p(member,target,'schedules','s1')));await assertFails(getDoc(p(outsider,target,'schedules','s1')));await assertFails(getDocs(collection(member,'trips',target,'guestHistory')));
+  const menu=createMenuStore(options);assert.equal(orderTotals((await menu.load(target,'s1')).items).qty,3);
+  const copy=await backup.exportTrip(target,{full:true});assert.equal(copy.records.filter(r=>r.path.includes('guestOrders')).length,1);assert.equal((await store.restore(archive,groupA,target,'RESTORE_NEW_TRIP')).resumed,true);
+  assert.equal((await getDoc(p(master,source))).data().status,'여행완료');
  });
 }finally{await env.cleanup();}

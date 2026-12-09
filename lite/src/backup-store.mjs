@@ -1,4 +1,4 @@
-// Master-only travel archive; personal checklists and credentials are intentionally excluded.
+// Master-only travel archive; schema 2 adds master's own checklist and non-live guest order history. Other members' private data and credentials stay excluded.
 // Read-only, sequential, bounded. No writes, no inferred ownership, no atomic snapshot claim.
 export const MAX_DOCS=2000,MAX_BYTES=32*1024*1024;
 const id=x=>typeof x==='string'&&/^[-_a-zA-Z0-9]{1,128}$/.test(x);
