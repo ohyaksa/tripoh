@@ -3,6 +3,7 @@ import {initializeTestEnvironment,assertSucceeds,assertFails} from '@firebase/ru
 import {doc,getDoc,getDocs,collection,setDoc,updateDoc,deleteDoc,query,where,serverTimestamp,writeBatch} from 'firebase/firestore';
 import * as firestore from 'firebase/firestore';
 import {createShareStore} from '../src/share-store.mjs';
+import {createTripExtras} from '../src/trip-extras.mjs';
 import {createGuestStore} from '../src/guest-store.mjs';
 import {createMenuStore,orderTotals} from '../src/menu-store.mjs';
 import {projectShare} from '../src/core.mjs';
@@ -119,6 +120,24 @@ try{
   await assertFails(updateDoc(path(member,'cars','car1'),{capacity:4}));
   await assertFails(getDoc(path(guest,'cars','car1')));
   await assertSucceeds(deleteDoc(path(member,'personalChecks',memberData.memberId,'items','p1')));
+  const buying={...check,title:'가상 구입',category:'가상 마트',major:'buy',price:5000,memo:'확인'};
+  await assertSucceeds(setDoc(path(master,'checklists','buy1'),buying));
+  await assertFails(updateDoc(path(master,'checklists','buy1'),{price:-1}));
+  await assertFails(updateDoc(path(master,'checklists','buy1'),{major:'invalid'}));
+  await assertFails(updateDoc(path(member,'checklists','buy1'),{price:2}));
+  await assertFails(updateDoc(path(master,'checklists','buy1'),{ledgerExpenseId:'missing-expense'}));
+  await assertFails(setDoc(path(member,'personalChecks',memberData.memberId,'items','p2'),{...personal,ledgerExpenseId:'fake'}));
+  let seq=0;const extras=createTripExtras({db:firestore,f:master,session:async()=>({role:'master'}),randomId:()=> 'v42-buy-'+(++seq)});
+  const count=await extras.addDefaultChecks('v26-a');assert.equal(count,6);assert.equal(await extras.addDefaultChecks('v26-a'),0);
+  const id=await extras.postPurchase('v26-a','buy1',{place:'가상 실제 마트',amount:'3000'});
+  assert.equal((await getDoc(path(master,'expenses',id))).data().amount,3000);
+  assert.equal((await getDoc(path(master,'checklists','buy1'))).data().ledgerExpenseId,id);
+  assert.equal((await getDoc(path(master,'checklists','buy1'))).data().done,true);
+  assert.equal(await extras.postPurchase('v26-a','buy1',{place:'중복 시도',amount:99}),id);
+  assert.equal((await getDoc(path(master,'expenses',id))).data().amount,3000);
+  await assertFails(updateDoc(path(master,'checklists','buy1'),{ledgerExpenseId:''}));
+  await assertFails(deleteDoc(path(master,'checklists','buy1')));
+
  });
 
  await test('V28 메뉴 주문 소유권, 가격 보존, 마감, 사진 및 영수증 제한',async()=>{
