@@ -1,3 +1,4 @@
+import {expenseData} from './travel-store.mjs';
 // V27 trip-scoped supplementary features. Every request uses current server session.
 const safeId=x=>{if(typeof x!=='string'||!/^[-_a-zA-Z0-9]{1,128}$/.test(x))throw Error('자료 ID 확인');return x;};
 const text=(x,max,required=false)=>{const v=String(x??'').trim();if(v.length>max||(required&&!v))throw Error('입력값 확인');return v;};
@@ -28,7 +29,7 @@ export const CHECK_DEFAULTS=Object.freeze([
 const money=v=>{const n=Number(v);if(v===''||v==null||!Number.isSafeInteger(n)||n<0||n>1e12)throw Error('구입 금액 확인');return n;};
 export function checkData(input,assignee=input.assignee??''){const d={title:text(input.title,120,true),category:text(input.category,80),assignee:assignee?safeId(assignee):'',done:input.done===true};if(Object.hasOwn(input,'major')){if(!['',...CHECK_GROUPS.map(x=>x[0])].includes(input.major))throw Error('준비물 분류 확인');d.major=input.major;}if(Object.hasOwn(input,'price'))d.price=money(input.price);if(Object.hasOwn(input,'memo'))d.memo=text(input.memo,300);if(Object.hasOwn(input,'ledgerExpenseId'))d.ledgerExpenseId=input.ledgerExpenseId?safeId(input.ledgerExpenseId):'';return d;}
 export function uncheckedText(rows,labelFor=()=> '미지정'){return rows.filter(x=>!x.done).map(x=>'• ['+(x.category||'기타')+'] '+x.title+' (담당: '+labelFor(x.assignee)+')'+(x.price?' · '+x.price.toLocaleString('ko-KR')+'원':'')).join('\n');}
-export function purchaseExpense(check,input){if(check.major!=='buy'||check.ledgerExpenseId)throw Error('현장 구입품목 또는 기존 반영 상태 확인');return {stage:'여행중',cat:'장보기',place:text(input.place,160,true),amount:money(input.amount),scheduleId:'',memo:text('[구입] '+check.title+(check.memo?' · '+check.memo:''),2000),authorMemberId:'master'};}
+export function purchaseExpense(check,input){if(check.major!=='buy'||check.ledgerExpenseId)throw Error('현장 구입품목 또는 기존 반영 상태 확인');const d={stage:'여행중',cat:'장보기',place:text(input.place,160,true),amount:money(input.amount),scheduleId:'',memo:text('[구입] '+check.title+(check.memo?' · '+check.memo:''),2000)};for(const k of ['spentDate','spentTime'])if(Object.hasOwn(input,k))d[k]=input[k];return expenseData(d,'master');}
 export function createTripExtras({db,f,session,randomId}){
  const col=(...p)=>db.collection(f,...p),doc=(...p)=>db.doc(f,...p),list=async(...p)=>(await db.getDocsFromServer(col(...p))).docs.map(x=>({...x.data(),id:x.id}));
  const path=(t,...p)=>['trips',safeId(t),...p];

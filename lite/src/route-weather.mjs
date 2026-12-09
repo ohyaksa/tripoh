@@ -1,4 +1,4 @@
-import {mapProvider,locationLink,legLink,hasKakaoConfig,renderKakaoMap,validCoords,externalRoutes,navPlatform} from './map-provider.mjs';
+import {mapProvider,locationLink,legLink,hasKakaoConfig,renderKakaoMap,validCoords,externalRoutes,navPlatform,mountCurrentLocation} from './map-provider.mjs';
 export {locationLink,legLink} from './map-provider.mjs';
 // V29: no paid APIs. Coordinate diagram is not a navigable road route.
 export function pointsFor(schedules){
@@ -35,6 +35,7 @@ export function renderRoute(root,schedules,{start,weather=true,scope,inline=fals
  const panel=add(root,inline?'div':'details');if(!inline)add(panel,'summary','일정 지도·이동 경로'+(weather?'·날씨':''));
  const box=add(panel,'div');let rendered=false;const provider=mapProvider(scope);
  const render=()=>{if((!inline&&!panel.open)||rendered)return;rendered=true;
+  if(!inline&&showList)mountCurrentLocation(box,scope);
   const days=[...new Set(rows.map(s=>s.day))];
   for(const day of days){const r=rows.filter(s=>s.day===day),p=pointsFor(r);add(box,'h4',day+'일차');if(p.length){
    const useKakao=provider==='kakao'&&hasKakaoConfig();const k=provider==='kakao'?add(box,'div'):null;

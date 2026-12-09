@@ -9,6 +9,7 @@ import {createMenuStore,orderTotals} from '../src/menu-store.mjs';
 import {projectShare} from '../src/core.mjs';
 import {readFile} from 'node:fs/promises';
 import test from 'node:test';
+import assert from 'node:assert/strict';
 const env=await initializeTestEnvironment({projectId:'demo-tripoh-lite',firestore:{rules:await readFile(new URL('../firestore.rules',import.meta.url),'utf8')}});
 const google=email=>({email,email_verified:true,firebase:{sign_in_provider:'google.com'}});
 const master=env.authenticatedContext('master-uid',google('master@example.com')).firestore();
@@ -131,6 +132,8 @@ try{
   const count=await extras.addDefaultChecks('v26-a');assert.equal(count,6);assert.equal(await extras.addDefaultChecks('v26-a'),0);
   const id=await extras.postPurchase('v26-a','buy1',{place:'가상 실제 마트',amount:'3000'});
   assert.equal((await getDoc(path(master,'expenses',id))).data().amount,3000);
+  await assertSucceeds(updateDoc(path(master,'expenses',id),{spentDate:'2027-04-01',spentTime:'14:30'}));
+  await assertFails(updateDoc(path(master,'expenses',id),{spentTime:'25:00'}));
   assert.equal((await getDoc(path(master,'checklists','buy1'))).data().ledgerExpenseId,id);
   assert.equal((await getDoc(path(master,'checklists','buy1'))).data().done,true);
   assert.equal(await extras.postPurchase('v26-a','buy1',{place:'중복 시도',amount:99}),id);
