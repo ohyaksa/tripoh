@@ -1,6 +1,11 @@
 // Execute only against the local Firestore Emulator. No production credentials.
 import {initializeTestEnvironment,assertSucceeds,assertFails} from '@firebase/rules-unit-testing';
 import {doc,getDoc,getDocs,collection,setDoc,updateDoc,deleteDoc,query,where,serverTimestamp,writeBatch} from 'firebase/firestore';
+import * as firestore from 'firebase/firestore';
+import {createShareStore} from '../src/share-store.mjs';
+import {createGuestStore} from '../src/guest-store.mjs';
+import {createMenuStore,orderTotals} from '../src/menu-store.mjs';
+import {projectShare} from '../src/core.mjs';
 import {readFile} from 'node:fs/promises';
 import test from 'node:test';
 const env=await initializeTestEnvironment({projectId:'demo-tripoh-lite',firestore:{rules:await readFile(new URL('../firestore.rules',import.meta.url),'utf8')}});
@@ -275,5 +280,13 @@ try{
   await assertFails(getDoc(p(outsider,'valid-restore','expenses','e1')));
   await assertSucceeds(updateDoc(p(master,'valid-restore'),{status:'여행완료'}));
   const forbidden=writeBatch(master);forbidden.update(p(master,'valid-restore'),{status:'완료 대기중'});forbidden.set(p(master,'valid-restore','schedules','s2'),s);await assertFails(forbidden.commit());
+ });
+ await test('V40 실제 저장 모듈 연계: 일반 공유→초대 발급→비로그인 주문→통합합계→폐기',async()=>{
+  const t='v40-share',s='s1',i='i1';const trip={groupId:groupA,name:'가상 통합 여행',region:'제주도',scope:'domestic',area:'',country:'',start:'2027-01-01',end:'2027-01-02',people:2,status:'계획중'};
+  const schedule={day:1,time:'09:00',place:'가상 식당',category:'식당',budgetCategory:'식당',budget:2000,address:'',phone:'',lat:null,lng:null,memo:'',expenseMemo:'',done:false};
+  await assertSucceeds(setDoc(doc(master,'trips',t),trip));await assertSucceeds(setDoc(doc(master,'trips',t,'schedules',s),schedule));await assertSucceeds(setDoc(doc(master,'trips',t,'menus',s),{open:true}));await assertSucceeds(setDoc(doc(master,'trips',t,'menus',s,'items',i),{name:'가상 메뉴',price:1500,enabled:true}));
+  let n=200;const randomId=()=>String(n++).padStart(48,'0'),session=async()=>({role:'master'});const mopts={db:firestore,f:master,session,randomId};const gopts={db:firestore,f:guest,session:async()=>{throw Error('guest must not authenticate');},randomId};
+  const sharing=createShareStore(mopts),visitorShare=createShareStore(gopts),adminGuests=createGuestStore(mopts),visitor=createGuestStore(gopts),menus=createMenuStore({...mopts,guests:adminGuests});const snapshot=projectShare({trips:[{...trip,id:t}],schedules:[{...schedule,tripId:t,id:s}],expenses:[],notices:[]},t);
+  const link=await sharing.publish(snapshot,{tripId:t});await assertSucceeds(visitorShare.readShare(link));const key=await adminGuests.issue(t,link,'가상 초대자');const catalog=await visitor.catalog(key);if(catalog.length!==1||catalog[0].items[0].id!==i)throw Error('catalog mismatch');await visitor.save(key,s,i,2);await menus.saveOrder(t,s,i,1);const v=orderTotals((await menus.load(t,s)).items);if(v.qty!==3||v.total!==4500)throw Error('combined total mismatch');await adminGuests.revoke(key);await assertFails(visitor.save(key,s,i,3));const after=orderTotals((await menus.load(t,s)).items);if(after.qty!==3)throw Error('revoked order lost');await sharing.revoke(link);await assertFails(visitorShare.readShare(link));
  });
 }finally{await env.cleanup();}
