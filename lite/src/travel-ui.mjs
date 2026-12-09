@@ -1,10 +1,11 @@
 import {filterTrips,tripDay,timeBand,statusLabel,expenseSeed,calendarDate,displayStatus,daysBetween,nearbySchedules,briefingSchedules,briefingTrip,orderedSchedules,regionOptions} from './travel-home.mjs';
 import {renderLedger} from './ledger-stats.mjs';
-import {mapProvider,mountKakaoPicker} from './map-provider.mjs';
+import {mapProvider,mountKakaoPicker,mountExternalPlaceSearch} from './map-provider.mjs';
 import {renderRoute,forecast,tripDate,forecastAllowed} from './route-weather.mjs';
 import {mountMenu,mountMedia} from './menu-media-ui.mjs';
 import {renderExtras} from './extras-ui.mjs';
 // V27 minimal server-backed travel UI. No local demo fallback. All writes use the V26 repository.
+export const SCHEDULE_CATEGORIES=['관광','식당','카페','숙박','장보기','쇼핑','교통비','통신,보험','휴게소','출발/귀가','기타'];
 export const CATEGORIES=['식당','카페/간식','장보기','교통비','숙박비','관광비/입장료','통신/보험비','기념품','쇼핑','지인 선물비용','타인 물건 구입비용','기타비용'];
 const EXCLUDED=new Set(['쇼핑','지인 선물비용','타인 물건 구입비용']);
 export function totals(schedules,expenses){
@@ -55,7 +56,7 @@ export function mountTravel(root,api,member,{status,isCurrent,onPanel=()=>{}}){
  }
  function scheduleEditor(s,seed={}){
   const t=loaded.trip.id,x=s??{day:seed.day??1,time:seed.time??'09:00',place:'',category:'식당',budgetCategory:'식당',budget:0};
-  formFor(s?'일정 수정':'일정 추가',f=>{const timing=add(f,'div');timing.className='input-grid';field(timing,'일차','day',x.day,null,'number');field(timing,'시간','time',x.time,null,'time');field(f,'장소','place',x.place);field(f,'일정 분류','category',x.category,null,'text',false);if(mapProvider(loaded.trip.scope)==='kakao')mountKakaoPicker(f,{active});field(f,'주소','address',x.address,null,'text',false);field(f,'전화','phone',x.phone,null,'text',false);field(f,'메모(장소 및 일정)','memo',x.memo,null,'text',false);if(s)add(f,'small','사진은 일정 카드에서 관리합니다. 저장된 일정과 사진 연결을 유지합니다.');else add(f,'small','일정 저장 후 사진을 등록할 수 있습니다.');const cost=add(f,'div');cost.className='input-grid';field(cost,'가계부 분류','budgetCategory',x.budgetCategory,CATEGORIES);field(cost,'예상 예산(원)','budget',x.budget,null,'number');field(f,'메모(지출내역)','expenseMemo',x.expenseMemo,null,'text',false);const more=add(f,'details');add(more,'summary','좌표 직접 입력 (선택)');field(more,'위도','lat',x.lat,null,'text',false);field(more,'경도','lng',x.lng,null,'text',false);},
+  formFor(s?'일정 수정':'일정 추가',f=>{const timing=add(f,'div');timing.className='input-grid';field(timing,'일차','day',x.day,null,'number');field(timing,'시간','time',x.time,null,'time');field(f,'일정 분류','category',x.category||'기타',SCHEDULE_CATEGORIES);field(f,'장소','place',x.place);if(mapProvider(loaded.trip.scope)==='kakao')mountKakaoPicker(f,{active});else mountExternalPlaceSearch(f,loaded.trip.scope);field(f,'주소','address',x.address,null,'text',false);field(f,'전화','phone',x.phone,null,'text',false);field(f,'메모(장소 및 일정)','memo',x.memo,null,'text',false);if(s)add(f,'small','사진은 일정 카드에서 관리합니다. 저장된 일정과 사진 연결을 유지합니다.');else add(f,'small','일정 저장 후 사진을 등록할 수 있습니다.');const cost=add(f,'div');cost.className='input-grid';field(cost,'가계부 분류','budgetCategory',x.budgetCategory,CATEGORIES);field(cost,'예상 예산(원)','budget',x.budget,null,'number');field(f,'메모(지출내역)','expenseMemo',x.expenseMemo,null,'text',false);const more=add(f,'details');add(more,'summary','좌표 직접 입력 (선택)');field(more,'위도','lat',x.lat,null,'text',false);field(more,'경도','lng',x.lng,null,'text',false);},
    v=>store.saveSchedule(t,{...v,done:x.done===true},s?.id??null));
  }
  function expenseEditor(e,preferred=null){
