@@ -72,10 +72,10 @@ export function loadKakao(){
 const add=(p,t,s)=>{const e=document.createElement(t);if(s!==undefined)e.textContent=s;p.append(e);return e;};
 const point=(maps,s)=>new maps.LatLng(s.lat,s.lng);
 export async function renderKakaoMap(root,points){
- if(!points.length)return;
- const status=add(root,'small','카카오 지도 연결 중');try{
-  const maps=await loadKakao();if(!root.isConnected)return;
-  const host=add(root,'div');host.style.cssText='width:100%;height:280px;margin:8px 0;border-radius:8px;overflow:hidden';
+ if(!points.length)return false;
+ let host;const status=add(root,'small','카카오 지도 연결 중');try{
+  const maps=await loadKakao();if(!root.isConnected)return false;
+  host=add(root,'div');host.dataset.routeKakaoMap='true';host.style.cssText='width:100%;height:280px;margin:8px 0;border-radius:8px;overflow:hidden';
   const map=new maps.Map(host,{center:point(maps,points[0]),level:5});
   const bounds=new maps.LatLngBounds();let info;
   for(const s of points){const pos=point(maps,s);bounds.extend(pos);const badge=document.createElement('button');badge.type='button';badge.textContent=String(s.number);badge.title=s.place;badge.style.cssText='padding:0;width:26px;height:26px;border-radius:50%;background:#236b59;color:white;border:2px solid white;font-weight:bold;cursor:pointer;';
@@ -83,9 +83,10 @@ export async function renderKakaoMap(root,points){
    new maps.CustomOverlay({position:pos,content:badge,yAnchor:.5,map});
   }
   for(let i=1;i<points.length;i++){const a=points[i-1],b=points[i];if(b.number!==a.number+1)continue;new maps.Polyline({map,path:[point(maps,a),point(maps,b)],strokeWeight:4,strokeColor:'#276a58',strokeOpacity:.85,endArrow:true});}
-  map.relayout();if(points.length>1&&(points.some(s=>s.lat!==points[0].lat||s.lng!==points[0].lng)))map.setBounds(bounds);
-  status.textContent='카카오맵 · 일정 번호와 직선 이동 방향 (도로 경로 아님)';
- }catch(e){if(root.isConnected)status.textContent=e.message;}
+  let previousSize='';const fit=()=>{if(!host.isConnected)return;const w=host.clientWidth,h=host.clientHeight;if(!w||!h){previousSize='';return;}const size=w+'x'+h;if(size===previousSize)return;previousSize=size;map.relayout();if(points.length>1&&points.some(s=>s.lat!==points[0].lat||s.lng!==points[0].lng))map.setBounds(bounds);else map.setCenter(point(maps,points[0]));};
+  fit();if(typeof ResizeObserver==='function'){const observer=new ResizeObserver(()=>{if(!host.isConnected){observer.disconnect();return;}fit();});observer.observe(host);}
+  status.textContent='카카오맵 · 일정 번호와 직선 이동 방향 (도로 경로 아님)';return true;
+ }catch(e){host?.remove();if(root.isConnected)status.textContent=e.message;return false;}
 }
 // Based on legacy Places.keywordSearch (six candidates), Geocoder.addressSearch and coord2Address.
 export function mountKakaoPicker(form,{active=()=>form.isConnected}={}){
