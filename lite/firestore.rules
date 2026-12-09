@@ -78,6 +78,16 @@ service cloud.firestore {
    allow get: if master() || sharedReadable(token);
    allow create,update: if master() && token.matches('^[a-f0-9]{48}$') && shareShape(request.resource.data);
    allow delete: if master();
+   match /guestMenus/{scheduleId} {
+    allow get,list: if master() || sharedReadable(token);
+    allow create,update: if master() && sharedReadable(token) && idOk(scheduleId)
+      && request.resource.data.keys().hasAll(['place','day','time','open','items'])
+      && request.resource.data.keys().hasOnly(['place','day','time','open','items'])
+      && textOk(request.resource.data.place,160) && request.resource.data.day is int
+      && textOk(request.resource.data.time,12) && request.resource.data.open is bool
+      && request.resource.data.items is list && request.resource.data.items.size()<=100;
+    allow delete: if master();
+   }
    match /publicPhotos/{key} {
     allow get: if master() || (sharedReadable(token) && get(sharedPath(token)).data.schema == 2
       && key in get(sharedPath(token)).data.photoKeys);
@@ -91,6 +101,45 @@ service cloud.firestore {
     allow delete: if master();
    }
   }
+
+  // V39 scoped bearer invitation. Tokens are private capabilities, never returned in group order records.
+  function guestInvitePath(key) { return /databases/$(database)/documents/guestInvites/$(key); }
+  function guestBound(g) {
+   return g.active == true && liveTrip(g.tripId) && g.epoch == tripEpoch(get(tripPath(g.tripId)).data)
+     && sharedReadable(g.shareToken) && exists(registryPath(g.shareToken))
+     && get(registryPath(g.shareToken)).data.tripId == g.tripId;
+  }
+  function guestReadable(key) { return key.matches('^[a-f0-9]{48}$') && exists(guestInvitePath(key)) && guestBound(get(guestInvitePath(key)).data); }
+  function guestOrderWrite(key,s,i) {
+   let g = get(guestInvitePath(key)).data;
+   let schedule = get(/databases/$(database)/documents/trips/$(g.tripId)/schedules/$(s)).data;
+   let menu = get(/databases/$(database)/documents/trips/$(g.tripId)/menus/$(s)).data;
+   let item = get(/databases/$(database)/documents/trips/$(g.tripId)/menus/$(s)/items/$(i)).data;
+   return guestReadable(key) && editableTrip(g.tripId) && schedule.get('archived',false)==false
+     && schedule.budgetCategory in ['식당','카페/간식'] && menu.open == true && item.enabled == true
+     && exists(/databases/$(database)/documents/sharedTrips/$(g.shareToken)/guestMenus/$(s))
+     && request.resource.data.keys().hasAll(['qty']) && request.resource.data.keys().hasOnly(['qty'])
+     && request.resource.data.qty is int && request.resource.data.qty>=0 && request.resource.data.qty<=99;
+  }
+  match /guestInvites/{key} {
+   allow get: if master() || guestReadable(key);
+   allow list: if master();
+   allow create: if master() && key.matches('^[a-f0-9]{48}$')
+     && request.resource.data.keys().hasAll(['tripId','shareToken','participantId','name','active','epoch'])
+     && request.resource.data.keys().hasOnly(['tripId','shareToken','participantId','name','active','epoch'])
+     && idOk(request.resource.data.tripId) && request.resource.data.shareToken.matches('^[a-f0-9]{48}$')
+     && request.resource.data.participantId.matches('^[a-f0-9]{48}$')
+     && textOk(request.resource.data.name,80) && request.resource.data.name.size()>0
+     && request.resource.data.active==true && request.resource.data.epoch is int
+     && editableTrip(request.resource.data.tripId) && guestBound(request.resource.data);
+   allow update: if master() && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['active'])
+     && resource.data.active==true && request.resource.data.active==false;
+   match /menuOrders/{scheduleId}/items/{itemId} {
+    allow get,list: if master() || guestReadable(key);
+    allow create,update: if idOk(scheduleId) && idOk(itemId) && guestOrderWrite(key,scheduleId,itemId);
+   }
+  }
+
   // V26 trip-scoped repository. Only master manages trips and schedules until representative policy is finalized.
   function tripPath(t) { return /databases/$(database)/documents/trips/$(t); }
   function liveTrip(t) { return exists(tripPath(t)) && get(tripPath(t)).data.get('archived',false) == false; }
