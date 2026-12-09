@@ -25,3 +25,24 @@ export function renderLedger(root,schedules,expenses,categories,trip){
  both.onclick=()=>{const open=blocks.some(x=>x.d.hidden);for(const x of blocks)x.set(open);};}
  }sort.onchange=render;zero.onchange=render;mode.onchange=render;render();
 }
+
+export function settlementAmounts(total,people){
+ if(!Number.isSafeInteger(total)||total<0||!Number.isInteger(people)||people<1||people>1000)throw Error('정산 금액·인원 확인');
+ const exact=Math.round(total/people),rounded=Math.ceil(total/people/100)*100;
+ return {exact,rounded,roundedTotal:rounded*people,excess:rounded*people-total};
+}
+export function settlementReport(trip,schedules,expenses,categories,people,pure=false){
+ const v=ledgerStats(schedules,expenses,categories,people),budget=pure?v.pureBudget:v.budget,actual=pure?v.pureActual:v.actual;if(budget===null||actual===null)throw Error('기존 혼합 분류를 확인하세요.');
+ const a=settlementAmounts(actual,people),byId=new Map(schedules.map(s=>[s.id,s]));
+ const selected=expenses.filter(e=>!e.archived&&(!pure||!excluded.has(category(e.cat)))&&amount(e,'amount')>0).sort((a,b)=>{const rank=e=>e.stage==='여행전'?0:e.stage==='여행후'?2:1;const x=byId.get(a.scheduleId),y=byId.get(b.scheduleId);return rank(a)-rank(b)||(x?.day??999)-(y?.day??999)||String(x?.time??'').localeCompare(String(y?.time??''))||String(a.id??'').localeCompare(String(b.id??''));});
+ const rows=v.rows.filter(r=>r.actual>0&&(!pure||!excluded.has(r.name))).sort((a,b)=>b.actual-a.actual);
+ const lines=['['+trip.name+'] 여행비용 균등 정산 참고',trip.start+' ~ '+trip.end+' · '+people+'명',pure?'순수 여행비용':'모든 비용','', '카테고리별 실제 지출',...rows.map(r=>r.name+': '+won(r.actual)+' ('+(actual?100*r.actual/actual:0).toFixed(1)+'%)'),'','지출 상세',...selected.map(e=>{const s=byId.get(e.scheduleId);return [s?dateFor(trip.start,s.day):e.stage,category(e.cat),e.place,won(e.amount)].filter(Boolean).join(' · ');}), '', '총 예산 '+won(budget),'실제 지출 '+won(actual),'1인당 균등 분담 '+won(a.exact),'100원 단위 올림 '+won(a.rounded),'올림 후 총액 '+won(a.roundedTotal)+' (초과 '+won(a.excess)+')','개별 선결제·개인 부담·환불은 별도 확인 필요'];
+ return lines.join('\n');
+}
+export function renderSettlement(root,trip,schedules,expenses,categories){
+ const d=add(root,'details');d.className='settlement-panel';add(d,'summary','1/N 회비 계산 · 정산 내용 복사');const grid=add(d,'div');grid.className='input-grid';const l=add(grid,'label','분담 인원');const count=add(l,'input');count.type='number';count.min='1';count.max='1000';count.step='1';count.value=String(trip.people);const l2=add(grid,'label','분담 비용');const mode=add(l2,'select');for(const [k,label] of [['all','모든 비용'],['pure','순수 여행비용']]){const o=add(mode,'option',label);o.value=k;}
+ const out=add(d,'p');out.setAttribute('role','status');const b=add(d,'button','정산 내용 복사');b.type='button';const fallback=add(d,'textarea');fallback.hidden=true;fallback.readOnly=true;fallback.setAttribute('aria-label','정산 복사용 내용');fallback.rows=5;
+ const calculate=()=>{const v=ledgerStats(schedules,expenses,categories,trip.people),total=mode.value==='pure'?v.pureActual:v.actual;if(total===null)throw Error('기존 혼합 분류 확인 필요');if(count.value==='')throw Error('분담 인원을 입력하세요.');return settlementAmounts(total,Number(count.value));};
+ const render=()=>{fallback.hidden=true;fallback.value='';try{const a=calculate();out.textContent='1인당 '+won(a.exact)+' · 100원 올림 '+won(a.rounded)+' · 올림 후 초과 '+won(a.excess);b.disabled=false;}catch(e){out.textContent=e.message;b.disabled=true;}};count.oninput=render;mode.onchange=render;render();add(d,'small','균등 분담 참고값입니다. 선결제·개인 부담금·환불은 별도 확인합니다. 인원 변경은 이 계산에만 적용됩니다.');
+ b.onclick=async()=>{try{calculate();if(!confirm('여행명과 지출 장소·금액이 포함된 정산 내용을 복사할까요?'))return;const value=settlementReport(trip,schedules,expenses,categories,Number(count.value),mode.value==='pure');try{await navigator.clipboard.writeText(value);out.textContent='정산 내용 복사 완료';}catch{fallback.value=value;fallback.hidden=false;fallback.focus();fallback.select();out.textContent='자동 복사 실패 · 아래 내용을 직접 복사하세요.';}}catch(e){out.textContent=e.message;}};
+}
