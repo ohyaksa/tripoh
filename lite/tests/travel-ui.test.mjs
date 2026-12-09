@@ -1,2 +1,7 @@
 import test from 'node:test';import assert from 'node:assert/strict';import {totals} from '../src/travel-ui.mjs';
 test('서버 여행 통계, 순수 여행비용 및 혼합 분류',()=>{const a=[{budget:1000,budgetCategory:'식당'},{budget:100,budgetCategory:'쇼핑'}],b=[{amount:800,cat:'식당'},{amount:50,cat:'쇼핑'}];assert.deepEqual(totals(a,b),{budget:1100,actual:850,pureBudget:1000,pureActual:800});assert.equal(totals(a,[{amount:50,cat:'쇼핑·기념품'}]).pureActual,null);});
+
+import {settlementAmounts,settlementReport} from '../src/ledger-stats.mjs';
+import {segmentEstimate} from '../src/route-weather.mjs';
+test('V1.5 equal split and 100-won rounding, exclusion and invalid count',()=>{assert.deepEqual(settlementAmounts(10001,3),{exact:3334,rounded:3400,roundedTotal:10200,excess:199});assert.throws(()=>settlementAmounts(10,0));const t={name:'가상',start:'2027-01-01',end:'2027-01-02'};const r=settlementReport(t,[],[{id:'1',cat:'식당',place:'식사',amount:10000},{id:'2',cat:'쇼핑',place:'선물',amount:1000}],['식당','쇼핑'],2,true);assert.match(r,/1인당 균등 분담 5,000원/);assert.doesNotMatch(r,/선물/);});
+test('V1.5 automatic leg estimate and independent manual overrides',()=>{assert.equal(segmentEstimate({lat:null,lng:null},{lat:1,lng:2}).km,null);const v=segmentEstimate({lat:0,lng:0,manualMins:12},{lat:0,lng:1});assert.ok(v.km>140&&v.km<146);assert.equal(v.mins,12);assert.equal(v.manualMins,true);assert.equal(segmentEstimate({manualKm:0},{lat:1,lng:2}).km,0);});
