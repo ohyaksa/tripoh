@@ -15,7 +15,7 @@ export function mountMenu({root,api,member,tripId,schedule,error,active}){
    if(m.open&&i.enabled){const qty=add(a,'div');qty.className='qty-controls';const minus=add(qty,'button','−');minus.type='button';minus.setAttribute('aria-label',i.name+' 수량 감소');const q=add(qty,'input');q.type='number';q.min='0';q.max='99';q.step='1';q.value=String(i.orders.find(o=>o.id===mid)?.qty??0);q.setAttribute('aria-label','내 주문 수량');const plus=add(qty,'button','+');plus.type='button';plus.setAttribute('aria-label',i.name+' 수량 증가');const step=n=>{q.value=String(Math.max(0,Math.min(99,(Math.trunc(Number(q.value))||0)+n)));};minus.onclick=()=>step(-1);plus.onclick=()=>step(1);button(a,'내 주문 저장',async()=>{await store.saveOrder(tripId,s,i.id,q.value);await load();},error,active);
     if(master)button(a,'판매 종료',async()=>{if(confirm('기존 주문은 보존하고 추가 주문만 차단합니다.')){await store.disableItem(tripId,s,i.id);await load();}},error,active);}
   }
-  add(out,'h4','개인별 합계');for(const p of v.people.filter(p=>p.qty>0))add(out,'p',p.name+' · '+p.qty+'개 / '+money(p.amount));add(out,'strong','전체 '+v.qty+'개 / '+money(v.total));
+  add(out,'h4','개인별 합계');for(const p of v.people.filter(p=>p.qty>0)){const a=add(out,'article');add(a,'strong',p.name+' · '+p.qty+'개 / '+money(p.amount));for(const i of v.rows){const q=i.orders.find(o=>o.id===p.id)?.qty??0;if(q>0)add(a,'small',i.name+' '+q+'개 · '+money(q*i.price));}}add(out,'strong','전체 '+v.qty+'개 / '+money(v.total));
  }
  d.ontoggle=()=>{if(d.open)load().catch(e=>{if(active())error(e)});else{seq++;out.replaceChildren();}};
 }
