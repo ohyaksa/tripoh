@@ -29,7 +29,7 @@ export function planCoreRestore(archive,{targetTripId,groupId,memberIds=[]}={}){
   if(k==='schedules')value=withArchive(d,scheduleData(d));
   if(k==='expenses'){if(d.scheduleId&&!scheduleIds.has(d.scheduleId))throw Error('연결 일정 누락');value=withArchive(d,expenseData(d,person(d.authorMemberId)));}
   if(k==='notices'){if(!/^[1-5]$/.test(r.path[3]))throw Error('공지 슬롯 확인');value={title:str(d.title,30,true),body:str(d.body,300),date:dates(str(d.date,10,true))};}
-  if(k==='checklists')value=checkData(d,d.assignee?person(d.assignee):'');
+  if(k==='checklists'){value=checkData(d,d.assignee?person(d.assignee):'');if(d.ledgerExpenseId&&!archive.records.some(x=>x.path.length===4&&x.path[2]==='expenses'&&x.path[3]===d.ledgerExpenseId))throw Error('구입품목 연결 지출 누락');}
   if(k==='cars'){
    if(!Array.isArray(d.riderIds)||!Array.isArray(d.riders)||d.riderIds.length!==d.riders.length||new Set(d.riderIds).size!==d.riderIds.length||d.riderIds.includes(d.driverId)||!Number.isInteger(d.capacity)||d.capacity<1||d.capacity>20||d.riders.length>d.capacity-1)throw Error('차량 ID·정원 확인 필요');
    value={name:str(d.name,80,true),capacity:d.capacity,driver:str(d.driver,80),riders:d.riders.map(x=>str(x,80,true)),driverId:d.driverId?person(d.driverId):'',riderIds:d.riderIds.map(person)};
