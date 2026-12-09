@@ -79,7 +79,7 @@ try{
   assert.equal(await aStore.replaceWithAlternative('v26-a','alt-old',0,candidate),'alt-new');
   const oldAlt=(await getDoc(path(master,'v26-a','schedules','alt-old'))).data(),newAlt=(await getDoc(path(master,'v26-a','schedules','alt-new'))).data();
   assert.equal(oldAlt.archived,true);assert.equal(oldAlt.done,true);assert.equal(newAlt.place,'대안');assert.equal(newAlt.done,false);assert.equal((await getDoc(path(master,'v26-a','expenses','alt-exp'))).data().scheduleId,'alt-old');
-  await assertFails(aStore.replaceWithAlternative('v26-a','alt-old',0,candidate));
+  await assert.rejects(()=>aStore.replaceWithAlternative('v26-a','alt-old',0,candidate),/일정 상태 또는 신규 ID 확인|선택한 대안 장소/);
   await assertSucceeds(setDoc(path(master,'v26-b','schedules','other'),schedule));
   await assertFails(updateDoc(path(member,'v26-a','schedules','s1'),{budget:5000}));
   await assertFails(getDoc(path(member,'v26-b','schedules','other')));
