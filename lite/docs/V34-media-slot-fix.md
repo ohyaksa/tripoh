@@ -1,0 +1,2 @@
+# V34 media slot UX fix
+Actual Galaxy report: receipt slot 1 saved, slots 2/3 not saved. Root failure not established: existing rules and store accept slots 1–3. Move save above preview, show exact slot and failure in place, lock inputs during write, retain selected compressed image for retry, and distinguish write success from failed reload. Existing Firestore rules and schema unchanged. Browser fixture exercises retry and slot 3; not actual Firebase proof. No production changes before separate merge approval.
