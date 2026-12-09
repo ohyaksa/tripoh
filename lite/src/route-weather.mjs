@@ -8,15 +8,18 @@ const pad=n=>String(n).padStart(2,'0');
 export function localDate(d=new Date()){return d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate());}
 export function tripDate(start,day){const d=new Date(start+'T00:00:00Z');if(!Number.isFinite(d.getTime())||!Number.isInteger(day)||day<1||day>366)throw Error('날짜 확인');d.setUTCDate(d.getUTCDate()+day-1);return d.toISOString().slice(0,10);}
 export function forecastAllowed(date,today){const gap=(Date.parse(date+'T00:00:00Z')-Date.parse(today+'T00:00:00Z'))/86400000;return Number.isFinite(gap)&&gap>=0&&gap<=7;}
-const cache=new Map();
+const cache=new Map(),pendingForecasts=new Map();
 export async function forecast(s,date,today=localDate(),fetcher=fetch){
  if(!forecastAllowed(date,today)||!pointsFor([s]).length)throw Error('좌표가 있고 7일 이내인 일정만 예보를 조회할 수 있습니다.');
  const key=[s.lat,s.lng,date].join('|'),prior=cache.get(key);if(prior&&Date.now()-prior.at<30*60*1000)return prior.data;
+ if(pendingForecasts.has(key))return pendingForecasts.get(key);
+ const task=(async()=>{
  const url='https://api.open-meteo.com/v1/forecast?'+new URLSearchParams({latitude:String(s.lat),longitude:String(s.lng),daily:'weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max',timezone:'auto',start_date:date,end_date:date});
  const response=await fetcher(url,{signal:AbortSignal.timeout(12000),referrerPolicy:'no-referrer'});if(!response.ok)throw Error('날씨 조회 실패');
  const json=await response.json(),d=json.daily,i=d?.time?.indexOf(date)??-1;
  if(i<0||![d.temperature_2m_min?.[i],d.temperature_2m_max?.[i],d.weather_code?.[i]].every(Number.isFinite))throw Error('예보 자료 없음');
- const data={date,min:d.temperature_2m_min[i],max:d.temperature_2m_max[i],code:d.weather_code[i],rain:Number.isFinite(d.precipitation_probability_max?.[i])?d.precipitation_probability_max[i]:null};cache.set(key,{at:Date.now(),data});return data;
+ const data={date,min:d.temperature_2m_min[i],max:d.temperature_2m_max[i],code:d.weather_code[i],rain:Number.isFinite(d.precipitation_probability_max?.[i])?d.precipitation_probability_max[i]:null};cache.set(key,{at:Date.now(),data});if(cache.size>128)cache.delete(cache.keys().next().value);return data;
+ })();pendingForecasts.set(key,task);try{return await task;}finally{pendingForecasts.delete(key);}
 }
 const el=(tag,text)=>{const e=document.createElement(tag);if(text!==undefined)e.textContent=text;return e;};
 const add=(p,t,s)=>{const e=el(t,s);p.append(e);return e;};
