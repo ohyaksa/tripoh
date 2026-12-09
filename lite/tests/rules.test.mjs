@@ -145,7 +145,9 @@ try{
   const count=await extras.addDefaultChecks('v26-a');assert.equal(count,6);assert.equal(await extras.addDefaultChecks('v26-a'),0);
   const id=await extras.postPurchase('v26-a','buy1',{place:'가상 실제 마트',amount:'3000'});
   assert.equal((await getDoc(path(master,'expenses',id))).data().amount,3000);
-  await assertSucceeds(updateDoc(path(master,'expenses',id),{spentDate:'2027-04-01',spentTime:'14:30'}));
+  await assertSucceeds(updateDoc(path(master,'expenses',id),{spentDate:'2027-04-01',spentTime:'14:30',address:'가상 주소',payer:'가상 결제자',lat:35,lng:129}));
+  await assertFails(updateDoc(path(master,'expenses',id),{lat:91}));
+  await assertFails(updateDoc(path(master,'expenses',id),{authorMemberId:memberData.memberId}));
   await assertFails(updateDoc(path(master,'expenses',id),{spentTime:'25:00'}));
   assert.equal((await getDoc(path(master,'checklists','buy1'))).data().ledgerExpenseId,id);
   assert.equal((await getDoc(path(master,'checklists','buy1'))).data().done,true);

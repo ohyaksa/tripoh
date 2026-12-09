@@ -210,10 +210,12 @@ service cloud.firestore {
   }
   function expenseShape(d) {
    return d.keys().hasAll(['stage','cat','place','amount','scheduleId','memo','authorMemberId'])
-    && d.keys().hasOnly(['stage','cat','place','amount','scheduleId','memo','authorMemberId','archived','spentDate','spentTime']) && archiveFields(d)
+    && d.keys().hasOnly(['stage','cat','place','amount','scheduleId','memo','authorMemberId','archived','spentDate','spentTime','address','phone','payer','lat','lng']) && archiveFields(d)
     && textOk(d.stage,40) && textOk(d.cat,80) && textOk(d.place,160) && d.place.size()>0
     && moneyOk(d.amount) && (d.scheduleId == '' || idOk(d.scheduleId))
     && textOk(d.memo,2000) && idOk(d.authorMemberId)
+    && textOk(d.get('address',''),300) && textOk(d.get('phone',''),60) && textOk(d.get('payer',''),80)
+    && ((d.get('lat',null)==null && d.get('lng',null)==null) || (d.lat is number && d.lng is number && d.lat>=-90 && d.lat<=90 && d.lng>=-180 && d.lng<=180))
     && (d.get('spentDate','')=='' || dateOk(d.spentDate))
     && (d.get('spentTime','')=='' || (d.spentTime is string && d.spentTime.matches('^([01][0-9]|2[0-3]):[0-5][0-9]$')));
   }
