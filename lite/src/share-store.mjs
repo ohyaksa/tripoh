@@ -1,3 +1,4 @@
+import {guideNoteData,validGuideKey} from './guide-notes.mjs';
 import {validToken} from './core.mjs';
 import {validImage} from './media-store.mjs';
 export const MAX_PUBLIC_PHOTOS=20;
@@ -22,10 +23,11 @@ export function createShareStore({db,f,session,randomId}){
     for(const k of keys(old.exists()?old.data():null))tx.delete(photo(t,k));
     for(const row of rows)tx.set(photo(t,row.key),row.data);
     tx.set(root(t),{...snapshot,schema:2,active:true,photoKeys:rows.map(r=>r.key),updatedAt:db.serverTimestamp()});
-   });return t;
+   });try{const notes=await db.getDocsFromServer(db.collection(f,'trips',tripId,'guideNotes'));for(const row of notes.docs){if(validGuideKey(row.id)&&row.data().published===true)await db.setDoc(doc('sharedTrips',t,'guideNotes',row.id),guideNoteData(row.data()));}}catch(e){throw Error('공유 링크는 발급되었으나 그룹대표 정보 갱신 실패 · 기존 링크 목록에서 확인하세요. '+e.message);}return t;
   },
   async revoke(value){await requireMaster();const t=tokenFrom(value);await db.runTransaction(f,async tx=>{const [reg,old]=await Promise.all([tx.get(registry(t)),tx.get(root(t))]);for(const k of keys(old.exists()?old.data():null))tx.delete(photo(t,k));if(old.exists())tx.delete(root(t));if(reg.exists())tx.delete(registry(t));});},
   async readShare(value){const t=tokenFrom(value),s=await db.getDocFromServer(root(t));if(!s.exists())return null;const d=s.data();if(d.active!==true)return null;return d;},
+  async readGuideNotes(value){const t=tokenFrom(value);const rows=await db.getDocsFromServer(db.collection(f,'sharedTrips',t,'guideNotes'));return rows.docs.filter(x=>validGuideKey(x.id)&&x.data().published===true).map(x=>({id:x.id,...guideNoteData(x.data())}));},
   async readPhotos(value,manifest){const t=tokenFrom(value);if(manifest?.schema!==2)return [];const wanted=keys(manifest);if(wanted.length>MAX_PUBLIC_PHOTOS)throw Error('공유 사진 수 제한');return Promise.all(wanted.map(async k=>{const s=await db.getDocFromServer(photo(t,k));if(!s.exists())throw Error('공유 사진이 변경되었습니다. 새로고침하세요.');return publicPhoto(s.data());}));}
  };
 }

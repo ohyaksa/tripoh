@@ -53,9 +53,11 @@ service cloud.firestore {
    allow get: if master() || groupMember(groupId);
    allow list: if master();
    allow create, update: if master() && groupId.matches('^[a-f0-9]{48}$')
-     && request.resource.data.keys().hasOnly(['name']) && request.resource.data.name is string
+     && request.resource.data.keys().hasOnly(['name','representativeMemberId']) && (request.resource.data.get('representativeMemberId','')=='' || (request.resource.data.representativeMemberId is string && request.resource.data.representativeMemberId.matches('^[a-f0-9]{48}$'))) && request.resource.data.name is string
      && request.resource.data.name.size() > 0 && request.resource.data.name.size() <= 80;
   }
+  function groupRepresentative(g) { return groupMember(g) && get(/databases/$(database)/documents/groups/$(g)).data.get('representativeMemberId','')==get(memberPath()).data.memberId; }
+  function tripRepresentative(t) { return exists(tripPath(t)) && groupRepresentative(get(tripPath(t)).data.groupId); }
   function sharedPath(t) { return /databases/$(database)/documents/sharedTrips/$(t); }
   function registryPath(t) { return /databases/$(database)/documents/shareRegistry/$(t); }
   function shareBound(t) {
@@ -76,7 +78,7 @@ service cloud.firestore {
       && d.photoKeys is list && d.photoKeys.size() <= 20 && d.updatedAt is timestamp));
   }
   match /shareRegistry/{token} {
-   allow get,list: if master();
+   allow get,list: if master() || tripRepresentative(resource.data.tripId);
    allow create: if master() && token.matches('^[a-f0-9]{48}$')
     && request.resource.data.keys().hasAll(['tripId','epoch']) && request.resource.data.keys().hasOnly(['tripId','epoch'])
     && idOk(request.resource.data.tripId) && liveTrip(request.resource.data.tripId)
@@ -89,6 +91,14 @@ service cloud.firestore {
    allow list: if master() && resource.data.schema==1 && request.query.limit<=101;
    allow create,update: if master() && token.matches('^[a-f0-9]{48}$') && shareShape(request.resource.data);
    allow delete: if master();
+   match /guideNotes/{noteId} {
+    function original() { return /databases/$(database)/documents/trips/$(get(registryPath(token)).data.tripId)/guideNotes/$(noteId); }
+    allow get,list: if sharedReadable(token) && get(sharedPath(token)).data.schema==2;
+    allow create,update: if sharedReadable(token) && get(sharedPath(token)).data.schema==2
+      && (master() || (tripRepresentative(get(registryPath(token)).data.tripId) && editableTrip(get(registryPath(token)).data.tripId)))
+      && exists(original()) && get(original()).data.get('published',false)==true && request.resource.data==get(original()).data;
+    allow delete: if master();
+   }
    match /guestMenus/{scheduleId} {
     allow get,list: if master() || sharedReadable(token);
     allow create,update: if master() && sharedReadable(token) && idOk(scheduleId)
@@ -282,7 +292,7 @@ service cloud.firestore {
            && d.riderIds.toSet().size()==d.riderIds.size() && !(d.driverId in d.riderIds)));
    }
    function guideNoteShape(d) {
-    return d.keys().hasAll(['memo','photos','rev']) && d.keys().hasOnly(['memo','photos','rev'])
+    return d.keys().hasAll(['memo','photos','rev']) && d.keys().hasOnly(['memo','photos','rev','published']) && d.get('published',false) is bool
       && textOk(d.memo,2000) && d.rev is int && d.rev>=1 && d.rev<=2147483647
       && d.photos is list && d.photos.size()<=3
       && (d.photos.size()<1 || (d.photos[0].keys().hasOnly(['image','width','height']) && photoShape(d.photos[0])))
@@ -291,9 +301,9 @@ service cloud.firestore {
    }
    match /guideNotes/{noteId} {
     allow get,list: if tripAccess(tripId);
-    allow create: if master() && noteId.matches('^(preOverseas-(documents|flight|insurance|sim|exchange|transport|luggage|other)|leaveOverseas-(transport|valet|flight|luggage|other)|krDeparture-(dutyfree|lounge|sim|valet|exchange|flight|transport|other)|foreignArrival-(immigration|sim|exchange|transport|hotel|other)|overseasStay-(transport|food|shopping|hotel|safety|exchange|other)|foreignDeparture-(flight|dutyfree|taxrefund|transport|luggage|exchange|other)|krArrival-(customs|valet|transport|luggage|other)|airportUnknown-(flight|transport|lounge|luggage|other)|preDomestic-(hotel|transport|luggage|other)|leaveDomestic-(transport|luggage|home|other)|road-(transport|rest|fuel|other)|checkin-(hotel|parking|meal|other)|checkout-(hotel|parking|payment|luggage|other)|domesticStay-(transport|food|shopping|hotel|other)|returnHome-(transport|payment|home|luggage|other))$') && guideNoteShape(request.resource.data)
+    allow create: if (master() || (tripRepresentative(tripId) && request.resource.data.get('published',false)==true)) && noteId.matches('^(preOverseas-(documents|flight|insurance|sim|exchange|transport|luggage|other)|leaveOverseas-(transport|valet|flight|luggage|other)|krDeparture-(dutyfree|lounge|sim|valet|exchange|flight|transport|other)|foreignArrival-(immigration|sim|exchange|transport|hotel|other)|overseasStay-(transport|food|shopping|hotel|safety|exchange|other)|foreignDeparture-(flight|dutyfree|taxrefund|transport|luggage|exchange|other)|krArrival-(customs|valet|transport|luggage|other)|airportUnknown-(flight|transport|lounge|luggage|other)|preDomestic-(hotel|transport|luggage|other)|leaveDomestic-(transport|luggage|home|other)|road-(transport|rest|fuel|other)|checkin-(hotel|parking|meal|other)|checkout-(hotel|parking|payment|luggage|other)|domesticStay-(transport|food|shopping|hotel|other)|returnHome-(transport|payment|home|luggage|other))$') && guideNoteShape(request.resource.data)
       && ((editableTrip(tripId) && request.resource.data.rev==1) || restoreOpen(tripId));
-    allow update: if master() && editableTrip(tripId) && noteId.matches('^(preOverseas-(documents|flight|insurance|sim|exchange|transport|luggage|other)|leaveOverseas-(transport|valet|flight|luggage|other)|krDeparture-(dutyfree|lounge|sim|valet|exchange|flight|transport|other)|foreignArrival-(immigration|sim|exchange|transport|hotel|other)|overseasStay-(transport|food|shopping|hotel|safety|exchange|other)|foreignDeparture-(flight|dutyfree|taxrefund|transport|luggage|exchange|other)|krArrival-(customs|valet|transport|luggage|other)|airportUnknown-(flight|transport|lounge|luggage|other)|preDomestic-(hotel|transport|luggage|other)|leaveDomestic-(transport|luggage|home|other)|road-(transport|rest|fuel|other)|checkin-(hotel|parking|meal|other)|checkout-(hotel|parking|payment|luggage|other)|domesticStay-(transport|food|shopping|hotel|other)|returnHome-(transport|payment|home|luggage|other))$') && guideNoteShape(request.resource.data) && request.resource.data.rev==resource.data.rev+1;
+    allow update: if (master() || (tripRepresentative(tripId) && request.resource.data.get('published',false)==true)) && editableTrip(tripId) && (!resource.data.get('published',false) || request.resource.data.get('published',false)) && noteId.matches('^(preOverseas-(documents|flight|insurance|sim|exchange|transport|luggage|other)|leaveOverseas-(transport|valet|flight|luggage|other)|krDeparture-(dutyfree|lounge|sim|valet|exchange|flight|transport|other)|foreignArrival-(immigration|sim|exchange|transport|hotel|other)|overseasStay-(transport|food|shopping|hotel|safety|exchange|other)|foreignDeparture-(flight|dutyfree|taxrefund|transport|luggage|exchange|other)|krArrival-(customs|valet|transport|luggage|other)|airportUnknown-(flight|transport|lounge|luggage|other)|preDomestic-(hotel|transport|luggage|other)|leaveDomestic-(transport|luggage|home|other)|road-(transport|rest|fuel|other)|checkin-(hotel|parking|meal|other)|checkout-(hotel|parking|payment|luggage|other)|domesticStay-(transport|food|shopping|hotel|other)|returnHome-(transport|payment|home|luggage|other))$') && guideNoteShape(request.resource.data) && request.resource.data.rev==resource.data.rev+1;
    }
    match /notices/{noticeId} {
     allow get,list: if tripAccess(tripId);
