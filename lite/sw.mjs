@@ -29,8 +29,13 @@ self.addEventListener('fetch',event=>{
  // URL fragments are not visible to workers. Return only generic public fallback,
  // never personalized content, even when the original URL carries a fragment.
  event.respondWith((async()=>{
-  try{return await fetch(request,{cache:'no-store'});}
-  catch{
+  try{
+   // Construct a normal same-origin network request: a navigation Request with
+   // overridden init is not uniformly supported by browsers.
+   const response=await fetch(request.url,{cache:'no-store',credentials:'same-origin',redirect:'follow'});
+   if(response.status<500)return response;
+   throw Error('server unavailable');
+  }catch{
    const cached=await caches.match(assets[0],{cacheName});
    return cached||new Response('TripOh: 인터넷 연결 후 다시 실행하세요.',{status:503,headers:{'Content-Type':'text/plain; charset=utf-8'}});
   }

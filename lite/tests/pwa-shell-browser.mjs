@@ -5,7 +5,9 @@ import { readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 const root=new URL('../',import.meta.url);
 const allowed=new Map([['/lite/index.html','index.html'],['/lite/offline.html','offline.html'],['/lite/sw.mjs','sw.mjs'],['/lite/src/pwa-shell.mjs','src/pwa-shell.mjs'],['/lite/manifest.webmanifest','manifest.webmanifest'],['/lite/icons/tripoh-192.png','icons/tripoh-192.png'],['/lite/icons/tripoh-512.png','icons/tripoh-512.png']]);
+let outage=false;
 const server=createServer(async(req,res)=>{
+ if(outage){req.socket.destroy();return;}
  const u=new URL(req.url,'http://localhost');
  if(u.pathname==='/lite/src/ui.mjs'){res.setHeader('Content-Type','text/javascript');res.end('/* fixture: no production connection */');return;}
  if(u.pathname==='/lite/private-data'){res.end('private fixture');return;}
@@ -26,6 +28,9 @@ try{
  await page.evaluate(()=>fetch('./private-data'));
  const keys=await page.evaluate(async()=>{const c=await caches.open('tripoh-pwa-shell:/lite/:v44-1');return (await c.keys()).map(x=>new URL(x.url).pathname).sort();});
  assert.deepEqual(keys,['/lite/icons/tripoh-192.png','/lite/icons/tripoh-512.png','/lite/manifest.webmanifest','/lite/offline.html']);
+ // Playwright context offline does not reliably disable Service Worker fetches.
+ // Simulate a real unreachable origin as well; no offline response is mocked.
+ outage=true;
  await context.setOffline(true);
  await page.reload();await page.getByRole('heading',{name:'인터넷 연결을 확인하세요'}).waitFor();
  await page.reload();await page.getByRole('heading',{name:'인터넷 연결을 확인하세요'}).waitFor();
@@ -34,7 +39,7 @@ try{
  const reopened=await context.newPage();await reopened.goto(url+'index.html#invite=fixture-only');
  await reopened.getByRole('heading',{name:'인터넷 연결을 확인하세요'}).waitFor();
  assert.equal(await reopened.locator('body').textContent().then(s=>s.includes('fixture-only')),false);
- await context.setOffline(false);await reopened.goto(url+'index.html');
+ outage=false;await context.setOffline(false);await reopened.goto(url+'index.html');
  await reopened.locator('#pwaState').waitFor({state:'attached'});
  await context.close();
  console.log('PASS: PWA public shell offline reload/reopen, no token or private data caching');

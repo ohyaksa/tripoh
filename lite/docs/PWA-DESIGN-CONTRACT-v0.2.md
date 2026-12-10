@@ -3,6 +3,8 @@ Decision: TO-DEC-PWA-001 (owner approved PWA introduction 2026-12-10).
 Decision: TO-DEC-PWA-002 (owner approved B: members and invited participants, 7 days, 2026-12-11).
 Design branch baseline: V43 draft PR #11, 963b0deb6128e9a3717f8d0649f76a8d8ca1b37a; latest validated V43 head 3ec85afcce1d53c93edc458bec4d13e0324420de, CI 48561584329 success. Integrate latest V43 before combined release. This is an isolated design, not implementation or release approval. V42 main and production Firebase remain untouched.
 
+Decision: TO-DEC-V43-RELEASE-001 B (owner approved 2026-12-11): V42 remains operational; V43 + PWA integrated release only after separate final approval. PR #11 is validated dependency, not an independent deployment. PR #12 is integration candidate.
+
 ## Scope and release sequence
 V44 app shell/install and offline navigation; V45 explicit offline trip snapshot (read-only); V46 durable local edits and safe synchronization; V47 integrated verification. These version allocations are planning labels. Keep existing HTML export as independent emergency fallback (16 MiB cap). No paid service, new cloud, or Storage bucket; preserve Firestore document/schema/rules and compression limits. Support authenticated members/MASTER and explicitly accepted invited participants (B). Guest support is read-only for the currently permitted share projection, not full member data or writes. Never persist raw guest/share bearer tokens for offline use. Reopen the original invite online for revalidation where necessary.
 
