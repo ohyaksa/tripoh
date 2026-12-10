@@ -4,7 +4,7 @@ import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 const root=new URL('../',import.meta.url);
-const allowed=new Map([['/lite/index.html','index.html'],['/lite/offline.html','offline.html'],['/lite/sw.mjs','sw.mjs'],['/lite/src/pwa-shell.mjs','src/pwa-shell.mjs'],['/lite/src/offline-policy.mjs','src/offline-policy.mjs'],['/lite/src/offline-store.mjs','src/offline-store.mjs'],['/lite/manifest.webmanifest','manifest.webmanifest'],['/lite/icons/tripoh-192.png','icons/tripoh-192.png'],['/lite/icons/tripoh-512.png','icons/tripoh-512.png']]);
+const allowed=new Map([['/lite/index.html','index.html'],['/lite/offline.html','offline.html'],['/lite/sw.mjs','sw.mjs'],['/lite/src/pwa-shell.mjs','src/pwa-shell.mjs'],['/lite/src/offline-policy.mjs','src/offline-policy.mjs'],['/lite/src/offline-store.mjs','src/offline-store.mjs'],['/lite/src/offline-view.mjs','src/offline-view.mjs'],['/lite/manifest.webmanifest','manifest.webmanifest'],['/lite/icons/tripoh-192.png','icons/tripoh-192.png'],['/lite/icons/tripoh-512.png','icons/tripoh-512.png']]);
 let outage=false;
 const server=createServer(async(req,res)=>{
  if(outage){req.socket.destroy();return;}
@@ -50,8 +50,10 @@ try{
  assert.equal(result.rollback.reason,'clock');
  assert.equal(result.locked.reason,'locked');
  await dbPage.close();
- const keys=await page.evaluate(async()=>{const c=await caches.open('tripoh-pwa-shell:/lite/:v44-1');return (await c.keys()).map(x=>new URL(x.url).pathname).sort();});
- assert.deepEqual(keys,['/lite/icons/tripoh-192.png','/lite/icons/tripoh-512.png','/lite/manifest.webmanifest','/lite/offline.html']);
+ // Prepare a second, active, current fixture using the same device selection contract.
+ await page.evaluate(async()=>{const s=await import('./src/offline-store.mjs');const now=Date.now();const scope={projectId:'demo-tripoh-lite',kind:'member',localId:'member-fixture',tripId:'active-trip'};const data={trip:{name:'오프라인 열람 시험 여행'},schedules:[{day:1,place:'공항 일정'}],notices:[{title:'안내',body:'가상 공지'}],photos:[]};const old=await s.beginOfflineDeviceSession();const generation=await s.beginOfflineDeviceSession();let rejected=false;try{await s.prepareActiveOfflineSnapshot({scope,now,authorizedAt:now,serverAuthorized:true,data},old);}catch{rejected=true;}if(!rejected)throw Error('stale device session accepted');await s.prepareActiveOfflineSnapshot({scope,now,authorizedAt:now,serverAuthorized:true,data},generation);});
+ const keys=await page.evaluate(async()=>{const c=await caches.open('tripoh-pwa-shell:/lite/:v45-2');return (await c.keys()).map(x=>new URL(x.url).pathname).sort();});
+ assert.deepEqual(keys,['/lite/icons/tripoh-192.png','/lite/icons/tripoh-512.png','/lite/manifest.webmanifest','/lite/offline.html','/lite/src/offline-policy.mjs','/lite/src/offline-store.mjs','/lite/src/offline-view.mjs']);
  // Playwright context offline does not reliably disable Service Worker fetches.
  // Simulate a real unreachable origin as well; no offline response is mocked.
  outage=true;
@@ -62,11 +64,14 @@ try{
  await page.close();
  const reopened=await context.newPage();await reopened.goto(url+'index.html');
  await reopened.getByRole('heading',{name:'인터넷 연결을 확인하세요'}).waitFor();
+ await reopened.getByRole('button',{name:'저장한 여행 자료 보기'}).click();await reopened.getByRole('heading',{name:'오프라인 열람 시험 여행'}).waitFor();await reopened.getByText('1일차 · 공항 일정',{exact:true}).waitFor();
  // Also test a fresh tab opening the invite fragment, not merely same-document navigation.
  const invitePage=await context.newPage();await invitePage.goto(url+'index.html#invite=fixture-only');
  await invitePage.getByRole('heading',{name:'인터넷 연결을 확인하세요'}).waitFor();
  assert.equal(await invitePage.locator('body').textContent().then(s=>s.includes('fixture-only')),false);
+ await invitePage.waitForFunction(()=>document.querySelector('#openSaved').disabled);assert.equal(await invitePage.getByRole('heading',{name:'오프라인 열람 시험 여행'}).count(),0);
  await invitePage.close();
+ reopened.once('dialog',d=>d.accept());await reopened.getByRole('button',{name:'기기에 저장한 자료 삭제'}).click();await reopened.getByText('기기의 선택 여행 자료를 삭제했습니다.',{exact:true}).waitFor();await reopened.getByRole('button',{name:'저장한 여행 자료 보기'}).click();await reopened.getByText(/이용 가능한 저장 자료가 없습니다/).waitFor();
  outage=false;await context.setOffline(false);await reopened.goto(url+'index.html');
  await reopened.locator('#pwaState').waitFor({state:'attached'});
  await context.close();

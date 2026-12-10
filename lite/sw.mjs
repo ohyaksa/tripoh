@@ -1,8 +1,8 @@
 /* V44.1: public offline landing only. Never cache live HTML, tokens, Firebase, or trip data. */
 const scope=new URL(self.registration.scope);
 const cachePrefix='tripoh-pwa-shell:'+scope.pathname+':';
-const cacheName=cachePrefix+'v44-1';
-const assets=['offline.html','manifest.webmanifest','icons/tripoh-192.png','icons/tripoh-512.png'].map(p=>new URL(p,scope).href);
+const cacheName=cachePrefix+'v45-2';
+const assets=['offline.html','manifest.webmanifest','icons/tripoh-192.png','icons/tripoh-512.png','src/offline-view.mjs','src/offline-store.mjs','src/offline-policy.mjs'].map(p=>new URL(p,scope).href);
 const entry=new Set([scope.href,new URL('index.html',scope).href]);
 self.addEventListener('install',event=>{
  event.waitUntil((async()=>{
@@ -25,8 +25,13 @@ self.addEventListener('activate',event=>{
 });
 self.addEventListener('fetch',event=>{
  const request=event.request;
- if(request.method!=='GET'||request.mode!=='navigate')return;
+ if(request.method!=='GET')return;
  const target=new URL(request.url);target.hash='';
+ if(request.mode!=='navigate'){
+  // Only versioned public reader assets are eligible for offline subresource loading.
+  if(assets.includes(target.href))event.respondWith((async()=>await caches.match(target.href,{cacheName})||fetch(request))());
+  return;
+ }
  if(!entry.has(target.href))return;
  // Ignore any fragment for route matching; never use it as a cache key or send it upstream.
  // Only the generic public fallback is eligible, not personalized content.

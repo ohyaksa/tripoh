@@ -62,3 +62,47 @@ export async function lockOfflineSnapshot(scope){
   result(true);
  },fail));
 }
+
+// Explicit device selection. No listing of stored users/trips, no fallback to another scope.
+// An online session transition starts by closing the selection, then only a verified
+// adapter may prepare/select a snapshot using the returned generation.
+const DEVICE='@active-device-v1';
+export async function beginOfflineDeviceSession(){
+ const generation=crypto.randomUUID();
+ return transact((os,result)=>{os.put({key:DEVICE,generation,scope:null});result(generation);});
+}
+export async function prepareActiveOfflineSnapshot(args,generation){
+ const snapshot=buildSnapshot(args);
+ if(typeof generation!=='string'||!generation)throw Error('기기 이용 범위 확인');
+ return transact((os,result,fail)=>get(os,DEVICE,device=>{
+  if(device?.generation!==generation)throw Error('사용자가 변경되었습니다. 다시 확인하세요.');
+  get(os,snapshot.key,old=>{
+   if(old&&(snapshot.authorizedAt<old.authorizedAt||snapshot.lastObservedAt<old.lastObservedAt))throw Error('이전 자료로 덮어쓸 수 없습니다.');
+   os.put(snapshot);os.put({...device,scope:snapshot.scope});
+   result({expiresAt:snapshot.expiresAt,key:snapshot.key});
+  },fail);
+ },fail));
+}
+export async function readActiveOfflineSnapshot(now){
+ return transact((os,result,fail)=>get(os,DEVICE,device=>{
+  if(!device?.scope){result({ok:false,reason:'no-selection'});return;}
+  const key=snapshotScopeKey(device.scope);
+  get(os,key,stored=>{
+   if(!stored||stored.locked){result({ok:false,reason:stored?'locked':'missing'});return;}
+   const check=checkSnapshot(stored,device.scope,now);
+   if(!check.ok){
+    if(['clock','expired','metadata'].includes(check.reason))os.put({...stored,locked:true});
+    result(check);return;
+   }
+   const payload=projectOfflineFields(stored.payload);
+   os.put({...stored,lastObservedAt:now});
+   result({...check,payload,authorizedAt:stored.authorizedAt,expiresAt:stored.expiresAt,kind:device.scope.kind});
+  },fail);
+ },fail));
+}
+export async function forgetActiveOfflineSnapshot(){
+ return transact((os,result,fail)=>get(os,DEVICE,device=>{
+  if(device?.scope)os.delete(snapshotScopeKey(device.scope));
+  os.put({key:DEVICE,generation:crypto.randomUUID(),scope:null});result(true);
+ },fail));
+}

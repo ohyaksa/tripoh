@@ -1,0 +1,42 @@
+// V45.2 public offline reader. Contains no server login or network data fetching.
+import {readActiveOfflineSnapshot,forgetActiveOfflineSnapshot} from './offline-store.mjs';
+const open=document.getElementById('openSaved'),forget=document.getElementById('forgetSaved');
+const content=document.getElementById('offlineContent'),status=document.getElementById('offlineStatus');
+const add=(p,tag,text)=>{const e=document.createElement(tag);if(text!==undefined)e.textContent=String(text);p.append(e);return e;};
+let showing=false,seq=0,timer=null;
+function hide(){seq++;showing=false;clearTimeout(timer);content.replaceChildren();}
+function blockedLink(){return !!(location.hash||location.search);}
+function checkLink(){
+ if(blockedLink()){
+  hide();open.disabled=true;forget.disabled=true;
+  status.textContent='초대·공유 링크는 온라인에서 확인해야 합니다. 다른 여행 자료를 자동으로 열지 않습니다. 홈 화면 아이콘으로 다시 실행하세요.';
+ }else{open.disabled=false;forget.disabled=false;}
+}
+async function display(){
+ const stamp=++seq;content.replaceChildren();clearTimeout(timer);showing=false;
+ if(blockedLink()){checkLink();return;}
+ try{
+  const value=await readActiveOfflineSnapshot(Date.now());
+  if(stamp!==seq||blockedLink()||document.hidden)return;
+  if(!value.ok){status.textContent='이용 가능한 저장 자료가 없습니다. 온라인에서 권한을 확인하고 여행 자료를 다시 준비하세요. ('+value.reason+')';return;}
+  const p=value.payload;
+  status.textContent='저장 자료 · 읽기 전용 · 마지막 확인 '+new Date(value.authorizedAt).toLocaleString('ko-KR')+' · 이용 기한 '+new Date(value.expiresAt).toLocaleString('ko-KR');
+  add(content,'h2',p.trip.name);add(content,'p',[p.trip.region,p.trip.start,p.trip.end].filter(Boolean).join(' · '));
+  add(content,'h3','일정');
+  for(const row of p.schedules){const a=add(content,'article');add(a,'strong',[row.day===null?'':row.day+'일차',row.time,row.place].filter(Boolean).join(' · '));add(a,'p',row.category);}
+  add(content,'h3','공지');
+  for(const row of p.notices){const a=add(content,'article');add(a,'strong',row.title);add(a,'p',row.body);}
+  add(content,'h3','사진');
+  for(const row of p.photos){const a=add(content,'article');const im=add(a,'img');im.src=row.image;im.alt=row.caption||'저장된 여행 사진';add(a,'p',row.caption);}
+  showing=true;timer=setTimeout(()=>{hide();status.textContent='오프라인 이용 기간이 끝났습니다. 온라인에서 다시 확인하세요.';},Math.max(0,value.expiresAt-Date.now()));
+ }catch{if(stamp===seq){hide();status.textContent='기기 저장 자료를 읽을 수 없습니다. 온라인에서 확인하세요.';}}
+}
+open.onclick=()=>void display();
+forget.onclick=async()=>{
+ if(blockedLink()||!confirm('현재 기기의 저장 여행 자료만 삭제합니다. Firebase 원본은 삭제되지 않습니다. 삭제할까요?'))return;
+ hide();try{await forgetActiveOfflineSnapshot();status.textContent='기기의 선택 여행 자료를 삭제했습니다.';}catch{status.textContent='기기 자료 삭제 실패. 다시 확인하세요.';}
+};
+window.addEventListener('hashchange',checkLink);
+window.addEventListener('pagehide',hide);
+document.addEventListener('visibilitychange',()=>{if(document.hidden){hide();status.textContent='저장 자료 보기 버튼을 다시 눌러 주세요.';}});
+checkLink();
