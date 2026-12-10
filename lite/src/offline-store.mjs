@@ -69,7 +69,7 @@ export async function lockOfflineSnapshot(scope){
 const DEVICE='@active-device-v1';
 export async function beginOfflineDeviceSession(){
  const generation=crypto.randomUUID();
- return transact((os,result)=>{os.put({key:DEVICE,generation,scope:null});result(generation);});
+ return transact((os,result,fail)=>get(os,DEVICE,device=>{if(device?.scope)os.delete(snapshotScopeKey(device.scope));os.put({key:DEVICE,generation,scope:null});result(generation);},fail));
 }
 export async function prepareActiveOfflineSnapshot(args,generation){
  const snapshot=buildSnapshot(args);
@@ -78,6 +78,7 @@ export async function prepareActiveOfflineSnapshot(args,generation){
   if(device?.generation!==generation)throw Error('사용자가 변경되었습니다. 다시 확인하세요.');
   get(os,snapshot.key,old=>{
    if(old&&(snapshot.authorizedAt<old.authorizedAt||snapshot.lastObservedAt<old.lastObservedAt))throw Error('이전 자료로 덮어쓸 수 없습니다.');
+   if(device.scope&&snapshotScopeKey(device.scope)!==snapshot.key)os.delete(snapshotScopeKey(device.scope));
    os.put(snapshot);os.put({...device,scope:snapshot.scope});
    result({expiresAt:snapshot.expiresAt,key:snapshot.key});
   },fail);

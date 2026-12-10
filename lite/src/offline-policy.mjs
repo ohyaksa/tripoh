@@ -18,13 +18,14 @@ export function projectOfflineFields(v){
  // Firestore documents, bearer links, member rosters, auth state or arbitrary object keys.
  const trip={name:text(v.trip.name,160),region:text(v.trip.region,160),start:text(v.trip.start,10),end:text(v.trip.end,10),scope:text(v.trip.scope,16)};
  if(!trip.name)throw Error('여행명 확인');
- const schedules=rows(v.schedules,2000).map(s=>({day:num(s.day),time:text(s.time,12),place:text(s.place,160),category:text(s.category,60)}));
+ const schedules=rows(v.schedules,2000).map(s=>({day:num(s.day),time:text(s.time,12),place:text(s.place,160),category:text(s.category,80),address:text(s.address,300),phone:text(s.phone,60),memo:text(s.memo,2000)}));
  const notices=rows(v.notices,100).map(n=>({title:text(n.title,80),body:text(n.body,2000),date:text(n.date,20)}));
  const photos=rows(v.photos??[],100).map(p=>{
   if(!p||typeof p.image!=='string'||p.image.length>140000||!/^data:image\/(webp|jpeg);base64,[A-Za-z0-9+/=]+$/.test(p.image))throw Error('오프라인 사진 규격 확인');
   return {image:p.image,caption:text(p.caption,160)};
  });
- return {trip,schedules,notices,photos};
+ const notes=rows(v.notes??[],100).map(n=>({topic:text(n.id??n.topic,100),memo:text(n.memo,2000),photos:rows(n.photos??[],3).map(p=>{if(typeof p?.image!=='string'||p.image.length>140000||!/^data:image\/(webp|jpeg);base64,[A-Za-z0-9+/=]+$/.test(p.image))throw Error('메모 사진 규격 확인');return {image:p.image};})}));
+ return {trip,schedules,notices,photos,notes};
 }
 export function buildSnapshot({scope,authorizedAt,authorizationEndsAt=null,serverAuthorized,guestAccepted,data,now}){
  const key=scopeKey(scope);

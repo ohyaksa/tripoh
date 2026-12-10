@@ -23,9 +23,11 @@ async function display(){
   status.textContent='저장 자료 · 읽기 전용 · 마지막 확인 '+new Date(value.authorizedAt).toLocaleString('ko-KR')+' · 이용 기한 '+new Date(value.expiresAt).toLocaleString('ko-KR');
   add(content,'h2',p.trip.name);add(content,'p',[p.trip.region,p.trip.start,p.trip.end].filter(Boolean).join(' · '));
   add(content,'h3','일정');
-  for(const row of p.schedules){const a=add(content,'article');add(a,'strong',[row.day===null?'':row.day+'일차',row.time,row.place].filter(Boolean).join(' · '));add(a,'p',row.category);}
+  for(const row of p.schedules){const a=add(content,'article');add(a,'strong',[row.day===null?'':row.day+'일차',row.time,row.place].filter(Boolean).join(' · '));add(a,'p',row.category);for(const value of [row.address,row.phone,row.memo])if(value)add(a,'p',value);}
   add(content,'h3','공지');
   for(const row of p.notices){const a=add(content,'article');add(a,'strong',row.title);add(a,'p',row.body);}
+  add(content,'h3','상황별 메모');
+  for(const row of p.notes??[]){const a=add(content,'article');add(a,'strong',row.topic);add(a,'p',row.memo);for(const photo of row.photos){const im=add(a,'img');im.src=photo.image;im.alt='저장된 메모 사진';}}
   add(content,'h3','사진');
   for(const row of p.photos){const a=add(content,'article');const im=add(a,'img');im.src=row.image;im.alt=row.caption||'저장된 여행 사진';add(a,'p',row.caption);}
   showing=true;timer=setTimeout(()=>{hide();status.textContent='오프라인 이용 기간이 끝났습니다. 온라인에서 다시 확인하세요.';},Math.max(0,value.expiresAt-Date.now()));
