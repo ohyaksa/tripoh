@@ -30,3 +30,20 @@ test('V43 foreign currency and time zone are destination-based; no unknown count
  assert.equal(convertAmount('1000',9),9000);assert.equal(convertAmount('9000',9,true),1000);assert.equal(convertAmount('',9),null);assert.equal(convertAmount(1,0),null);assert.equal(convertAmount(1e12,2),null);
  const row={base:'JPY',quote:'KRW',date:'2026-12-09',rate:9};const now=Date.parse('2026-12-10');assert.deepEqual(validateRate(row,'JPY',now),row);assert.throws(()=>validateRate({...row,date:'2026-02-30'},'JPY',now));assert.throws(()=>validateRate({...row,base:'USD'},'JPY',now));assert.throws(()=>validateRate({...row,rate:-1},'JPY',now));
 });
+import {classifyGuide,guideTimeline,currentGuide} from '../src/travel-guide.mjs';
+test('V43 situation guide uses scheduled milestones not actual location or invented airport direction',()=>{
+ const t={scope:'overseas',start:'2027-04-10',end:'2027-04-13',status:'계획중'};
+ const rows=[{id:'a',day:1,time:'08:00',place:'인천공항 출국'},{id:'b',day:1,time:'11:00',place:'간사이공항 도착'},{id:'c',day:1,time:'15:00',place:'호텔 체크인'},{id:'d',day:4,time:'08:00',place:'호텔 체크아웃'},{id:'e',day:4,time:'11:00',place:'간사이공항 출발'},{id:'f',day:4,time:'14:00',place:'인천공항 입국'}];
+ assert.deepEqual(guideTimeline(t,rows).map(x=>x.key),['preOverseas','leaveOverseas','krDeparture','foreignArrival','checkin','checkout','foreignDeparture','krArrival','returnHome']);
+ assert.equal(currentGuide(t,rows,new Date(2027,3,9,12)).key,'preOverseas');
+ assert.equal(currentGuide(t,rows,new Date(2027,3,10,7)).key,'krDeparture');
+ assert.equal(currentGuide(t,rows,new Date(2027,3,10,10)).key,'foreignArrival');
+ assert.equal(currentGuide(t,rows,new Date(2027,3,13,13)).key,'krArrival');
+ assert.equal(currentGuide(t,rows,new Date(2027,3,14,12)).key,'returnHome');
+ assert.equal(classifyGuide(t,{place:'인천공항'}),'airportUnknown');
+ assert.equal(classifyGuide(t,{place:'가상 공항 도착'}),'airportUnknown');
+ assert.equal(classifyGuide(t,{place:'일반 호텔'}),null);
+ assert.equal(classifyGuide({...t,scope:'domestic'},{place:'고속도로 휴게소'}),'road');
+ assert.equal(classifyGuide({...t,scope:'domestic'},{place:'호텔 체크아웃'}),'checkout');
+ assert.equal(currentGuide({...t,status:'여행완료'},rows),null);
+});
