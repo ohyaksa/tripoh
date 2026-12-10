@@ -11,3 +11,12 @@ test('actual expense date is independent of linked schedule; legacy fallback is 
 
 import {businessSheets,buildBusinessWorkbook} from '../src/excel-workbook.mjs';
 test('native Excel workbook separates data sheets, includes archives, treats formula-like strings as text',()=>{const core={format:'tripoh-core-export',state:{trips:[{id:'t',name:'=1+1'}],schedules:[{id:'s',place:'A & B',budget:1234,archived:true,alternatives:[{name:'대안',budget:0}]}],expenses:[{id:'e',place:'가상',amount:900,spentDate:'2027-04-01'}]}};const sheets=businessSheets(core);assert.equal(sheets.length,8);assert.equal(sheets[3].rows[1][2],'대안');const bytes=buildBusinessWorkbook(core),view=new DataView(bytes.buffer);assert.equal(view.getUint32(0,true),0x04034b50);const decode=new TextDecoder();let i=0,files=new Map();while(view.getUint32(i,true)===0x04034b50){const n=view.getUint16(i+26,true),e=view.getUint16(i+28,true),size=view.getUint32(i+18,true),p=i+30+n+e;files.set(decode.decode(bytes.slice(i+30,i+30+n)),decode.decode(bytes.slice(p,p+size)));i=p+size;}assert.equal(files.size,12);assert.match(files.get('xl/worksheets/sheet2.xml'),/t="inlineStr"><is><t xml:space="preserve">=1\+1/);assert.match(files.get('xl/worksheets/sheet3.xml'),/A &amp; B/);assert.match(files.get('xl/worksheets/sheet3.xml'),/<v>1234<\/v>/);assert.equal(view.getUint32(bytes.length-22,true),0x06054b50);});
+
+import {classifyPlace} from '../src/place-category.mjs';
+test('V42 typed place categories and selected Kakao metadata precedence',()=>{
+ for(const [name,category,budget] of [['스타벅스 제주점','카페','카페/간식'],['오사카 호텔','숙박','숙박비'],['오사카성','관광','관광비/입장료'],['이마트','장보기','장보기'],['제주공항','교통비','교통비'],['라멘','식당','식당'],['道の駅','휴게소','카페/간식'],['Tokyo Hotel','숙박','숙박비'],['귀가','출발/귀가','교통비']])assert.deepEqual(classifyPlace(name),{category,budgetCategory:budget,source:'name'});
+ assert.equal(classifyPlace('알 수 없는 상호'),null);assert.equal(classifyPlace('호텔 카페'),null);assert.equal(classifyPlace(''),null);
+ assert.deepEqual(classifyPlace('가상 식당',{category_group_code:'CE7'}),{category:'카페',budgetCategory:'카페/간식',source:'kakao'});
+ assert.equal(classifyPlace('가상',{category_group_code:'',category_name:'가정,생활 > 쇼핑몰'}).category,'쇼핑');
+ assert.equal(classifyPlace('가상',{category_group_code:'FD6',category_name:'교통 > 휴게소'}).category,'휴게소');
+});
