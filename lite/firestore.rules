@@ -56,8 +56,8 @@ service cloud.firestore {
      && request.resource.data.keys().hasOnly(['name','representativeMemberId']) && (request.resource.data.get('representativeMemberId','')=='' || (request.resource.data.representativeMemberId is string && request.resource.data.representativeMemberId.matches('^[a-f0-9]{48}$'))) && request.resource.data.name is string
      && request.resource.data.name.size() > 0 && request.resource.data.name.size() <= 80;
   }
-  function groupRepresentative(g) { return groupMember(g) && get(/databases/$(database)/documents/groups/$(g)).data.get('representativeMemberId','')==get(memberPath()).data.memberId; }
-  function tripRepresentative(t) { return exists(tripPath(t)) && groupRepresentative(get(tripPath(t)).data.groupId); }
+  function groupRepresentative(g) { let m=get(memberPath()).data; return google() && m.active==true && m.uid==request.auth.uid && g in assignedGroups(m) && get(/databases/$(database)/documents/groups/$(g)).data.get('representativeMemberId','')==m.memberId; }
+  function tripRepresentative(t) { return google() && groupRepresentative(get(tripPath(t)).data.groupId); }
   function sharedPath(t) { return /databases/$(database)/documents/sharedTrips/$(t); }
   function registryPath(t) { return /databases/$(database)/documents/shareRegistry/$(t); }
   function shareBound(t) {
@@ -92,11 +92,18 @@ service cloud.firestore {
    allow create,update: if master() && token.matches('^[a-f0-9]{48}$') && shareShape(request.resource.data);
    allow delete: if master();
    match /guideNotes/{noteId} {
-    function original() { return /databases/$(database)/documents/trips/$(get(registryPath(token)).data.tripId)/guideNotes/$(noteId); }
+    function guideProjectionWrite() {
+     let registry=get(registryPath(token)).data;
+     let trip=get(tripPath(registry.tripId)).data;
+     let shared=get(sharedPath(token)).data;
+     let source=get(/databases/$(database)/documents/trips/$(registry.tripId)/guideNotes/$(noteId)).data;
+     return token.matches('^[a-f0-9]{48}$') && shared.schema==2 && shared.active==true
+       && trip.get('archived',false)==false && registry.epoch==trip.get('shareEpoch',0)
+       && (master() || (trip.status!='여행완료' && groupRepresentative(trip.groupId)))
+       && source.get('published',false)==true && request.resource.data==source;
+    }
     allow get,list: if sharedReadable(token) && get(sharedPath(token)).data.schema==2;
-    allow create,update: if sharedReadable(token) && get(sharedPath(token)).data.schema==2
-      && (master() || (tripRepresentative(get(registryPath(token)).data.tripId) && editableTrip(get(registryPath(token)).data.tripId)))
-      && exists(original()) && get(original()).data.get('published',false)==true && request.resource.data==get(original()).data;
+    allow create,update: if google() && guideProjectionWrite();
     allow delete: if master();
    }
    match /guestMenus/{scheduleId} {
