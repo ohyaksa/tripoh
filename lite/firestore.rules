@@ -53,10 +53,11 @@ service cloud.firestore {
    allow get: if master() || groupMember(groupId);
    allow list: if master();
    allow create, update: if master() && groupId.matches('^[a-f0-9]{48}$')
-     && request.resource.data.keys().hasOnly(['name','representativeMemberId']) && (request.resource.data.get('representativeMemberId','')=='' || (request.resource.data.representativeMemberId is string && request.resource.data.representativeMemberId.matches('^[a-f0-9]{48}$'))) && request.resource.data.name is string
+     && request.resource.data.keys().hasOnly(['name','representativeMemberId','masterParticipates']) && request.resource.data.get('masterParticipates',false) is bool && (request.resource.data.get('representativeMemberId','')=='' || (request.resource.data.representativeMemberId is string && request.resource.data.representativeMemberId.matches('^[a-f0-9]{48}$'))) && request.resource.data.name is string
      && request.resource.data.name.size() > 0 && request.resource.data.name.size() <= 80;
   }
-  function groupRepresentative(g) { let m=get(memberPath()).data; return google() && m.active==true && m.uid==request.auth.uid && g in assignedGroups(m) && get(/databases/$(database)/documents/groups/$(g)).data.get('representativeMemberId','')==m.memberId; }
+  function groupRepresentative(g) { let m=get(memberPath()).data; let group=get(/databases/$(database)/documents/groups/$(g)).data; return google() && m.active==true && m.uid==request.auth.uid && g in assignedGroups(m) && !group.get('masterParticipates',false) && group.get('representativeMemberId','')==m.memberId; }
+  function masterParticipates(t) { let tr=get(tripPath(t)).data; return get(/databases/$(database)/documents/groups/$(tr.groupId)).data.get('masterParticipates',false)==true; }
   function tripRepresentative(t) { return google() && groupRepresentative(get(tripPath(t)).data.groupId); }
   function sharedPath(t) { return /databases/$(database)/documents/sharedTrips/$(t); }
   function registryPath(t) { return /databases/$(database)/documents/shareRegistry/$(t); }
@@ -336,9 +337,9 @@ service cloud.firestore {
    match /personalChecks/{memberId}/items/{itemId} {
     allow create: if restoreOpen(tripId) && memberId=='master' && idOk(itemId) && checkShape(request.resource.data) && request.resource.data.assignee=='master' && request.resource.data.get('ledgerExpenseId','')=='';
     allow get,list: if tripAccess(tripId) && ownsTripIdentity(tripId,memberId);
-    allow create,update: if editableTrip(tripId) && tripAccess(tripId) && ownsTripIdentity(tripId,memberId) && idOk(itemId)
+    allow create,update: if editableTrip(tripId) && tripAccess(tripId) && ownsTripIdentity(tripId,memberId) && (memberId!='master' || masterParticipates(tripId)) && idOk(itemId)
       && checkShape(request.resource.data) && request.resource.data.assignee == memberId && request.resource.data.get('ledgerExpenseId','')=='';
-    allow delete: if editableTrip(tripId) && tripAccess(tripId) && ownsTripIdentity(tripId,memberId);
+    allow delete: if editableTrip(tripId) && tripAccess(tripId) && ownsTripIdentity(tripId,memberId) && (memberId!='master' || masterParticipates(tripId));
    }
    match /cars/{carId} {
     allow get,list: if tripAccess(tripId);
@@ -364,7 +365,7 @@ service cloud.firestore {
       && trip.groupId in assignedGroups(identity) && identity.memberId == m && identity.name == name;
    }
    function orderIdentity(m,name) {
-    return google() && ((m == 'master' && name == '마스터' && master())
+    return google() && ((m == 'master' && name == '마스터' && master() && masterParticipates(tripId))
       || (m != 'master' && memberOrderIdentity(m,name))
       // V38: explicit trusted-master proxy entry. Stable member IDs only; application verifies active trip group.
       || (master() && m.matches('^[a-f0-9]{48}$') && textOk(name,80) && name.size()>0));
