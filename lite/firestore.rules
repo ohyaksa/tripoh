@@ -229,7 +229,8 @@ service cloud.firestore {
   }
   function scheduleShape(d) {
    return d.keys().hasAll(['day','time','place','category','budgetCategory','budget','address','phone','lat','lng','memo','expenseMemo','done'])
-    && d.keys().hasOnly(['day','time','place','category','budgetCategory','budget','address','phone','lat','lng','memo','expenseMemo','done','archived','manualKm','manualMins','alternatives']) && archiveFields(d)
+    && d.keys().hasOnly(['day','time','place','category','budgetCategory','budget','address','phone','lat','lng','memo','expenseMemo','done','archived','manualKm','manualMins','alternatives','guideStage']) && archiveFields(d)
+    && d.get('guideStage','') in ['','preOverseas','leaveOverseas','krDeparture','foreignArrival','overseasStay','foreignDeparture','krArrival','airportUnknown','preDomestic','leaveDomestic','road','checkin','checkout','domesticStay','returnHome']
     && d.day is int && d.day >= 1 && d.day <= 366 && textOk(d.time,12)
     && textOk(d.place,160) && d.place.size()>0 && textOk(d.category,80) && textOk(d.budgetCategory,80)
     && moneyOk(d.budget) && textOk(d.address,300) && textOk(d.phone,60) && textOk(d.memo,2000) && textOk(d.expenseMemo,2000)

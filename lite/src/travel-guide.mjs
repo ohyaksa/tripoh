@@ -26,6 +26,7 @@ const airportPattern=/공항|airport|空港|\b(?:ICN|GMP|PUS|CJU|KIX|NRT|HND|YGJ
 const koreanAirport=/인천|김포|김해|제주|청주|대구|무안|양양|한국\s*공항|국내\s*공항|\b(?:ICN|GMP|PUS|CJU)\b/i;
 const explicitForeign=/해외\s*공항|현지\s*공항|간사이|나리타|하네다|요나고|\b(?:KIX|NRT|HND|YGJ)\b/i;
 export function classifyGuide(trip,s){
+ if(Object.hasOwn(GUIDES,s?.guideStage??''))return s.guideStage;
  const name=String(s?.place??'').normalize('NFKC'),memo=String(s?.memo??'').normalize('NFKC');
  const x=name+' '+memo;
  if(/체크아웃|check[ -]?out|チェックアウト/i.test(name))return 'checkout';
@@ -69,9 +70,13 @@ export function currentGuide(trip,rows=[],now=new Date()){
 }
 const add=(p,t,s)=>{const e=document.createElement(t);if(s!==undefined)e.textContent=s;p.append(e);return e;};
 const link=(p,label,url)=>{const a=add(p,'a',label);a.href=url;a.target='_blank';a.rel='noopener noreferrer';};
+export function airportChoice(place){const name=String(place??'');const matches=[['ICN',/인천|\bICN\b/i],['GMP',/김포|\bGMP\b/i],['PUS',/김해|\bPUS\b/i],['CJU',/제주|\bCJU\b/i]].filter(([,re])=>re.test(name));return matches.length===1?matches[0][0]:'';}
+const airportSites={ICN:airport,GMP:'https://www.airport.co.kr/gimpo/index.do',PUS:'https://www.airport.co.kr/gimhae/index.do',CJU:'https://www.airport.co.kr/jeju/index.do',other:'https://www.airport.co.kr/www/index.do'};
 function renderLinks(p,trip,e){
  const g=GUIDES[e.key];for(const [label,url] of g.links)link(p,label,url);
- if(['krDeparture','krArrival'].includes(e.key)&&/인천|\bICN\b/i.test(e.place)){link(p,'인천공항 교통·주차',airport);if(e.key==='krDeparture'){link(p,'면세점·인도장','https://www.airport.kr/ap_ko/1003/subview.do');link(p,'라운지·환전·로밍','https://www.airport.kr/ap_ko/1008/subview.do');}}
+ if(['krDeparture','krArrival'].includes(e.key)){
+  const sel=add(p,'select');sel.setAttribute('aria-label','안내 공항 선택');for(const [value,label] of [['','공항 미확인 · 선택'],['ICN','인천공항'],['GMP','김포공항'],['PUS','김해공항'],['CJU','제주공항'],['other','기타 한국 공항']]){const opt=add(sel,'option',label);opt.value=value;}sel.value=airportChoice(e.place);const area=add(p,'div');area.className='destination-links';const render=()=>{area.replaceChildren();const code=sel.value;if(!code){add(area,'small','공항을 선택하면 공식 안내를 확인할 수 있습니다.');return;}link(area,code==='ICN'?'인천공항 교통·주차':'공항 공식 안내',airportSites[code]);if(code==='ICN'&&e.key==='krDeparture'){link(area,'면세점·인도장','https://www.airport.kr/ap_ko/1003/subview.do');link(area,'라운지·환전·로밍','https://www.airport.kr/ap_ko/1008/subview.do');}};sel.onchange=render;render();
+ }
  if(['foreignArrival','foreignDeparture','airportUnknown','checkin','checkout','road','krArrival','krDeparture'].includes(e.key)&&e.place){const q=e.place;link(p,'장소 지도','https://www.google.com/maps/search/?'+new URLSearchParams({api:'1',query:q}));}
 }
 export function mountTravelGuide(root,trip,rows,{active=()=>root.isConnected,compact=false,api=null,member=null}={}){

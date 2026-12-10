@@ -55,8 +55,12 @@ export function mountFx(root,trip,{amountField=null,summary=null,active=()=>root
  add(box,'small','Frankfurter 기준환율 · 카드·현금 수수료 미포함. 계산값은 참고용이며 실제 결제 원화 금액을 우선합니다.');
  setRate(null);if(select.value)void load();return box;
 }
+export function localClock(zone,now=new Date()){
+ if(!zone)return null;
+ try{const clock=z=>{const parts=Object.fromEntries(new Intl.DateTimeFormat('en-GB',{timeZone:z,year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).formatToParts(now).filter(p=>p.type!=='literal').map(p=>[p.type,p.value]));return {time:parts.hour+':'+parts.minute,minutes:Date.UTC(+parts.year,+parts.month-1,+parts.day,+parts.hour,+parts.minute)/60000};};const local=clock(zone),seoul=clock('Asia/Seoul');const delta=local.minutes-seoul.minutes;const abs=Math.abs(delta),difference=delta===0?'한국과 시차 없음':'한국보다 '+(Math.floor(abs/60)?Math.floor(abs/60)+'시간 ':'')+(abs%60?abs%60+'분 ':'')+(delta<0?'느림':'빠름');return {time:local.time,seoul:seoul.time,delta,difference};}catch{return null;}
+}
 export function mountDestinationInfo(root,trip,{active=()=>root.isConnected}={}){
- const profile=destinationProfile(trip),card=add(root,'details');card.className='destination-info';const s=add(card,'summary');add(s,'span','현지 정보');const time=add(s,'small');if(profile.zone){try{time.textContent='현지 '+new Intl.DateTimeFormat('ko-KR',{timeZone:profile.zone,hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).format(new Date());}catch{time.textContent='현지 시각 미확인';}}else time.textContent='시간대 미확인';
+ const profile=destinationProfile(trip),card=add(root,'details');card.className='destination-info';const s=add(card,'summary');add(s,'span','현지 정보');const time=add(s,'small');const tick=()=>{const c=localClock(profile.zone);time.textContent=c?'현지 '+c.time+' · '+c.difference:'시간대 미확인';};tick();const timer=setInterval(()=>{if(!card.isConnected||!active()){clearInterval(timer);return;}tick();},60000);
  const rate=add(s,'small','환율 미조회');const place=[trip.country||trip.region,trip.area].filter(Boolean).filter((v,i,a)=>a.indexOf(v)===i).join(' · ');if(place)add(card,'small',place);
  mountFx(card,trip,{summary:rate,active});
  const links=add(card,'div');links.className='destination-links';external(links,'해외안전여행','https://www.0404.go.kr/');
