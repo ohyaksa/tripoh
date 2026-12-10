@@ -11,3 +11,6 @@ test('공유용 단일 문서 용량 상한',()=>{const big=structuredClone(stat
 
 import {memberGroups,inMemberGroup} from '../src/core.mjs';
 test('multiple assigned groups preserve legacy member identity and primary group',()=>{assert.deepEqual(memberGroups(row),['family']);const m=memberInput({...row,groupIds:['family','friends']});assert.equal(m.memberId,memberId);assert.equal(m.groupId,'family');assert.equal(inMemberGroup(m,'friends'),true);assert.equal(inMemberGroup(m,'other'),false);assert.throws(()=>memberInput({...row,groupIds:['friends']}));assert.throws(()=>memberInput({...row,groupIds:['family','family']}));});
+
+import {representativeIds} from '../src/core.mjs';
+test('V43 group representatives preserve legacy fallback and explicit removal',()=>{assert.deepEqual(representativeIds({representativeMemberId:'a'}),['a']);assert.deepEqual(representativeIds({representativeMemberId:'a',representativeMemberIds:['a','b'],masterParticipates:true}),['a','b']);assert.deepEqual(representativeIds({representativeMemberId:'a',representativeMemberIds:[]}),[]);assert.deepEqual(representativeIds({}),[]);});

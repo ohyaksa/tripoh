@@ -1,3 +1,4 @@
+import {representativeIds,inMemberGroup} from './core.mjs';
 import {validImage,compressImage} from './media-store.mjs';
 const topics=Object.freeze({
  preOverseas:['documents','flight','insurance','sim','exchange','transport','luggage'],leaveOverseas:['transport','valet','flight','luggage'],krDeparture:['dutyfree','lounge','sim','valet','exchange','flight','transport'],foreignArrival:['immigration','sim','exchange','transport','hotel'],overseasStay:['transport','food','shopping','hotel','safety','exchange'],foreignDeparture:['flight','dutyfree','taxrefund','transport','luggage','exchange'],krArrival:['customs','valet','transport','luggage'],airportUnknown:['flight','transport','lounge','luggage'],preDomestic:['hotel','transport','luggage'],leaveDomestic:['transport','luggage','home'],road:['transport','rest','fuel'],checkin:['hotel','parking','meal'],checkout:['hotel','parking','payment','luggage'],domesticStay:['transport','food','shopping','hotel'],returnHome:['transport','payment','home','luggage']
@@ -7,7 +8,7 @@ export const guideTopics=stage=>[...(topics[stage]??[]),'other'].map(id=>({id,la
 export const guideStages=Object.keys(topics);
 export function validGuideKey(key){if(typeof key!=='string')return false;const [stage,topic,...extra]=key.split('-');return !extra.length&&Object.hasOwn(topics,stage)&&guideTopics(stage).some(x=>x.id===topic);}
 export function guideNoteData(d){if(typeof d?.memo!=='string'||d.memo.length>2000||!Array.isArray(d.photos)||d.photos.length>3||!Number.isSafeInteger(d.rev)||d.rev<1||d.rev>2147483647)throw Error('메모·사진 규격 확인');const photos=d.photos.map(p=>{if(!validImage(p,true)||Object.keys(p).length!==3||!['image','width','height'].every(k=>Object.hasOwn(p,k)))throw Error('사진 규격 확인');return {image:p.image,width:p.width,height:p.height};});const out={memo:d.memo,photos,rev:d.rev};if(Object.hasOwn(d,'published')){if(typeof d.published!=='boolean')throw Error('공유 상태 확인');out.published=d.published;}return out;}
-export function canWriteGuide(member,group){return member?.role==='master'||(member?.role==='member'&&member.memberId&&!group?.masterParticipates&&group?.representativeMemberId===member.memberId);}
+export function canWriteGuide(member,group){return member?.role==='master'||(member?.role==='member'&&member.memberId&&representativeIds(group).includes(member.memberId));}
 export async function syncGuideNote({db,f},tripId,key,data){
  if(!data.published)return {failed:0};
  const trip=await db.getDocFromServer(db.doc(f,'trips',tripId));if(!trip.exists()||trip.data().archived===true)throw Error('공유 여행 없음');const epoch=trip.data().shareEpoch??0;const links=await db.getDocsFromServer(db.query(db.collection(f,'shareRegistry'),db.where('tripId','==',tripId)));let failed=0;
