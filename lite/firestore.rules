@@ -328,11 +328,23 @@ service cloud.firestore {
    function checkLedgerUpdate(old,d) {
     return old.get('ledgerExpenseId','')=='' ? checkLedgerLink(d) : d.get('ledgerExpenseId','')==old.ledgerExpenseId;
    }
+   // Keep historical assignments and restore intact; reject new participation assignments.
+   function masterParticipatesAfter(t) {
+    let tr=getAfter(tripPath(t)).data;
+    return get(/databases/$(database)/documents/groups/$(tr.groupId)).data.get('masterParticipates',false)==true;
+   }
+   function masterCheckCreate(d) { return d.assignee!='master' || restoreOpen(tripId) || masterParticipatesAfter(tripId); }
+   function masterCheckUpdate(old,d) { return d.assignee!='master' || old.assignee=='master' || masterParticipates(tripId); }
+   function masterCarCreate(d) { return (d.get('driverId','')!='master' && !('master' in d.get('riderIds',[]))) || restoreOpen(tripId) || masterParticipatesAfter(tripId); }
+   function masterCarUpdate(old,d) {
+    return ((d.get('driverId','')!='master' || old.get('driverId','')=='master') &&
+       (!('master' in d.get('riderIds',[])) || 'master' in old.get('riderIds',[]))) || masterParticipates(tripId);
+   }
    match /checklists/{itemId} {
     allow get,list: if tripAccess(tripId);
-    allow create: if master() && (editableTrip(tripId) || newEditableTrip(tripId) || restoreOpen(tripId)) && idOk(itemId) && checkShape(request.resource.data) && checkLedgerLink(request.resource.data);
+    allow create: if master() && (editableTrip(tripId) || newEditableTrip(tripId) || restoreOpen(tripId)) && idOk(itemId) && checkShape(request.resource.data) && checkLedgerLink(request.resource.data) && masterCheckCreate(request.resource.data);
     allow update: if checkShape(request.resource.data) && (
-      (master() && editableTrip(tripId) && checkLedgerUpdate(resource.data,request.resource.data)) ||
+      (master() && editableTrip(tripId) && checkLedgerUpdate(resource.data,request.resource.data) && masterCheckUpdate(resource.data,request.resource.data)) ||
       (editableTrip(tripId) && tripAccess(tripId) && ownsTripIdentity(tripId,resource.data.assignee) && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['done'])));
     allow delete: if master() && editableTrip(tripId) && resource.data.get('ledgerExpenseId','')=='';
    }
@@ -345,8 +357,8 @@ service cloud.firestore {
    }
    match /cars/{carId} {
     allow get,list: if tripAccess(tripId);
-    allow create: if master() && (editableTrip(tripId) || newEditableTrip(tripId) || restoreOpen(tripId)) && idOk(carId) && carShape(request.resource.data);
-    allow update: if master() && editableTrip(tripId) && idOk(carId) && carShape(request.resource.data);
+    allow create: if master() && (editableTrip(tripId) || newEditableTrip(tripId) || restoreOpen(tripId)) && idOk(carId) && carShape(request.resource.data) && masterCarCreate(request.resource.data);
+    allow update: if master() && editableTrip(tripId) && idOk(carId) && carShape(request.resource.data) && masterCarUpdate(resource.data,request.resource.data);
     allow delete: if master() && editableTrip(tripId);
    }
    function menuPath(s) { return /databases/$(database)/documents/trips/$(tripId)/menus/$(s); }
