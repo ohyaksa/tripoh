@@ -20,3 +20,13 @@ test('V42 typed place categories and selected Kakao metadata precedence',()=>{
  assert.equal(classifyPlace('가상',{category_group_code:'',category_name:'가정,생활 > 쇼핑몰'}).category,'쇼핑');
  assert.equal(classifyPlace('가상',{category_group_code:'FD6',category_name:'교통 > 휴게소'}).category,'휴게소');
 });
+
+import {destinationProfile,validateRate,convertAmount} from '../src/overseas-tools.mjs';
+test('V43 foreign currency and time zone are destination-based; no unknown country guess',()=>{
+ assert.deepEqual(destinationProfile({region:'일본',area:'오사카'}),{currency:'JPY',zone:'Asia/Tokyo'});
+ assert.deepEqual(destinationProfile({region:'유럽',country:'독일'}),{currency:'EUR',zone:'Europe/Berlin'});
+ assert.deepEqual(destinationProfile({region:'북아메리카',country:'미국'}),{currency:'USD',zone:null});
+ assert.deepEqual(destinationProfile({region:'유럽',name:'오사카'}),{currency:'',zone:null});
+ assert.equal(convertAmount('1000',9),9000);assert.equal(convertAmount('9000',9,true),1000);assert.equal(convertAmount('',9),null);assert.equal(convertAmount(1,0),null);assert.equal(convertAmount(1e12,2),null);
+ const row={base:'JPY',quote:'KRW',date:'2026-12-09',rate:9};const now=Date.parse('2026-12-10');assert.deepEqual(validateRate(row,'JPY',now),row);assert.throws(()=>validateRate({...row,date:'2026-02-30'},'JPY',now));assert.throws(()=>validateRate({...row,base:'USD'},'JPY',now));assert.throws(()=>validateRate({...row,rate:-1},'JPY',now));
+});

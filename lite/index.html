@@ -65,6 +65,11 @@ button.icon-only{width:44px;flex:0 0 44px!important}
 .sync-strip small{flex:1;min-width:0}
 .sync-strip button{flex:none}
 @media(max-width:600px){.schedule-head .schedule-actions button{font-size:.8rem}.focus-tabs button{min-height:44px;font-size:.86rem}.trip-card-bottom>.trip-card-line small{font-size:.73rem}.trip-card-bottom>.action-row button{min-height:44px}.day-toolbar button{min-height:44px}.home-actions button.icon-only{flex:0 0 44px!important}}
+/* V43 overseas utilities: compact, no persistent navigation overlay. */
+.destination-info{border:1px solid #dce4eb;border-radius:9px;background:#f7fafc;padding:0 7px;margin:5px 0}
+.destination-info>summary{display:flex;align-items:center;flex-wrap:wrap;gap:4px 8px;padding:7px 0;font-size:.85rem;cursor:pointer}
+.destination-info>summary::before{content:'▸';color:#245f88}.destination-info[open]>summary::before{content:'▾'}
+.destination-info>summary>small{font-size:.75rem;overflow-wrap:anywhere}.fx-controls{display:flex;gap:4px;align-items:center;flex-wrap:nowrap}.fx-controls select,.fx-controls input{flex:1;min-width:0;width:0;min-height:44px}.fx-controls button{flex:none;min-height:44px;padding:5px;font-size:.8rem}.fx-result{display:block;font-size:1.1rem;text-align:right;padding:3px 0}.fx-calculator>small{overflow-wrap:anywhere}.destination-links{display:flex;flex-wrap:wrap;gap:6px}.destination-links a{display:inline-flex;align-items:center;min-height:44px;color:#245f88;font-size:.82rem;padding:0 3px}
 </style></head><body><main>
 <h1>TripOh <span class="version">V43</span></h1><small class="build-caption">모바일 개선 개발판 · 정식 출시 전</small><p id="status" role="status">개발 Firebase 연결 확인 중…</p>
 <section id="loginPanel" hidden><h2>회원 로그인</h2><button id="login">Google 로그인</button><small>사전 등록 회원만 이용할 수 있습니다.</small></section>
