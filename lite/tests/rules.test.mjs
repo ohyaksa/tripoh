@@ -3,11 +3,16 @@ import {initializeTestEnvironment,assertSucceeds,assertFails} from '@firebase/ru
 import {doc,getDoc,getDocs,collection,setDoc,updateDoc,deleteDoc,query,where,serverTimestamp,writeBatch} from 'firebase/firestore';
 import * as firestore from 'firebase/firestore';
 import {createShareStore} from '../src/share-store.mjs';
+import {createTravelStore} from '../src/travel-store.mjs';
+import {createBackupStore} from '../src/backup-store.mjs';
+import {createFullRestoreStore} from '../src/restore-store.mjs';
+import {createTripExtras} from '../src/trip-extras.mjs';
 import {createGuestStore} from '../src/guest-store.mjs';
 import {createMenuStore,orderTotals} from '../src/menu-store.mjs';
 import {projectShare} from '../src/core.mjs';
 import {readFile} from 'node:fs/promises';
 import test from 'node:test';
+import assert from 'node:assert/strict';
 const env=await initializeTestEnvironment({projectId:'demo-tripoh-lite',firestore:{rules:await readFile(new URL('../firestore.rules',import.meta.url),'utf8')}});
 const google=email=>({email,email_verified:true,firebase:{sign_in_provider:'google.com'}});
 const master=env.authenticatedContext('master-uid',google('master@example.com')).firestore();
@@ -49,6 +54,7 @@ try{
   await assertFails(getDoc(doc(guest,'sharedTrips',token)));
  });
 
+ await test('legacy inventory is master-only and direct revocation preserves trip records',async()=>{const legacy='9'.repeat(48),ref=doc(master,'sharedTrips',legacy);await assertSucceeds(setDoc(ref,share));const store=createShareStore({db:firestore,f:master,session:async()=>({role:'master'}),randomId:()=>legacy});const result=await store.listLegacyShares();assert.ok(result.rows.some(r=>r.token===legacy&&r.active));assert.equal(result.truncated,false);for(const f of [member,guest,outsider])await assertFails(getDocs(query(collection(f,'sharedTrips'),where('schema','==',1),firestore.limit(101))));await assertFails(getDocs(collection(master,'sharedTrips')));await store.revoke(legacy);assert.ok(!(await store.listLegacyShares()).rows.some(r=>r.token===legacy));await assertFails(getDoc(doc(guest,'sharedTrips',legacy)));assert.equal((await getDoc(doc(master,'trips','private'))).data().secret,'private');});
  await test('V26 여행 그룹 분리와 연결 일정 지출 권한',async()=>{
   const t={groupId:groupA,name:'가상 여행',region:'지역',scope:'domestic',area:'',country:'대한민국',start:'2027-04-01',end:'2027-04-03',people:3,status:'계획중'};
   const schedule={day:1,time:'09:00',place:'가상 식당',category:'식당',budgetCategory:'식당',budget:2000,address:'',phone:'',lat:null,lng:null,memo:'',expenseMemo:'',done:false};
@@ -67,11 +73,26 @@ try{
   await assertFails(getDocs(collection(member,'trips')));
   await assertSucceeds(setDoc(path(master,'v26-a','schedules','s1'),schedule));
   await assertSucceeds(setDoc(path(master,'v26-a','schedules','zero'),{...schedule,budget:0}));
+  const candidate={name:'대안',budget:2200,phone:'',address:'',memo:'',lat:null,lng:null};
+  await assertSucceeds(setDoc(path(master,'v26-a','schedules','alt-old'),{...schedule,done:true,alternatives:[candidate]}));
+  await assertFails(updateDoc(path(master,'v26-a','schedules','alt-old'),{alternatives:[{...candidate,lat:10}]}));
+  const oldExpense={...expense,scheduleId:'alt-old',authorMemberId:'master'};
+  await assertSucceeds(setDoc(path(master,'v26-a','expenses','alt-exp'),oldExpense));
+  const aStore=createTravelStore({db:firestore,f:master,session:async()=>({role:'master'}),randomId:()=> 'alt-new'});
+  assert.equal(await aStore.replaceWithAlternative('v26-a','alt-old',0,candidate),'alt-new');
+  const oldAlt=(await getDoc(path(master,'v26-a','schedules','alt-old'))).data(),newAlt=(await getDoc(path(master,'v26-a','schedules','alt-new'))).data();
+  assert.equal(oldAlt.archived,true);assert.equal(oldAlt.done,true);assert.equal(newAlt.place,'대안');assert.equal(newAlt.done,false);assert.equal((await getDoc(path(master,'v26-a','expenses','alt-exp'))).data().scheduleId,'alt-old');
+  await assert.rejects(()=>aStore.replaceWithAlternative('v26-a','alt-old',0,candidate),/일정 상태 또는 신규 ID 확인|선택한 대안 장소/);
   await assertSucceeds(setDoc(path(master,'v26-b','schedules','other'),schedule));
   await assertFails(updateDoc(path(member,'v26-a','schedules','s1'),{budget:5000}));
   await assertFails(getDoc(path(member,'v26-b','schedules','other')));
   await assertSucceeds(setDoc(path(member,'v26-a','expenses','e1'),expense));
   await assertSucceeds(updateDoc(path(member,'v26-a','expenses','e1'),{amount:1500}));
+  await assertSucceeds(updateDoc(doc(master,'members',memberData.email),{groupId:groupB}));
+  await assertFails(getDoc(path(member,'v26-a','expenses','e1')));await assertSucceeds(getDoc(path(member,'v26-b')));
+  assert.equal((await getDoc(path(master,'v26-a','expenses','e1'))).data().authorMemberId,memberData.memberId);
+  await assertSucceeds(updateDoc(doc(master,'members',memberData.email),{groupId:groupA}));await assertSucceeds(getDoc(path(member,'v26-a','expenses','e1')));await assertFails(getDoc(path(member,'v26-b')));
+  const mem=doc(master,'members',memberData.email),gC='e'.repeat(48);await assertSucceeds(setDoc(doc(master,'groups',gC),{name:'C'}));await assertSucceeds(setDoc(path(master,'v26-c'),{...t,groupId:gC}));await assertFails(updateDoc(doc(member,'members',memberData.email),{groupIds:[groupA,groupB]}));await assertFails(updateDoc(mem,{groupIds:[groupA,'missing']}));await assertFails(updateDoc(mem,{groupIds:[groupB]}));await assertSucceeds(updateDoc(mem,{groupIds:[groupA,groupB]}));await assertSucceeds(getDoc(path(member,'v26-a','expenses','e1')));await assertSucceeds(getDoc(path(member,'v26-b')));await assertFails(getDoc(path(member,'v26-c')));await assertSucceeds(getDocs(query(collection(member,'trips'),where('groupId','==',groupB))));await assertFails(getDocs(query(collection(member,'trips'),where('groupId','==',gC))));const multiple=createTravelStore({db:firestore,f:member,session:async()=>({...memberData,role:'member',groupIds:[groupA,groupB]}),randomId:()=> 'unused'});const list=await multiple.listTrips();assert.ok(list.some(t=>t.id==='v26-a')&&list.some(t=>t.id==='v26-b'));assert.ok(!list.some(t=>t.id==='v26-c'));await assertSucceeds(setDoc(path(member,'v26-b','expenses','multi-e'),{...expense,scheduleId:'other'}));await assertSucceeds(setDoc(path(member,'v26-b','personalChecks',memberData.memberId,'items','multi-p'),{title:'가상 개인 준비',category:'',assignee:memberData.memberId,done:false}));await assertSucceeds(getDoc(path(member,'v26-b','personalChecks',memberData.memberId,'items','multi-p')));await assertSucceeds(updateDoc(mem,{groupIds:[groupA]}));await assertFails(getDoc(path(member,'v26-b','expenses','multi-e')));await assertFails(getDoc(path(member,'v26-b','personalChecks',memberData.memberId,'items','multi-p')));assert.equal((await getDoc(path(master,'v26-b','expenses','multi-e'))).data().authorMemberId,memberData.memberId);await assertFails(getDoc(path(member,'v26-b')));assert.equal((await getDoc(mem)).data().memberId,memberData.memberId);
   await assertFails(setDoc(path(member,'v26-a','expenses','wrong-author'),{...expense,authorMemberId:'forged'}));
   await assertFails(setDoc(path(member,'v26-a','expenses','zero'),{...expense,scheduleId:'zero'}));
   await assertFails(setDoc(path(member,'v26-a','expenses','cross'),{...expense,scheduleId:'other'}));
@@ -119,6 +140,28 @@ try{
   await assertFails(updateDoc(path(member,'cars','car1'),{capacity:4}));
   await assertFails(getDoc(path(guest,'cars','car1')));
   await assertSucceeds(deleteDoc(path(member,'personalChecks',memberData.memberId,'items','p1')));
+  const buying={...check,title:'가상 구입',category:'가상 마트',major:'buy',price:5000,memo:'확인'};
+  await assertSucceeds(setDoc(path(master,'checklists','buy1'),buying));
+  await assertFails(updateDoc(path(master,'checklists','buy1'),{price:-1}));
+  await assertFails(updateDoc(path(master,'checklists','buy1'),{major:'invalid'}));
+  await assertFails(updateDoc(path(member,'checklists','buy1'),{price:2}));
+  await assertFails(updateDoc(path(master,'checklists','buy1'),{ledgerExpenseId:'missing-expense'}));
+  await assertFails(setDoc(path(member,'personalChecks',memberData.memberId,'items','p2'),{...personal,ledgerExpenseId:'fake'}));
+  let seq=0;const extras=createTripExtras({db:firestore,f:master,session:async()=>({role:'master'}),randomId:()=> 'v42-buy-'+(++seq)});
+  const count=await extras.addDefaultChecks('v26-a');assert.equal(count,6);assert.equal(await extras.addDefaultChecks('v26-a'),0);
+  const id=await extras.postPurchase('v26-a','buy1',{place:'가상 실제 마트',amount:'3000'});
+  assert.equal((await getDoc(path(master,'expenses',id))).data().amount,3000);
+  await assertSucceeds(updateDoc(path(master,'expenses',id),{spentDate:'2027-04-01',spentTime:'14:30',address:'가상 주소',payer:'가상 결제자',lat:35,lng:129}));
+  await assertFails(updateDoc(path(master,'expenses',id),{lat:91}));
+  await assertFails(updateDoc(path(master,'expenses',id),{authorMemberId:memberData.memberId}));
+  await assertFails(updateDoc(path(master,'expenses',id),{spentTime:'25:00'}));
+  assert.equal((await getDoc(path(master,'checklists','buy1'))).data().ledgerExpenseId,id);
+  assert.equal((await getDoc(path(master,'checklists','buy1'))).data().done,true);
+  assert.equal(await extras.postPurchase('v26-a','buy1',{place:'중복 시도',amount:99}),id);
+  assert.equal((await getDoc(path(master,'expenses',id))).data().amount,3000);
+  await assertFails(updateDoc(path(master,'checklists','buy1'),{ledgerExpenseId:''}));
+  await assertFails(deleteDoc(path(master,'checklists','buy1')));
+
  });
 
  await test('V28 메뉴 주문 소유권, 가격 보존, 마감, 사진 및 영수증 제한',async()=>{
@@ -153,7 +196,7 @@ try{
   await assertSucceeds(setDoc(catalog(master),{place:'가상 식당',day:1,time:'10:00',open:true,items:[{id:'item1',name:'가상 메뉴',price:1500,enabled:true}]}));
   const g={tripId:'v26-a',shareToken:guestShare,participantId:participant,name:'가상 초대자',active:true,epoch:0};
   await assertFails(setDoc(invite(guest),g));await assertSucceeds(setDoc(invite(master),g));
-  await assertSucceeds(getDoc(invite(guest)));await assertFails(getDocs(collection(guest,'guestInvites')));await assertFails(getDoc(invite(guest,unknown)));
+  await assertSucceeds(getDoc(invite(guest)));await assertFails(updateDoc(invite(guest),{acceptedAt:new Date(0)}));await assertFails(updateDoc(invite(guest),{acceptedAt:serverTimestamp(),name:'위조'}));await assertFails(updateDoc(invite(guest,unknown),{acceptedAt:serverTimestamp()}));await assertSucceeds(updateDoc(invite(guest),{acceptedAt:serverTimestamp()}));await assertFails(updateDoc(invite(guest),{acceptedAt:serverTimestamp()}));await assertFails(getDocs(collection(guest,'guestInvites')));await assertFails(getDoc(invite(guest,unknown)));
   await assertSucceeds(getDocs(collection(guest,'sharedTrips',guestShare,'guestMenus')));
   await assertFails(getDoc(item(guest)));await assertFails(getDoc(own(guest)));await assertFails(updateDoc(invite(guest),{name:'다른 이름'}));
   await assertFails(setDoc(guestOrder(guest,unknown),{qty:1}));await assertFails(setDoc(guestOrder(guest,inviteToken,'other'),{qty:1}));await assertFails(setDoc(guestOrder(guest),{qty:1,name:'위조'}));await assertFails(setDoc(guestOrder(guest),{qty:100}));
@@ -265,6 +308,10 @@ try{
   await assertFails(setDoc(doc(master,'trips','v26-a','menus','s1'),{open:true}));
   await assertSucceeds(updateDoc(t(master),{status:'완료 대기중'}));
   await assertSucceeds(updateDoc(s(master),{budget:2500}));
+  await assertSucceeds(updateDoc(s(master),{manualKm:24.5,manualMins:35}));
+  await assertFails(updateDoc(s(master),{manualKm:-1}));
+  await assertFails(updateDoc(s(master),{manualMins:1.5}));
+  await assertSucceeds(updateDoc(s(master),{manualKm:null,manualMins:null}));
  });
  await test('V33 새 여행 원자적 복구 및 기존 경로 권한 보존',async()=>{
   const t={groupId:groupA,name:'가상 복구',region:'지역',scope:'domestic',area:'',country:'',start:'2027-01-01',end:'2027-01-02',people:2,status:'계획중'};
@@ -287,6 +334,32 @@ try{
   await assertSucceeds(setDoc(doc(master,'trips',t),trip));await assertSucceeds(setDoc(doc(master,'trips',t,'schedules',s),schedule));await assertSucceeds(setDoc(doc(master,'trips',t,'menus',s),{open:true}));await assertSucceeds(setDoc(doc(master,'trips',t,'menus',s,'items',i),{name:'가상 메뉴',price:1500,enabled:true}));
   let n=200;const randomId=()=>String(n++).padStart(48,'0'),session=async()=>({role:'master'});const mopts={db:firestore,f:master,session,randomId};const gopts={db:firestore,f:guest,session:async()=>{throw Error('guest must not authenticate');},randomId};
   const sharing=createShareStore(mopts),visitorShare=createShareStore(gopts),adminGuests=createGuestStore(mopts),visitor=createGuestStore(gopts),menus=createMenuStore({...mopts,guests:adminGuests});const snapshot=projectShare({trips:[{...trip,id:t}],schedules:[{...schedule,tripId:t,id:s}],expenses:[],notices:[]},t);
-  const link=await sharing.publish(snapshot,{tripId:t});await assertSucceeds(visitorShare.readShare(link));const key=await adminGuests.issue(t,link,'가상 초대자');const catalog=await visitor.catalog(key);if(catalog.length!==1||catalog[0].items[0].id!==i)throw Error('catalog mismatch');await visitor.save(key,s,i,2);await menus.saveOrder(t,s,i,1);const v=orderTotals((await menus.load(t,s)).items);if(v.qty!==3||v.total!==4500)throw Error('combined total mismatch');await adminGuests.revoke(key);await assertFails(visitor.save(key,s,i,3));const after=orderTotals((await menus.load(t,s)).items);if(after.qty!==3)throw Error('revoked order lost');await sharing.revoke(link);await assertFails(visitorShare.readShare(link));
+  const link=await sharing.publish(snapshot,{tripId:t});await assertSucceeds(visitorShare.readShare(link));const key=await adminGuests.issue(t,link,'가상 초대자');let rows=await adminGuests.listForTrip(t);if(rows.length!==1||rows[0].acceptedAt!==null||!rows[0].active)throw Error('unaccepted invite mismatch');const loaded=await visitor.load(key);if(loaded.acceptedAt)throw Error('view must not accept invite');const first=await visitor.accept(key),again=await visitor.accept(key);if(!first.acceptedAt||first.acceptedAt.toMillis()!==again.acceptedAt.toMillis())throw Error('acceptance not idempotent');rows=await adminGuests.listForTrip(t);if(!rows[0].acceptedAt||!rows[0].active)throw Error('accepted status mismatch');const catalog=await visitor.catalog(key);if(catalog.length!==1||catalog[0].items[0].id!==i)throw Error('catalog mismatch');await visitor.save(key,s,i,2);await menus.saveOrder(t,s,i,1);const v=orderTotals((await menus.load(t,s)).items);if(v.qty!==3||v.total!==4500)throw Error('combined total mismatch');await adminGuests.revoke(key);await assertFails(visitor.accept(key));await assertFails(visitor.save(key,s,i,3));const revoked=(await adminGuests.listForTrip(t))[0];if(revoked.active||!revoked.acceptedAt)throw Error('revocation lost acceptance history');const after=orderTotals((await menus.load(t,s)).items);if(after.qty!==3)throw Error('revoked order lost');await sharing.revoke(link);await assertFails(visitorShare.readShare(link));
+ });
+ await test('V42 JSON full backup and staged resume: no partial root, exact media and guest order history, original unchanged',async()=>{
+  const source='v40-share',target='v42-restored-full',p=(f,id,...a)=>doc(f,'trips',id,...a),session=async()=>({role:'master',uid:'master-uid'}),options={db:firestore,f:master,session,randomId:()=>target};
+  const photo={image:'data:image/webp;base64,YQ==',width:600,height:500};
+  await assertSucceeds(setDoc(p(master,source,'schedules','s1','photos','1'),{...photo,savedAt:serverTimestamp()}));
+  await assertSucceeds(setDoc(p(master,source,'personalChecks','master','items','own1'),{title:'내 준비물',category:'',assignee:'master',done:false}));
+  await assertSucceeds(setDoc(p(member,source,'personalChecks',memberData.memberId,'items','private1'),{title:'회원 개인 준비물',category:'',assignee:memberData.memberId,done:false}));
+  await assertSucceeds(setDoc(p(master,source,'menus','s1'),{open:false}));
+  await assertSucceeds(updateDoc(p(master,source,'schedules','s1'),{archived:true}));
+  await assertSucceeds(updateDoc(p(master,source),{status:'여행완료'}));
+  const backup=createBackupStore(options),archive=await backup.exportTrip(source,{full:true});
+  assert.equal(archive.schema,2);assert.equal(archive.records.filter(r=>r.path.includes('guestOrders')).length,1);assert.ok(archive.records.some(r=>r.path.includes('guestHistory')));assert.ok(archive.records.some(r=>r.path.includes('own1')));assert.ok(!archive.records.some(r=>r.path.includes('private1')));assert.ok(!JSON.stringify(archive).includes('shareToken'));assert.ok(!JSON.stringify(archive).includes('guestInvites'));
+  const store=createFullRestoreStore(options),plan=await store.inspect(archive,groupA,target);assert.equal(plan.records,archive.records.length);
+  let active=true;await assert.rejects(()=>store.restore(archive,groupA,target,'RESTORE_NEW_TRIP',{active:()=>active,onProgress:()=>{active=false;}}),/일시 중지/);
+  assert.equal((await getDoc(p(master,target))).exists(),false);
+  const job=doc(master,'restoreJobs',target);assert.equal((await getDoc(job)).data().state,'open');
+  await assertFails(getDoc(doc(member,'restoreJobs',target)));await assertFails(getDoc(p(member,target,'schedules','s1')));
+  await assertFails(setDoc(p(master,target),plan.root));
+  await assertFails(setDoc(p(member,target,'schedules','injected'),{day:1}));
+  active=true;const restored=await store.restore(archive,groupA,target,'RESTORE_NEW_TRIP');assert.equal(restored.records,archive.records.length);
+  assert.equal((await getDoc(job)).data().state,'done');assert.equal((await getDoc(p(master,target))).data().status,'여행완료');assert.equal((await getDoc(p(master,target,'schedules','s1'))).data().archived,true);
+  const oldPhoto=(await getDoc(p(master,source,'schedules','s1','photos','1'))).data(),newPhoto=(await getDoc(p(master,target,'schedules','s1','photos','1'))).data();assert.equal(newPhoto.savedAt.toMillis(),oldPhoto.savedAt.toMillis());assert.equal(newPhoto.image,oldPhoto.image);
+  await assertSucceeds(getDoc(p(member,target,'schedules','s1')));await assertFails(getDoc(p(outsider,target,'schedules','s1')));await assertFails(getDocs(collection(member,'trips',target,'guestHistory')));
+  const menu=createMenuStore(options);assert.equal(orderTotals((await menu.load(target,'s1')).items).qty,3);
+  const copy=await backup.exportTrip(target,{full:true});assert.equal(copy.records.filter(r=>r.path.includes('guestOrders')).length,1);assert.equal((await store.restore(archive,groupA,target,'RESTORE_NEW_TRIP')).resumed,true);
+  assert.equal((await getDoc(p(master,source))).data().status,'여행완료');
  });
 }finally{await env.cleanup();}

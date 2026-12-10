@@ -1,10 +1,13 @@
 // TripOh Lite: pure helpers. No authorization is trusted to this client module.
 export const canonicalEmail = value => String(value??'').trim().toLowerCase();
 export const validEmail = value => /^[^\s/@]+@[^\s/@]+\.[^\s/@]+$/.test(value) && value.length<=254;
-export function memberInput({email,name,groupId,memberId,active=true}) {
+export const MAX_MEMBER_GROUPS=8;
+export function memberGroups(m){return Array.isArray(m?.groupIds)?m.groupIds.slice():m?.groupId?[m.groupId]:[];}
+export function inMemberGroup(m,g){return memberGroups(m).includes(g);}
+export function memberInput({email,name,groupId,groupIds,memberId,active=true}) {
   email=canonicalEmail(email); name=String(name??'').trim(); groupId=String(groupId??'').trim();
   if(!validEmail(email)||!name||name.length>80||!/^[-\w]{1,80}$/.test(groupId)||!/^[-\w]{16,80}$/.test(memberId)||typeof active!=='boolean') throw Error('회원 이름·이메일·그룹을 확인하세요.');
-  return {email,name,groupId,memberId,active};
+  const row={email,name,groupId,memberId,active};if(groupIds!==undefined){if(!Array.isArray(groupIds)||groupIds.length<1||groupIds.length>MAX_MEMBER_GROUPS||groupIds.some(g=>typeof g!=='string'||!/^[-\w]{1,80}$/.test(g))||new Set(groupIds).size!==groupIds.length||!groupIds.includes(groupId))throw Error('소속 그룹은 중복 없이 1~8개를 지정하세요.');row.groupIds=groupIds.slice();}return row;
 }
 export function randomId(){const b=crypto.getRandomValues(new Uint8Array(24));return Array.from(b,x=>x.toString(16).padStart(2,'0')).join('')}
 export const validToken = x=>typeof x==='string'&&/^[a-f0-9]{48}$/.test(x);

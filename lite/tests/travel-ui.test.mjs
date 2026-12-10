@@ -1,2 +1,22 @@
 import test from 'node:test';import assert from 'node:assert/strict';import {totals} from '../src/travel-ui.mjs';
 test('서버 여행 통계, 순수 여행비용 및 혼합 분류',()=>{const a=[{budget:1000,budgetCategory:'식당'},{budget:100,budgetCategory:'쇼핑'}],b=[{amount:800,cat:'식당'},{amount:50,cat:'쇼핑'}];assert.deepEqual(totals(a,b),{budget:1100,actual:850,pureBudget:1000,pureActual:800});assert.equal(totals(a,[{amount:50,cat:'쇼핑·기념품'}]).pureActual,null);});
+
+import {settlementAmounts,settlementReport} from '../src/ledger-stats.mjs';
+import {segmentEstimate} from '../src/route-weather.mjs';
+test('V1.5 equal split and 100-won rounding, exclusion and invalid count',()=>{assert.deepEqual(settlementAmounts(10001,3),{exact:3334,rounded:3400,roundedTotal:10200,excess:199});assert.throws(()=>settlementAmounts(10,0));const t={name:'가상',start:'2027-01-01',end:'2027-01-02'};const r=settlementReport(t,[],[{id:'1',cat:'식당',place:'식사',amount:10000},{id:'2',cat:'쇼핑',place:'선물',amount:1000}],['식당','쇼핑'],2,true);assert.match(r,/1인당 균등 분담 5,000원/);assert.doesNotMatch(r,/선물/);});
+test('V1.5 automatic leg estimate and independent manual overrides',()=>{assert.equal(segmentEstimate({lat:null,lng:null},{lat:1,lng:2}).km,null);const v=segmentEstimate({lat:0,lng:0,manualMins:12},{lat:0,lng:1});assert.ok(v.km>140&&v.km<146);assert.equal(v.mins,12);assert.equal(v.manualMins,true);assert.equal(segmentEstimate({manualKm:0},{lat:1,lng:2}).km,0);});
+
+import {expenseWhen,sortExpenses} from '../src/ledger-stats.mjs';
+test('actual expense date is independent of linked schedule; legacy fallback is labeled',()=>{const map=new Map([['s',{day:2,time:'10:00'}]]);const a={id:'a',stage:'여행중',scheduleId:'s'},b={id:'b',stage:'여행중',spentDate:'2027-04-01',spentTime:'08:00'};assert.match(expenseWhen(a,map,'2027-04-01').label,/연결 일정 기준/);assert.equal(expenseWhen(b,map,'2027-04-01').label,'2027-04-01 08:00');assert.deepEqual(sortExpenses([a,b],map,'2027-04-01').map(e=>e.id),['b','a']);});
+
+import {businessSheets,buildBusinessWorkbook} from '../src/excel-workbook.mjs';
+test('native Excel workbook separates data sheets, includes archives, treats formula-like strings as text',()=>{const core={format:'tripoh-core-export',state:{trips:[{id:'t',name:'=1+1'}],schedules:[{id:'s',place:'A & B',budget:1234,archived:true,alternatives:[{name:'대안',budget:0}]}],expenses:[{id:'e',place:'가상',amount:900,spentDate:'2027-04-01'}]}};const sheets=businessSheets(core);assert.equal(sheets.length,8);assert.equal(sheets[3].rows[1][2],'대안');const bytes=buildBusinessWorkbook(core),view=new DataView(bytes.buffer);assert.equal(view.getUint32(0,true),0x04034b50);const decode=new TextDecoder();let i=0,files=new Map();while(view.getUint32(i,true)===0x04034b50){const n=view.getUint16(i+26,true),e=view.getUint16(i+28,true),size=view.getUint32(i+18,true),p=i+30+n+e;files.set(decode.decode(bytes.slice(i+30,i+30+n)),decode.decode(bytes.slice(p,p+size)));i=p+size;}assert.equal(files.size,12);assert.match(files.get('xl/worksheets/sheet2.xml'),/t="inlineStr"><is><t xml:space="preserve">=1\+1/);assert.match(files.get('xl/worksheets/sheet3.xml'),/A &amp; B/);assert.match(files.get('xl/worksheets/sheet3.xml'),/<v>1234<\/v>/);assert.equal(view.getUint32(bytes.length-22,true),0x06054b50);});
+
+import {classifyPlace} from '../src/place-category.mjs';
+test('V42 typed place categories and selected Kakao metadata precedence',()=>{
+ for(const [name,category,budget] of [['스타벅스 제주점','카페','카페/간식'],['오사카 호텔','숙박','숙박비'],['오사카성','관광','관광비/입장료'],['이마트','장보기','장보기'],['제주공항','교통비','교통비'],['라멘','식당','식당'],['道の駅','휴게소','카페/간식'],['Tokyo Hotel','숙박','숙박비'],['귀가','출발/귀가','교통비']])assert.deepEqual(classifyPlace(name),{category,budgetCategory:budget,source:'name'});
+ assert.equal(classifyPlace('알 수 없는 상호'),null);assert.equal(classifyPlace('호텔 카페'),null);assert.equal(classifyPlace(''),null);
+ assert.deepEqual(classifyPlace('가상 식당',{category_group_code:'CE7'}),{category:'카페',budgetCategory:'카페/간식',source:'kakao'});
+ assert.equal(classifyPlace('가상',{category_group_code:'',category_name:'가정,생활 > 쇼핑몰'}).category,'쇼핑');
+ assert.equal(classifyPlace('가상',{category_group_code:'FD6',category_name:'교통 > 휴게소'}).category,'휴게소');
+});
