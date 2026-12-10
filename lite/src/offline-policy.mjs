@@ -38,6 +38,7 @@ export function buildSnapshot({scope,authorizedAt,authorizationEndsAt=null,serve
 export function checkSnapshot(snapshot,scope,now){
  let key;try{key=scopeKey(scope);}catch{return {ok:false,reason:'scope'};}
  if(!snapshot||snapshot.schema!==1||snapshot.key!==key)return {ok:false,reason:'scope'};
+ try{if(scopeKey(snapshot.scope)!==key)return {ok:false,reason:'scope'};}catch{return {ok:false,reason:'scope'};}
  if(!safeTime(now)||!safeTime(snapshot.authorizedAt)||!safeTime(snapshot.lastObservedAt)||!safeTime(snapshot.expiresAt)||snapshot.expiresAt>snapshot.authorizedAt+OFFLINE_WINDOW_MS||snapshot.lastObservedAt<snapshot.authorizedAt||snapshot.expiresAt<=snapshot.authorizedAt)return {ok:false,reason:'metadata'};
  if(now<snapshot.lastObservedAt||now<snapshot.authorizedAt)return {ok:false,reason:'clock'};
  if(now>=snapshot.expiresAt)return {ok:false,reason:'expired'};

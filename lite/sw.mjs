@@ -25,14 +25,16 @@ self.addEventListener('activate',event=>{
 });
 self.addEventListener('fetch',event=>{
  const request=event.request;
- if(request.method!=='GET'||request.mode!=='navigate'||!entry.has(request.url))return;
- // URL fragments are not visible to workers. Return only generic public fallback,
- // never personalized content, even when the original URL carries a fragment.
+ if(request.method!=='GET'||request.mode!=='navigate')return;
+ const target=new URL(request.url);target.hash='';
+ if(!entry.has(target.href))return;
+ // Ignore any fragment for route matching; never use it as a cache key or send it upstream.
+ // Only the generic public fallback is eligible, not personalized content.
  event.respondWith((async()=>{
   try{
    // Construct a normal same-origin network request: a navigation Request with
    // overridden init is not uniformly supported by browsers.
-   const response=await fetch(request.url,{cache:'no-store',credentials:'same-origin',redirect:'follow'});
+   const response=await fetch(target.href,{cache:'no-store',credentials:'same-origin',redirect:'follow'});
    if(response.status<500)return response;
    throw Error('server unavailable');
   }catch{
