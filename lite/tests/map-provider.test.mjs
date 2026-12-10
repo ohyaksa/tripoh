@@ -8,3 +8,19 @@ test('카카오 SDK는 명시적 웹 키 구성 시에만 사용',()=>{configure
 
 import {googleDayLinks} from '../src/map-provider.mjs';
 test('free Google day links split mobile waypoints without dropping adjacent route segments',()=>{const rows=Array.from({length:10},(_,i)=>({place:'장소 '+i,lat:35+i/100,lng:129}));const r=googleDayLinks(rows);assert.deepEqual(r.map(x=>[x.from,x.to]),[[1,5],[5,9],[9,10]]);for(const x of r){const u=new URL(x.url);assert.equal(u.hostname,'www.google.com');assert.equal(u.searchParams.get('api'),'1');assert.equal(u.searchParams.has('key'),false);assert.ok((u.searchParams.get('waypoints')??'').split('|').length<=3);}});
+
+import {tripSearchRegions,regionalPlaceQuery,placeSearchUrl} from '../src/map-provider.mjs';
+test('saved trip region scopes domestic and overseas search without guessing device location',()=>{
+ const kr={scope:'domestic',region:'경상도',area:'경주'};
+ const jp={scope:'overseas',region:'일본',country:'일본',area:'오사카'};
+ assert.deepEqual(tripSearchRegions(kr),['경주']);assert.equal(regionalPlaceQuery('스타벅스',kr),'경주 스타벅스');
+ assert.equal(regionalPlaceQuery('경주 스타벅스',kr),'경주 스타벅스');
+ assert.equal(regionalPlaceQuery('스타벅스',kr,false),'스타벅스');
+ assert.equal(regionalPlaceQuery('스타벅스',jp),'일본 오사카 스타벅스');
+ assert.equal(regionalPlaceQuery('오사카 스타벅스',jp),'일본 오사카 스타벅스');
+ assert.equal(regionalPlaceQuery('호텔',{scope:'overseas',region:'아시아',area:'방콕'}),'방콕 호텔');
+ assert.equal(regionalPlaceQuery('카페',{scope:'domestic',region:'제주도'}),'제주도 카페');
+ assert.equal(regionalPlaceQuery('카페',{scope:'domestic',name:'추정 금지'}),'카페');
+ assert.equal(regionalPlaceQuery(' ',jp),'');
+ assert.equal(new URL(placeSearchUrl(regionalPlaceQuery('라멘',jp),'overseas')).searchParams.get('query'),'일본 오사카 라멘');
+});
