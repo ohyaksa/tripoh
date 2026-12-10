@@ -79,7 +79,50 @@ button.icon-only{width:44px;flex:0 0 44px!important}
 .guide-controls{display:flex;gap:5px;align-items:center}.guide-controls select{flex:1;min-width:0;width:0;min-height:44px}.guide-controls button{flex:none;min-height:44px}
 .guide-timeline{border-left:2px solid #c4d0d8;margin:4px 0 8px 4px;padding-left:8px}
 .guide-timeline>div{margin:6px 0}.guide-timeline button{min-height:44px;text-align:left;white-space:normal;font-size:.85rem;margin:2px 0}
-.guide-notes textarea{width:100%;font:inherit;min-height:72px;padding:7px;border:1px solid #c4d0d8;border-radius:8px;resize:vertical}.guide-photo-strip{display:flex;gap:6px;flex-wrap:wrap}.guide-photo-strip>div{display:flex;flex-direction:column;gap:2px}.guide-photo-strip img{width:76px;height:76px;object-fit:cover;cursor:pointer;border-radius:6px}.guide-photo-strip button{min-height:44px}.guide-notes button{min-height:44px}</style></head><body><main>
+.guide-notes textarea{width:100%;font:inherit;min-height:72px;padding:7px;border:1px solid #c4d0d8;border-radius:8px;resize:vertical}.guide-photo-strip{display:flex;gap:6px;flex-wrap:wrap}.guide-photo-strip>div{display:flex;flex-direction:column;gap:2px}.guide-photo-strip img{width:76px;height:76px;object-fit:cover;cursor:pointer;border-radius:6px}.guide-photo-strip button{min-height:44px}.guide-notes button{min-height:44px}/* V43 compact painted surfaces: preserve the 44px interactive area, reduce visual bulk. */
+:root{--schedule:#1d4ed8;--money:#047857;--extras:#6d28d9;--orders:#b45309;--neutral:#475569;--add:#0f766e}
+button[data-tone=schedule]{--ink:var(--schedule);--tint:#e0eaff}
+button[data-tone=money]{--ink:var(--money);--tint:#d1fae5}
+button[data-tone=extras]{--ink:var(--extras);--tint:#ede9fe}
+button[data-tone=orders]{--ink:var(--orders);--tint:#ffedd5}
+button[data-tone=neutral]{--ink:var(--neutral);--tint:#e8edf3}
+button[data-tone=add]{--ink:var(--add);--tint:#ccfbf1}
+#travelRoot button.compact-icon,#travelRoot .focus-tabs button.compact-icon,.guide-notes button.compact-icon,.fx-calculator button.compact-icon{min-width:44px;min-height:44px;background:transparent;color:var(--ink,#245f88);border:0;border-radius:7px;padding:0 3px;margin:0;box-shadow:none;display:inline-flex;align-items:center;justify-content:center;gap:0}
+button.compact-icon .compact-face{display:inline-flex;align-items:center;justify-content:center;gap:3px;background:var(--tint,#e4edf6);color:var(--ink,#245f88);min-width:30px;min-height:30px;padding:3px 5px;border-radius:6px;white-space:nowrap;font-size:.8rem;font-weight:650;line-height:1.15;pointer-events:none}
+button.compact-icon .compact-face svg{width:17px;height:17px}
+button.compact-icon.icon-only .compact-face{width:30px;height:30px;padding:0}
+#travelRoot button.compact-icon:focus-visible,.guide-notes button.compact-icon:focus-visible,.fx-calculator button.compact-icon:focus-visible{outline:2px solid #0f172a;outline-offset:-2px}
+#travelRoot .focus-tabs{gap:3px;padding:2px max(4px,calc((100vw - 736px)/2)) calc(2px + env(safe-area-inset-bottom))}
+#travelRoot .focus-tabs button.compact-icon{min-width:0;flex:1!important;min-height:44px;padding:0 2px}
+#travelRoot .focus-tabs .compact-face{width:100%;height:34px;min-width:0;flex-direction:column;gap:1px;padding:2px 1px;font-size:.72rem;line-height:1.1}
+#travelRoot .focus-tabs .compact-face svg{width:16px;height:16px}
+#travelRoot .focus-tabs button[aria-current=true] .compact-face{background:var(--ink);color:#fff}
+#travelRoot .focus-tabs button[aria-current=true]{background:transparent;border:0;color:var(--ink)}
+#travelRoot .focus-tabs button:disabled{opacity:.5}
+#travelRoot .action-row,#travelRoot .schedule-actions{gap:3px}
+#travelRoot .schedule-head .schedule-actions button.compact-icon{padding:0 2px;min-height:44px}
+#travelRoot .trip-card-bottom>.action-row button.compact-icon{padding:0 2px}
+#travelRoot .period-heading button.compact-icon{background:transparent;color:var(--ink,#1d4ed8)}
+#travelRoot .period-heading{padding:1px 4px}
+#travelRoot .manage-actions button:not(.compact-icon),#travelRoot .action-row button:not(.compact-icon),#travelRoot .guide-notes button:not(.compact-icon){font-size:.8rem;padding:4px 6px;margin:1px 0;border-radius:6px;min-height:38px}
+#travelRoot .editor-actions button[type=submit],#travelRoot .guide-notes button[type=submit]:not(.compact-icon){background:#047857;color:white;border-color:#047857}
+#travelRoot .editor-actions button{min-height:44px}
+#travelRoot .trip-card-bottom>.action-row button.danger{min-height:44px}
+#travelRoot button.danger{color:#991b1b;background:#fee2e2;border-color:#fca5a5}
+#travelRoot .trip-view>.sub-tabs button{font-size:.8rem;padding:3px;min-height:38px}
+#travelRoot .sub-tabs button[aria-current=true]{background:#0f766e;color:white}
+#travelRoot .schedule-card{border-left-color:#2563eb}
+#travelRoot .expense-card{border-left:3px solid #059669;padding-left:6px}
+#travelRoot .travel-guide{border-left:3px solid #6d28d9;background:#f5f3ff}
+#travelRoot .destination-info{border-left:3px solid #0f766e;background:#ecfdf5}
+#travelRoot .guide-notes{border-left:2px solid #7c3aed;padding-left:6px}
+#travelRoot .trip-home .home-actions button{font-size:.82rem;padding:3px 6px}
+#mainNav button{font-size:.8rem;padding:4px 3px;min-height:38px}
+#mainNav button[data-panel=masterPanel]{color:#6d28d9;background:#ede9fe}
+#mainNav button[data-panel=backupPanel]{color:#0f766e;background:#ccfbf1}
+#mainNav button[aria-current=true]{color:#fff;background:#245f88}
+@media(max-width:600px){#travelRoot .trip-detail:has(.focus-tabs){padding-bottom:calc(62px + env(safe-area-inset-bottom))}html:has(#travelPanel:not([hidden]) #travelRoot[data-focused=true]){scroll-padding-bottom:calc(62px + env(safe-area-inset-bottom))}#travelRoot .trip-card-bottom>.action-row{gap:1px}#travelRoot .trip-card-bottom>.trip-card-line{font-size:.78rem}}
+</style></head><body><main>
 <h1>TripOh <span class="version">V43</span></h1><small class="build-caption">모바일 개선 개발판 · 정식 출시 전</small><p id="status" role="status">개발 Firebase 연결 확인 중…</p>
 <section id="loginPanel" hidden><h2>회원 로그인</h2><button id="login">Google 로그인</button><small>사전 등록 회원만 이용할 수 있습니다.</small></section>
 <section id="sessionPanel" hidden><div><strong id="sessionName"></strong><small id="sessionGroup"></small></div><button id="logout">로그아웃</button></section>

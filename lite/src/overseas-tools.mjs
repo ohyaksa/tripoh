@@ -1,3 +1,4 @@
+import {compactAction} from './ui-icons.mjs';
 import {regionalPlaceQuery} from './map-provider.mjs';
 // Travel reference rates only. No amounts, member IDs, or trip details sent to the rate endpoint.
 export const currencies=Object.freeze({JPY:'일본 엔',USD:'미국 달러',EUR:'유로',CNY:'중국 위안',TWD:'대만 달러',HKD:'홍콩 달러',MOP:'마카오 파타카',THB:'태국 바트',VND:'베트남 동',PHP:'필리핀 페소',SGD:'싱가포르 달러',MYR:'말레이시아 링깃',IDR:'인도네시아 루피아',GBP:'영국 파운드',AUD:'호주 달러',NZD:'뉴질랜드 달러',CAD:'캐나다 달러',CHF:'스위스 프랑',INR:'인도 루피',AED:'UAE 디르함',SAR:'사우디 리얄',TRY:'튀르키예 리라',MXN:'멕시코 페소',BRL:'브라질 헤알',CZK:'체코 코루나',PLN:'폴란드 즈워티',HUF:'헝가리 포린트',SEK:'스웨덴 크로나',NOK:'노르웨이 크로네',DKK:'덴마크 크로네',ZAR:'남아공 랜드'});
@@ -31,7 +32,7 @@ export async function lookupRate(code,{force=false,fetcher=fetch}={}){
  pending.set(code,work);try{return await work;}finally{pending.delete(code);}
 }
 const add=(p,tag,text)=>{const x=document.createElement(tag);if(text!==undefined)x.textContent=text;p.append(x);return x;};
-const button=(p,text,fn)=>{const b=add(p,'button',text);b.type='button';b.onclick=fn;return b;};
+const button=(p,text,fn)=>{const b=add(p,'button',text);b.type='button';compactAction(b,text);b.onclick=fn;return b;};
 const fmt=n=>Number(n).toLocaleString('ko-KR',{maximumFractionDigits:4});
 const rateFmt=n=>Number(n).toLocaleString('ko-KR',{maximumFractionDigits:8});
 function external(p,label,url){const a=add(p,'a',label);a.href=url;a.target='_blank';a.rel='noopener noreferrer';return a;}
