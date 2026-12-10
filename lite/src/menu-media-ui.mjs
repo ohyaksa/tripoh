@@ -1,8 +1,9 @@
+import {compactAction,iconButton} from './ui-icons.mjs';
 import {orderTotals} from './menu-store.mjs';
 import {compressImage,recentImages} from './media-store.mjs';
 const add=(p,t,s)=>{const e=document.createElement(t);if(s!==undefined)e.textContent=s;p.append(e);return e;};
 const money=n=>Number(n).toLocaleString('ko-KR')+'원';
-function button(p,label,fn,error,active){const b=add(p,'button',label);b.type='button';b.onclick=async()=>{if(!active())return;b.disabled=true;try{await fn();}catch(e){if(active())error(e);}finally{b.disabled=false;}};return b;}
+function button(p,label,fn,error,active){const b=add(p,'button',label);b.type='button';compactAction(b,label);b.onclick=async()=>{if(!active())return;b.disabled=true;try{await fn();}catch(e){if(active())error(e);}finally{b.disabled=false;}};return b;}
 export function mountMenu({root,api,member,tripId,schedule,roster=[],error,active,readOnly=false}){
  const master=member.role==='master',mid=master?'master':member.memberId,store=api.menus,s=schedule.id;
  const d=add(root,'details');add(d,'summary',readOnly?'보관된 메뉴 주문 · 조회 전용':'식당·카페 메뉴 주문');const out=add(d,'div');let seq=0,selectedOrderer=mid,busy=false;const baseChoices=master?[{id:'master',name:'마스터'},...roster.filter(m=>m.active===true&&/^[a-f0-9]{48}$/.test(m.memberId??'')).map(m=>({id:m.memberId,name:m.name,email:m.email}))]:[{id:mid,name:member.name||'본인'}];
@@ -25,8 +26,8 @@ export function mountMenu({root,api,member,tripId,schedule,roster=[],error,activ
 // Legacy V1.5-style lightbox. Only already-authorized, already-loaded images are displayed.
 export function openPhotoGallery(rows,index=0){
  if(!rows.length)return;const d=document.createElement('dialog');d.className='photo-lightbox';d.setAttribute('aria-label','여행 사진 확대');document.body.append(d);let i=Math.max(0,Math.min(rows.length-1,index));
- const top=add(d,'div');top.className='photo-lightbox-top';const count=add(top,'strong');const close=add(top,'button','닫기 ×');close.type='button';close.onclick=()=>d.close();
- const body=add(d,'div');body.className='photo-lightbox-body';const left=add(body,'button','‹');left.type='button';left.setAttribute('aria-label','이전 사진');const im=add(body,'img');im.alt='여행 사진 확대';const right=add(body,'button','›');right.type='button';right.setAttribute('aria-label','다음 사진');
+ const top=add(d,'div');top.className='photo-lightbox-top';const count=add(top,'strong');const close=add(top,'button','닫기 ×');close.type='button';iconButton(close,'close','닫기 ×');close.onclick=()=>d.close();
+ const body=add(d,'div');body.className='photo-lightbox-body';const left=add(body,'button','‹');left.type='button';iconButton(left,'left','이전 사진');const im=add(body,'img');im.alt='여행 사진 확대';const right=add(body,'button','›');right.type='button';iconButton(right,'right','다음 사진');
  const show=()=>{im.src=rows[i].image;count.textContent=(i+1)+' / '+rows.length;left.disabled=right.disabled=rows.length<2;};left.onclick=()=>{i=(i+rows.length-1)%rows.length;show();};right.onclick=()=>{i=(i+1)%rows.length;show();};d.addEventListener('keydown',e=>{if(e.key==='ArrowLeft')left.click();else if(e.key==='ArrowRight')right.click();});d.addEventListener('close',()=>d.remove(),{once:true});d.onclick=e=>{if(e.target===d)d.close();};show();d.showModal();
 }
 function renderPhotoStrip(root,rows){root.replaceChildren();if(!rows.length)return;root.className='photo-strip';for(const [i,p] of rows.slice(0,3).entries()){const b=add(root,'button');b.type='button';b.setAttribute('aria-label','여행 사진 '+(i+1)+' 확대');const im=add(b,'img');im.src=p.image;im.alt='여행 사진 '+(i+1);im.loading='lazy';b.onclick=()=>openPhotoGallery(rows,i);}}
