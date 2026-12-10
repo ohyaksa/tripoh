@@ -281,6 +281,20 @@ service cloud.firestore {
            && d.riderIds is list && d.riderIds.size()==d.riders.size()
            && d.riderIds.toSet().size()==d.riderIds.size() && !(d.driverId in d.riderIds)));
    }
+   function guideNoteShape(d) {
+    return d.keys().hasAll(['memo','photos','rev']) && d.keys().hasOnly(['memo','photos','rev'])
+      && textOk(d.memo,2000) && d.rev is int && d.rev>=1 && d.rev<=2147483647
+      && d.photos is list && d.photos.size()<=3
+      && (d.photos.size()<1 || (d.photos[0].keys().hasOnly(['image','width','height']) && photoShape(d.photos[0])))
+      && (d.photos.size()<2 || (d.photos[1].keys().hasOnly(['image','width','height']) && photoShape(d.photos[1])))
+      && (d.photos.size()<3 || (d.photos[2].keys().hasOnly(['image','width','height']) && photoShape(d.photos[2])));
+   }
+   match /guideNotes/{noteId} {
+    allow get,list: if tripAccess(tripId);
+    allow create: if master() && noteId.matches('^(preOverseas-(documents|flight|insurance|sim|exchange|transport|luggage|other)|leaveOverseas-(transport|valet|flight|luggage|other)|krDeparture-(dutyfree|lounge|sim|valet|exchange|flight|transport|other)|foreignArrival-(immigration|sim|exchange|transport|hotel|other)|overseasStay-(transport|food|shopping|hotel|safety|exchange|other)|foreignDeparture-(flight|dutyfree|taxrefund|transport|luggage|exchange|other)|krArrival-(customs|valet|transport|luggage|other)|airportUnknown-(flight|transport|lounge|luggage|other)|preDomestic-(hotel|transport|luggage|other)|leaveDomestic-(transport|luggage|home|other)|road-(transport|rest|fuel|other)|checkin-(hotel|parking|meal|other)|checkout-(hotel|parking|payment|luggage|other)|domesticStay-(transport|food|shopping|hotel|other)|returnHome-(transport|payment|home|luggage|other))$') && guideNoteShape(request.resource.data)
+      && ((editableTrip(tripId) && request.resource.data.rev==1) || restoreOpen(tripId));
+    allow update: if master() && editableTrip(tripId) && noteId.matches('^(preOverseas-(documents|flight|insurance|sim|exchange|transport|luggage|other)|leaveOverseas-(transport|valet|flight|luggage|other)|krDeparture-(dutyfree|lounge|sim|valet|exchange|flight|transport|other)|foreignArrival-(immigration|sim|exchange|transport|hotel|other)|overseasStay-(transport|food|shopping|hotel|safety|exchange|other)|foreignDeparture-(flight|dutyfree|taxrefund|transport|luggage|exchange|other)|krArrival-(customs|valet|transport|luggage|other)|airportUnknown-(flight|transport|lounge|luggage|other)|preDomestic-(hotel|transport|luggage|other)|leaveDomestic-(transport|luggage|home|other)|road-(transport|rest|fuel|other)|checkin-(hotel|parking|meal|other)|checkout-(hotel|parking|payment|luggage|other)|domesticStay-(transport|food|shopping|hotel|other)|returnHome-(transport|payment|home|luggage|other))$') && guideNoteShape(request.resource.data) && request.resource.data.rev==resource.data.rev+1;
+   }
    match /notices/{noticeId} {
     allow get,list: if tripAccess(tripId);
     // Five fixed slots keep the maximum at five even with concurrent writes.

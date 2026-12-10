@@ -339,6 +339,7 @@ try{
  await test('V42 JSON full backup and staged resume: no partial root, exact media and guest order history, original unchanged',async()=>{
   const source='v40-share',target='v42-restored-full',p=(f,id,...a)=>doc(f,'trips',id,...a),session=async()=>({role:'master',uid:'master-uid'}),options={db:firestore,f:master,session,randomId:()=>target};
   const photo={image:'data:image/webp;base64,YQ==',width:600,height:500};
+  const gn=p(master,source,'guideNotes','krDeparture-dutyfree'),note={memo:'가상 인도장',photos:[photo,photo,photo],rev:1};await assertSucceeds(setDoc(gn,note));await assertSucceeds(getDoc(p(member,source,'guideNotes','krDeparture-dutyfree')));await assertFails(getDoc(p(guest,source,'guideNotes','krDeparture-dutyfree')));await assertFails(getDoc(p(outsider,source,'guideNotes','krDeparture-dutyfree')));await assertFails(setDoc(p(member,source,'guideNotes','krDeparture-dutyfree'),{...note,rev:2}));await assertFails(setDoc(gn,{...note,photos:[...note.photos,photo],rev:2}));await assertSucceeds(setDoc(gn,{...note,rev:2}));
   await assertSucceeds(setDoc(p(master,source,'schedules','s1','photos','1'),{...photo,savedAt:serverTimestamp()}));
   await assertSucceeds(setDoc(p(master,source,'personalChecks','master','items','own1'),{title:'내 준비물',category:'',assignee:'master',done:false}));
   await assertSucceeds(setDoc(p(member,source,'personalChecks',memberData.memberId,'items','private1'),{title:'회원 개인 준비물',category:'',assignee:memberData.memberId,done:false}));
@@ -347,7 +348,7 @@ try{
   await assertSucceeds(updateDoc(p(master,source),{status:'여행완료'}));
   const backup=createBackupStore(options),archive=await backup.exportTrip(source,{full:true});
   assert.equal(archive.schema,2);assert.equal(archive.records.filter(r=>r.path.includes('guestOrders')).length,1);assert.ok(archive.records.some(r=>r.path.includes('guestHistory')));assert.ok(archive.records.some(r=>r.path.includes('own1')));assert.ok(!archive.records.some(r=>r.path.includes('private1')));assert.ok(!JSON.stringify(archive).includes('shareToken'));assert.ok(!JSON.stringify(archive).includes('guestInvites'));
-  const store=createFullRestoreStore(options),plan=await store.inspect(archive,groupA,target);assert.equal(plan.records,archive.records.length);
+  await assertFails(setDoc(gn,{...note,rev:3}));assert.ok(archive.records.some(r=>r.path[2]==='guideNotes'));const store=createFullRestoreStore(options),plan=await store.inspect(archive,groupA,target);assert.equal(plan.records,archive.records.length);
   let active=true;await assert.rejects(()=>store.restore(archive,groupA,target,'RESTORE_NEW_TRIP',{active:()=>active,onProgress:()=>{active=false;}}),/일시 중지/);
   assert.equal((await getDoc(p(master,target))).exists(),false);
   const job=doc(master,'restoreJobs',target);assert.equal((await getDoc(job)).data().state,'open');
@@ -359,7 +360,7 @@ try{
   const oldPhoto=(await getDoc(p(master,source,'schedules','s1','photos','1'))).data(),newPhoto=(await getDoc(p(master,target,'schedules','s1','photos','1'))).data();assert.equal(newPhoto.savedAt.toMillis(),oldPhoto.savedAt.toMillis());assert.equal(newPhoto.image,oldPhoto.image);
   await assertSucceeds(getDoc(p(member,target,'schedules','s1')));await assertFails(getDoc(p(outsider,target,'schedules','s1')));await assertFails(getDocs(collection(member,'trips',target,'guestHistory')));
   const menu=createMenuStore(options);assert.equal(orderTotals((await menu.load(target,'s1')).items).qty,3);
-  const copy=await backup.exportTrip(target,{full:true});assert.equal(copy.records.filter(r=>r.path.includes('guestOrders')).length,1);assert.equal((await store.restore(archive,groupA,target,'RESTORE_NEW_TRIP')).resumed,true);
+  assert.deepEqual((await getDoc(p(master,target,'guideNotes','krDeparture-dutyfree'))).data(),{...note,rev:2});const copy=await backup.exportTrip(target,{full:true});assert.equal(copy.records.filter(r=>r.path.includes('guestOrders')).length,1);assert.equal((await store.restore(archive,groupA,target,'RESTORE_NEW_TRIP')).resumed,true);
   assert.equal((await getDoc(p(master,source))).data().status,'여행완료');
  });
 }finally{await env.cleanup();}

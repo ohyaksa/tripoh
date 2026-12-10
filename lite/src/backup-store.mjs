@@ -6,7 +6,7 @@ const plain=x=>x&&typeof x==='object'&&!Array.isArray(x);
 export function validateArchive(v){
  if(!plain(v)||v.format!=='tripoh-travel-archive'||![1,2].includes(v.schema)||!id(v.tripId)||!Array.isArray(v.records)||v.records.length>MAX_DOCS)throw Error('여행 백업 형식 확인');
  const paths=new Set();let root=0;
- for(const r of v.records){if(!plain(r)||!Array.isArray(r.path)||r.path.some(x=>!id(x))||r.path[0]!=='trips'||r.path[1]!==v.tripId||!plain(r.data))throw Error('여행 경로/자료 확인');const p=r.path;const extended=v.schema===2&&(p.length===4&&p[2]==='guestHistory'||p.length===6&&p[2]==='personalChecks'&&p[3]==='master'&&p[4]==='items'||p.length===8&&p[2]==='menus'&&p[4]==='items'&&p[6]==='guestOrders');const valid=extended||p.length===2||p.length===4&&['schedules','expenses','notices','checklists','cars','menus'].includes(p[2])||p.length===6&&((p[2]==='schedules'&&p[4]==='photos'&&/^[1-5]$/.test(p[5]))||(p[2]==='expenses'&&p[4]==='receipts'&&/^[1-3]$/.test(p[5]))||(p[2]==='menus'&&p[4]==='items'))||p.length===8&&p[2]==='menus'&&p[4]==='items'&&p[6]==='orders';
+ for(const r of v.records){if(!plain(r)||!Array.isArray(r.path)||r.path.some(x=>!id(x))||r.path[0]!=='trips'||r.path[1]!==v.tripId||!plain(r.data))throw Error('여행 경로/자료 확인');const p=r.path;const extended=v.schema===2&&(p.length===4&&['guestHistory','guideNotes'].includes(p[2])||p.length===6&&p[2]==='personalChecks'&&p[3]==='master'&&p[4]==='items'||p.length===8&&p[2]==='menus'&&p[4]==='items'&&p[6]==='guestOrders');const valid=extended||p.length===2||p.length===4&&['schedules','expenses','notices','checklists','cars','menus'].includes(p[2])||p.length===6&&((p[2]==='schedules'&&p[4]==='photos'&&/^[1-5]$/.test(p[5]))||(p[2]==='expenses'&&p[4]==='receipts'&&/^[1-3]$/.test(p[5]))||(p[2]==='menus'&&p[4]==='items'))||p.length===8&&p[2]==='menus'&&p[4]==='items'&&p[6]==='orders';
   if(!valid)throw Error('허용되지 않은 백업 경로');const key=p.join('/');if(paths.has(key))throw Error('중복 백업 경로');paths.add(key);if(p.length===2)root++;
  }
  if(root!==1)throw Error('여행 원본 문서 없음');
@@ -26,7 +26,7 @@ export function createBackupStore({db,f,session}){
   for(const s of ss)await list([...path,'schedules',s,'photos']);
   for(const e of es)await list([...path,'expenses',e,'receipts']);
   for(const m of menus){const items=await list([...path,'menus',m,'items']);itemIds.set(m,new Set(items));for(const i of items){await list([...path,'menus',m,'items',i,'orders']);if(full)await list([...path,'menus',m,'items',i,'guestOrders']);}}
-  if(full){await list([...path,'personalChecks','master','items']);await list([...path,'guestHistory']);
+  if(full){await list([...path,'guideNotes']);await list([...path,'personalChecks','master','items']);await list([...path,'guestHistory']);
    const guests=await db.getDocsFromServer(db.query(db.collection(f,'guestInvites'),db.where('tripId','==',t)));
    for(const g of guests.docs){ensure();const v=g.data();if(v.tripId!==t||!/^[a-f0-9]{48}$/.test(v.participantId??''))throw Error('초대 기록 확인');add([...path,'guestHistory',v.participantId],{name:v.name,sourceActive:v.active===true,acceptedAt:v.acceptedAt??null});
     for(const s of new Set([...ss,...menus])){ensure();const orders=await db.getDocsFromServer(db.collection(f,'guestInvites',g.id,'menuOrders',s,'items'));for(const row of orders.docs){if(!itemIds.get(s)?.has(row.id))throw Error('초대 주문의 원본 메뉴 누락');add([...path,'menus',s,'items',row.id,'guestOrders',v.participantId],{name:v.name,qty:row.data().qty});}}

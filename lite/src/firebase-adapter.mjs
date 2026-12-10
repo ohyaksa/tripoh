@@ -1,3 +1,4 @@
+import {createGuideNotes} from './guide-notes.mjs';
 import {createCoreRestoreStore,createFullRestoreStore} from './restore-store.mjs';
 import {createBackupStore} from './backup-store.mjs';
 import {createShareStore} from './share-store.mjs';
@@ -27,7 +28,7 @@ export async function connect(config){
   async function requireMaster(){if((await session()).role!=='master')throw Error('마스터만 가능');}
   const guests=createGuestStore({db,f,session,randomId});
   return {
-    guests,
+    guests,guideNotes:createGuideNotes({db,f,session}),
     restore:createCoreRestoreStore({db,f,session,randomId}),fullRestore:createFullRestoreStore({db,f,session,randomId}),
     backup:createBackupStore({db,f,session}),
     menus:createMenuStore({db,f,session,randomId,guests}),
