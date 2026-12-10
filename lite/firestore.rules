@@ -303,7 +303,7 @@ service cloud.firestore {
            && d.riderIds.toSet().size()==d.riderIds.size() && !(d.driverId in d.riderIds)));
    }
    function guideNoteShape(d) {
-    return d.keys().hasAll(['memo','photos','rev']) && d.keys().hasOnly(['memo','photos','rev','published']) && d.get('published',false) is bool
+    return d.keys().hasAll(['memo','photos','rev']) && d.keys().hasOnly(['memo','photos','rev','published','checked']) && d.get('published',false) is bool && d.get('checked',false) is bool
       && textOk(d.memo,2000) && d.rev is int && d.rev>=1 && d.rev<=2147483647
       && d.photos is list && d.photos.size()<=3
       && (d.photos.size()<1 || (d.photos[0].keys().hasOnly(['image','width','height']) && photoShape(d.photos[0])))
