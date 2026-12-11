@@ -97,7 +97,7 @@ try{
  });
  const additionalBranding=await page.evaluate(async()=>{const urls=[document.querySelector('link[rel="apple-touch-icon"]').href,document.querySelector('.invite-brand-image').src];const sizes=await Promise.all(urls.map(src=>new Promise((resolve,reject)=>{const img=new Image();img.onload=()=>resolve([img.naturalWidth,img.naturalHeight]);img.onerror=reject;img.src=src;})));return {sizes,og:document.querySelector('meta[property="og:image"]').content};});
  assert.deepEqual(additionalBranding,{sizes:[[180,180],[1200,600]],og:'https://ohyaksa.github.io/tripoh/lite/icons/tripoh-invite.jpg'});
- const keys=await page.evaluate(async()=>{const c=await caches.open('tripoh-pwa-shell:/lite/:v46-brand2');return (await c.keys()).map(x=>new URL(x.url).pathname).sort();});
+ const keys=await page.evaluate(async()=>{const c=await caches.open('tripoh-pwa-shell:/lite/:v46-brand3');return (await c.keys()).map(x=>new URL(x.url).pathname).sort();});
  assert.deepEqual(keys,[...['/lite/icons/tripoh-180.png','/lite/icons/tripoh-maskable-512.png','/lite/icons/tripoh-invite.jpg','/lite/icons/tripoh-192.png','/lite/icons/tripoh-512.png','/lite/manifest.webmanifest','/lite/offline.html','/lite/src/offline-policy.mjs','/lite/src/offline-store.mjs','/lite/src/offline-view.mjs'],...["offline-expense-ui","offline-queue","travel-store","guide-notes","core","trip-watch","media-store","ui-icons"].map(n=>'/lite/src/'+n+'.mjs')].sort());
  // Playwright context offline does not reliably disable Service Worker fetches.
  // Simulate a real unreachable origin as well; no offline response is mocked.
