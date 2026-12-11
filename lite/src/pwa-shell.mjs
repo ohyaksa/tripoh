@@ -5,7 +5,7 @@ const install=document.getElementById('pwaInstall');
 let promptEvent=null;
 const standalone=()=>matchMedia('(display-mode: standalone)').matches||navigator.standalone===true;
 function guidance(){
- if(standalone()){help.textContent='설치된 TripOh에서 실행 중입니다. 여행 자료 저장은 통합 검증 전 개발 기능입니다.';install.hidden=true;return;}
+ if(standalone()){help.textContent='설치된 TripOh에서 실행 중입니다. 여행별 자료를 미리 준비해 두세요.';install.hidden=true;return;}
  help.textContent='갤럭시 Chrome: ⋮ → 앱 설치. 아이폰 Safari: 공유 → 홈 화면에 추가. 초대 링크는 원본 메시지에 보관하고 설치 후 온라인에서 다시 여세요.';
  install.hidden=!promptEvent;
 }
@@ -18,7 +18,7 @@ install.addEventListener('click',async()=>{
 guidance();
 async function readiness(){
  try{
-  const name='tripoh-pwa-shell:'+new URL('./',location.href).pathname+':v46-brand1';
+  const name='tripoh-pwa-shell:'+new URL('./',location.href).pathname+':v46-brand2';
   const url=new URL('./offline.html',location.href).href;
   const ready=!!navigator.serviceWorker.controller&&await caches.has(name)&&!!await caches.match(url,{cacheName:name});
   state.textContent=ready?'기본 오프라인 화면 준비 완료 · 여행별 자료 준비 필요':'기본 오프라인 화면 준비 중 · 여행별 자료 준비 필요';
