@@ -124,7 +124,7 @@ export async function readActiveOfflineSnapshot(now){
    }
    const payload=projectOfflineFields(stored.payload);
    os.put({...stored,lastObservedAt:now});
-   result({...check,payload,authorizedAt:stored.authorizedAt,expiresAt:stored.expiresAt,downloadedAt:stored.downloadedAt??stored.authorizedAt,kind:device.scope.kind});
+   result({...check,payload,authorizedAt:stored.authorizedAt,expiresAt:stored.expiresAt,downloadedAt:stored.downloadedAt??stored.authorizedAt,kind:device.scope.kind,scope:device.scope,generation:device.generation});
   },fail);
  },fail));
 }

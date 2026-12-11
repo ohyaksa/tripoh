@@ -1,3 +1,4 @@
+import {mountOfflineExpense} from './offline-expense-ui.mjs';
 // V45.2 public offline reader. Contains no server login or network data fetching.
 import {readActiveOfflineSnapshot,forgetActiveOfflineSnapshot} from './offline-store.mjs';
 const open=document.getElementById('openSaved'),forget=document.getElementById('forgetSaved');
@@ -20,7 +21,7 @@ async function display(){
   if(stamp!==seq||blockedLink()||document.hidden)return;
   if(!value.ok){status.textContent='이용 가능한 저장 자료가 없습니다. 온라인에서 권한을 확인하고 여행 자료를 다시 준비하세요. ('+value.reason+')';return;}
   const p=value.payload;
-  status.textContent='저장 자료 · 읽기 전용 · 마지막 확인 '+new Date(value.authorizedAt).toLocaleString('ko-KR')+' · 자료 다운로드 '+new Date(value.downloadedAt).toLocaleString('ko-KR')+' · 이용 기한 '+new Date(value.expiresAt).toLocaleString('ko-KR');
+  status.textContent='저장 자료 · 서버 미연결 · 마지막 확인 '+new Date(value.authorizedAt).toLocaleString('ko-KR')+' · 자료 다운로드 '+new Date(value.downloadedAt).toLocaleString('ko-KR')+' · 이용 기한 '+new Date(value.expiresAt).toLocaleString('ko-KR');
   add(content,'h2',p.trip.name);add(content,'p',[p.trip.region,p.trip.start,p.trip.end].filter(Boolean).join(' · '));
   add(content,'h3','일정');
   for(const row of p.schedules){const a=add(content,'article');add(a,'strong',[row.day===null?'':row.day+'일차',row.time,row.place].filter(Boolean).join(' · '));add(a,'p',row.category);for(const value of [row.address,row.phone,row.memo])if(value)add(a,'p',value);}
@@ -30,12 +31,14 @@ async function display(){
   for(const row of p.notes??[]){const a=add(content,'article');add(a,'strong',row.topic);add(a,'p',row.memo);for(const photo of row.photos){const im=add(a,'img');im.src=photo.image;im.alt='저장된 메모 사진';}}
   add(content,'h3','사진');
   for(const row of p.photos){const a=add(content,'article');const im=add(a,'img');im.src=row.image;im.alt=row.caption||'저장된 여행 사진';add(a,'p',row.caption);}
+  await mountOfflineExpense(content,value,{active:()=>stamp===seq&&!blockedLink()&&!document.hidden});
+  if(stamp!==seq)return;
   showing=true;timer=setTimeout(()=>{hide();status.textContent='오프라인 이용 기간이 끝났습니다. 온라인에서 다시 확인하세요.';},Math.max(0,value.expiresAt-Date.now()));
  }catch{if(stamp===seq){hide();status.textContent='기기 저장 자료를 읽을 수 없습니다. 온라인에서 확인하세요.';}}
 }
 open.onclick=()=>void display();
 forget.onclick=async()=>{
- if(blockedLink()||!confirm('현재 기기의 저장 여행 자료만 삭제합니다. Firebase 원본은 삭제되지 않습니다. 삭제할까요?'))return;
+ if(blockedLink()||!confirm('현재 기기의 저장 여행 자료만 삭제합니다. Firebase 원본 및 미전송 입력 자료는 보존됩니다. 삭제할까요?'))return;
  hide();try{await forgetActiveOfflineSnapshot();status.textContent='기기의 선택 여행 자료를 삭제했습니다.';}catch{status.textContent='기기 자료 삭제 실패. 다시 확인하세요.';}
 };
 window.addEventListener('storage',e=>{if(e.key==='tripoh-offline-selection-change'){hide();status.textContent='저장 자료 또는 이용자가 변경되었습니다. 다시 확인하세요.';}});

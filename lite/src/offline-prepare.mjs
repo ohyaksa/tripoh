@@ -1,5 +1,5 @@
 // V45.3: Server-verified preparation, local IndexedDB only.
-import {beginOfflineDeviceSession,prepareActiveOfflineSnapshot,forgetActiveOfflineSnapshot,pendingOfflineSelection,renewActiveOfflineSnapshot} from './offline-store.mjs?online=v45-4';
+import {beginOfflineDeviceSession,prepareActiveOfflineSnapshot,forgetActiveOfflineSnapshot,pendingOfflineSelection,renewActiveOfflineSnapshot} from './offline-store.mjs?online=v46-3';
 const validId=v=>typeof v==='string'&&/^[A-Za-z0-9_-]{1,128}$/.test(v);
 const check=(ok,message)=>{if(!ok)throw Error(message);};
 const denied=message=>Object.assign(Error(message),{offlineDenied:true});
@@ -83,7 +83,7 @@ export function createOfflinePreparation({api,projectId}){
     // Check trip access again after the potentially lengthy download.
     const fresh=await api.travel.getTrip(tripId);
     if(fresh.trip.id!==tripId||fresh.trip.archived===true)throw denied('여행 권한이 변경되었습니다.');
-    return {scope:{projectId,kind:'member',localId:uid,tripId},data:{trip:v.trip,schedules,notices:extras.notices??[],notes,photos}};
+    return {scope:{projectId,kind:'member',localId:uid,tripId},data:{trip:v.trip,schedules,notices:extras.notices??[],notes,photos,expenseInput:v.trip.status!=='여행완료'&&['master','member'].includes(after.role)}};
    });
   },
   async guest(inviteKey,active=()=>true){

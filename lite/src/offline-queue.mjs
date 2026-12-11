@@ -60,3 +60,9 @@ export async function transitionDraft(scope,opId,next,{expectedState,now=Date.no
   s.put(row);done(row);
  },fail));
 }
+
+// Metadata only for the authenticated owner's logout guard. No cross-user payload listing.
+export async function countPendingForMember(projectId,uid){
+ ensure(validId(projectId)&&validId(uid),'회원 범위 확인');
+ return txn((s,done,fail)=>{let count=0;const r=s.openCursor();r.onsuccess=()=>{try{const c=r.result;if(!c){done(count);return;}const row=c.value;const p=JSON.parse(row.partition);if(p[0]===projectId&&p[1]==='member'&&p[2]===uid&&!['confirmed','discarded'].includes(row.state))count++;c.continue();}catch(e){fail(e);}};});
+}

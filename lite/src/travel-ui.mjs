@@ -1,3 +1,4 @@
+import {mountOfflineSyncPanel} from './offline-sync-panel.mjs';
 import {mountOfflinePreparation} from './offline-prepare.mjs';
 import {mountOfflineGuide} from './offline-guide.mjs';
 import {mountGuideNotes,guideStages} from './guide-notes.mjs';
@@ -26,7 +27,7 @@ const node=(tag,text)=>{const e=document.createElement(tag);if(text!==undefined)
 const add=(p,t,s)=>{const e=node(t,s);p.append(e);return e;};
 const fmt=n=>n===null?'분류 검토 필요':Number(n).toLocaleString('ko-KR')+'원';
 const options=(values)=>values.map(x=>typeof x==='string'?{value:x,label:x}:x);
-export function mountTravel(root,api,member,{status,isCurrent,onPanel=()=>{},onGroups=()=>{},offlinePrepare=null}){
+export function mountTravel(root,api,member,{status,isCurrent,onPanel=()=>{},onGroups=()=>{},offlinePrepare=null,offlineScope=null}){
  const master=member.role==='master', store=api.travel;
  let alive=true,seq=0,selected='',lastEntered='',loaded=null,tripList=[],groups=[],roster=[],stopWatch=null,changed=false,viewTab='schedule',dayFilter='auto',ledgerTab='expenses',extrasTab='notices',homeSeq=0,refreshSeq=0;
  const active=()=>alive&&isCurrent();
@@ -89,6 +90,7 @@ export function mountTravel(root,api,member,{status,isCurrent,onPanel=()=>{},onG
  function render(){
   detail.replaceChildren();if(!loaded)return;const {trip,schedules,expenses}=loaded;
   const groupInfo=groups.find(g=>g.id===trip.groupId);const tripMember={...member,masterParticipates:groupInfo?.masterParticipates===true};backTitle.textContent=trip.name;const hero=add(detail,'div');hero.className='trip-hero compact-hero';add(hero,'p',`${trip.region||trip.area||trip.country||''} · ${tripDay(trip.start,1)} ~ ${tripDay(trip.end,1)}`);add(hero,'small',displayStatus(trip)+' · '+trip.people+'명');if(master)add(hero,'small',tripMember.masterParticipates?'참여 · 그룹대표':'관리 전용 · 미참여');if(mapProvider(trip.scope)==='google'&&trip.status!=='여행완료')mountDestinationInfo(detail,trip,{active:()=>active()&&selected===trip.id});if(trip.status!=='여행완료')mountTravelGuide(detail,trip,schedules,{api,member:{...tripMember,guideRepresentative:!!member.memberId&&groups.some(g=>g.id===trip.groupId&&representativeIds(g).includes(member.memberId))},active:()=>active()&&selected===trip.id});
+  if(offlineScope)mountOfflineSyncPanel(hero,{api,scope:{...offlineScope,tripId:trip.id},active:()=>active()&&selected===trip.id&&hero.isConnected});
   if(offlinePrepare)mountOfflinePreparation(hero,()=>offlinePrepare.save(trip.id,()=>active()&&selected===trip.id&&hero.isConnected),{active:()=>active()&&selected===trip.id&&hero.isConnected});
   if(api.guideNotes?.list)mountOfflineGuide(hero,{active:()=>active()&&selected===trip.id&&hero.isConnected,load:async selection=>{if(!leaveAllowed())throw Error('현재 입력 내용을 먼저 확인하세요.');const fresh=await store.getTrip(trip.id);if(fresh.trip.archived)throw Error('보관된 여행입니다.');const extras=selection.includes('notices')?await api.extras.load(trip.id):{};const notes=selection.includes('notes')||selection.includes('photos')?await api.guideNotes.list(trip.id):[];return {trip:fresh.trip,schedules:fresh.schedules,notices:extras.notices??[],checks:extras.checks??[],notes};}});
   if(trip.status!=='여행완료'){const next=add(detail,'div');next.className='next-planned';const refreshNext=()=>{const s=nextPlannedSchedule(trip,schedules);next.replaceChildren();next.hidden=!s;if(!s)return;const label=add(next,'div');add(label,'small','다음 예정 일정 · 기기 시각 기준');add(label,'strong',s.day+'일차 '+s.time+' '+s.place);const dest=validCoords(s)?s:{...s,place:regionalPlaceQuery(s.place,trip)};const route=externalRoutes(null,dest,trip.scope).find(r=>r.id===(mapProvider(trip.scope)==='kakao'?'kakao':'google'));const a=add(next,'a',validCoords(s)?'길찾기':'장소 검색');a.href=validCoords(s)&&route?.url?route.url:locationLink(dest,trip.scope);a.target='_blank';a.rel='noopener noreferrer';action(next,'다음 일정 보기',()=>focusSchedule(trip,s));};refreshNext();const timer=setInterval(()=>{if(!next.isConnected||!active()||selected!==trip.id){clearInterval(timer);return;}refreshNext();},60000);}
