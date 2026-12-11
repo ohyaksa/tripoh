@@ -1,8 +1,8 @@
 /* V44.1: public offline landing only. Never cache live HTML, tokens, Firebase, or trip data. */
 const scope=new URL(self.registration.scope);
 const cachePrefix='tripoh-pwa-shell:'+scope.pathname+':';
-const cacheName=cachePrefix+'v46-brand3';
-const assets=['offline.html','manifest.webmanifest','icons/tripoh-192.png','icons/tripoh-512.png','icons/tripoh-180.png','icons/tripoh-maskable-512.png','icons/tripoh-invite.jpg','src/offline-view.mjs','src/offline-store.mjs','src/offline-policy.mjs','src/offline-expense-ui.mjs','src/offline-queue.mjs','src/travel-store.mjs','src/guide-notes.mjs','src/core.mjs','src/trip-watch.mjs','src/media-store.mjs','src/ui-icons.mjs'].map(p=>new URL(p,scope).href);
+const cacheName=cachePrefix+'v46-note5';
+const assets=['offline.html','manifest.webmanifest','icons/tripoh-192.png','icons/tripoh-512.png','icons/tripoh-180.png','icons/tripoh-maskable-512.png','icons/tripoh-invite.jpg','src/offline-view.mjs','src/offline-store.mjs','src/offline-policy.mjs','src/offline-expense-ui.mjs','src/offline-note-ui.mjs','src/offline-queue.mjs','src/travel-store.mjs','src/guide-notes.mjs','src/core.mjs','src/trip-watch.mjs','src/media-store.mjs','src/ui-icons.mjs'].map(p=>new URL(p,scope).href);
 const entry=new Set([scope.href,new URL('index.html',scope).href]);
 self.addEventListener('install',event=>{
  event.waitUntil((async()=>{

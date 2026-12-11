@@ -1,5 +1,5 @@
 // V45.3: Server-verified preparation, local IndexedDB only.
-import {beginOfflineDeviceSession,prepareActiveOfflineSnapshot,forgetActiveOfflineSnapshot,pendingOfflineSelection,renewActiveOfflineSnapshot} from './offline-store.mjs?online=v46-3';
+import {beginOfflineDeviceSession,prepareActiveOfflineSnapshot,forgetActiveOfflineSnapshot,pendingOfflineSelection,renewActiveOfflineSnapshot} from './offline-store.mjs?online=v46-5';
 const validId=v=>typeof v==='string'&&/^[A-Za-z0-9_-]{1,128}$/.test(v);
 const check=(ok,message)=>{if(!ok)throw Error(message);};
 const denied=message=>Object.assign(Error(message),{offlineDenied:true});
@@ -43,7 +43,9 @@ export function createOfflinePreparation({api,projectId}){
     const who=await api.session();if(who.uid!==uid)throw denied('로그인 사용자가 변경되었습니다.');
     const trip=await (api.travel.getTripAccess?api.travel.getTripAccess(s.tripId):api.travel.getTrip(s.tripId).then(v=>v.trip));if(trip.id!==s.tripId||trip.archived===true)throw denied('여행 권한 확인 필요');
     if(n!==epoch||g!==generation||!active())return {ok:false};
-    return await renewActiveOfflineSnapshot({generation:g,scope:s,now:Date.now()});
+    const memberNoteInput=api.guideNotes?.offlineWriteAllowed?await api.guideNotes.offlineWriteAllowed(s.tripId,uid):false;
+    if(n!==epoch||g!==generation||!active())return {ok:false};
+    return await renewActiveOfflineSnapshot({generation:g,scope:s,now:Date.now(),memberNoteInput});
    }catch(e){if(n===epoch&&(e?.code==='permission-denied'||e?.code==='unauthenticated'||e?.offlineDenied===true))await reset();return {ok:false};}
   },
   async resumeGuest(inviteKey,active=()=>true){
@@ -83,7 +85,8 @@ export function createOfflinePreparation({api,projectId}){
     // Check trip access again after the potentially lengthy download.
     const fresh=await api.travel.getTrip(tripId);
     if(fresh.trip.id!==tripId||fresh.trip.archived===true)throw denied('여행 권한이 변경되었습니다.');
-    return {scope:{projectId,kind:'member',localId:uid,tripId},data:{trip:v.trip,schedules,notices:extras.notices??[],notes,photos,expenseInput:v.trip.status!=='여행완료'&&['master','member'].includes(after.role)}};
+    const noteInput=api.guideNotes?.offlineWriteAllowed?await api.guideNotes.offlineWriteAllowed(tripId,uid):false;
+    return {scope:{projectId,kind:'member',localId:uid,tripId},data:{trip:v.trip,schedules,notices:extras.notices??[],notes,photos,noteInput,expenseInput:v.trip.status!=='여행완료'&&['master','member'].includes(after.role)}};
    });
   },
   async guest(inviteKey,active=()=>true){

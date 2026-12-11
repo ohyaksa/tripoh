@@ -38,6 +38,9 @@ export async function enqueueDraft(scope,input,opts){
  const row=makeDraft(scope,input,opts);
  return txn((s,done,fail)=>read(s,row.key,old=>{
   if(old){ensure(old.kind===row.kind&&old.recordId===row.recordId&&old.baseRev===row.baseRev&&JSON.stringify(old.payload)===JSON.stringify(row.payload),'동일 작업 ID의 내용 변경 금지');done(old);return;}
+  if(row.kind==='guide-note-edit'){
+   const req=s.index('partition').getAll(row.partition);req.onsuccess=()=>{try{ensure(!req.result.some(x=>x.kind===row.kind&&x.recordId===row.recordId&&x.state!=='discarded'&&(x.state!=='confirmed'||x.baseRev>=row.baseRev)),'이미 보관한 메모가 있습니다. 먼저 저장을 확인하고 여행 자료를 다시 준비하세요.');s.add(row);done(row);}catch(e){fail(e);}};return;
+  }
   s.add(row);done(row);
  },fail));
 }

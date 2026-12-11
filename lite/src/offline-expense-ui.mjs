@@ -1,3 +1,4 @@
+import {snapshotScopeKey} from './offline-policy.mjs';
 // V46.3 offline linked expense entry. Local draft only; never sends data.
 import {readActiveOfflineSnapshot} from './offline-store.mjs';
 import {enqueueDraft,listDrafts} from './offline-queue.mjs';
@@ -19,7 +20,7 @@ export async function mountOfflineExpense(root,value,{active=()=>true}={}){
  const still=async()=>{
   if(!active()||!d.isConnected)throw Error('여행 화면이 변경되었습니다.');
   const latest=await readActiveOfflineSnapshot(Date.now());
-  if(!latest.ok||latest.generation!==value.generation||latest.kind!=='member'||latest.payload.expenseInput!==true||!active()||!d.isConnected)throw Error('오프라인 이용 범위를 다시 확인하세요.');
+  if(!latest.ok||latest.generation!==value.generation||latest.downloadedAt!==value.downloadedAt||snapshotScopeKey(latest.scope)!==snapshotScopeKey(value.scope)||latest.kind!=='member'||latest.payload.expenseInput!==true||!active()||!d.isConnected)throw Error('오프라인 이용 범위를 다시 확인하세요.');
   return latest;
  };
  async function refresh(){const latest=await still();const drafts=await listDrafts(latest.scope);if(!active()||!d.isConnected)return;out.replaceChildren();for(const r of drafts.filter(x=>x.kind==='expense-create'&&x.state!=='discarded'))add(out,'p',r.payload.place+' · '+r.payload.amount.toLocaleString('ko-KR')+'원 · '+(labels[r.state]??r.state));}

@@ -1,25 +1,31 @@
+import {noteTitle} from './offline-note-ui.mjs';
 // V46.3 explicit outbox management in the authenticated trip screen.
 import {listDrafts} from './offline-queue.mjs';
 import {createOfflineSync} from './offline-sync.mjs';
 const add=(p,t,v)=>{const e=document.createElement(t);if(v!==undefined)e.textContent=v;p.append(e);return e;};
 const labels={queued:'미전송',sending:'전송 결과 확인 필요',uncertain:'저장 미확인',conflict:'충돌',rejected:'권한 또는 입력 확인 필요',confirmed:'서버 저장 확인',discarded:'취소'};
 export function mountOfflineSyncPanel(root,{api,scope,active=()=>true}){
- const d=add(root,'details');add(d,'summary','오프라인 미전송 지출');const info=add(d,'p','기기에 저장한 지출을 현재 로그인 권한으로 확인하거나 전송합니다.');const out=add(d,'div');const status=add(d,'small');status.setAttribute('role','status');
+ const d=add(root,'details');add(d,'summary','오프라인 미전송 지출·메모');const info=add(d,'p','기기에 보관한 여행 기록을 함께 보는 여행 노트에 추가하거나 저장을 확인합니다.');const out=add(d,'div');const status=add(d,'small');status.setAttribute('role','status');
  const sync=createOfflineSync({api,projectId:scope.projectId});let busy=false;
  async function draw(){
   const u=await api.session();if(u.uid!==scope.localId||!active()||!d.isConnected)return;
   const rows=await listDrafts(scope);if(!active()||!d.isConnected)return;
-  out.replaceChildren();const drafts=rows.filter(r=>r.kind==='expense-create'&&r.state!=='discarded');
-  if(!drafts.length)add(out,'p','기기에 저장한 지출 없음');
+  out.replaceChildren();const drafts=rows.filter(r=>['expense-create','guide-note-edit'].includes(r.kind)&&r.state!=='discarded');
+  if(!drafts.length)add(out,'p','기기에 보관한 기록 없음');
   for(const r of drafts){
-   const a=add(out,'article');add(a,'p',r.payload.place+' · '+r.payload.amount.toLocaleString('ko-KR')+'원 · '+(labels[r.state]??r.state));
+   const a=add(out,'article'),isNote=r.kind==='guide-note-edit';
+   add(a,'p',(isNote?noteTitle(r.recordId)+' · 메모 · 사진 '+r.payload.photos.length+'장':r.payload.place+' · '+r.payload.amount.toLocaleString('ko-KR')+'원')+' · '+(labels[r.state]??r.state));
+   if(isNote){const details=add(a,'details');add(details,'summary','내가 작성한 메모 보기');add(details,'p',r.payload.memo);for(const p of r.payload.photos){const im=add(details,'img');im.src=p.image;im.alt='기기에 보관한 메모 사진';im.style.maxWidth='100%';}
+    if(r.state==='conflict'){add(a,'p','앗! 다른 기기에서 먼저 수정했네요. 같은 수첩에 글을 쓰면 내용이 겹칠 수 있습니다. 내 메모는 보관 중입니다. 기존 여행 메모를 확인해 필요한 내용을 옮겨 주세요.');}
+    if(r.state==='confirmed'&&r.receipt?.sharePending)add(a,'p','여행 메모는 저장되었습니다. 초대 링크의 내용은 아직 확인하지 못했습니다. 기존 메모 화면의 공유 갱신을 눌러 주세요.');
+   }
    if(!['queued','sending','uncertain'].includes(r.state))continue;
    const b=add(a,'button',r.state==='queued'?'서버 전송':'서버 저장 확인');b.type='button';
    b.onclick=async()=>{
     if(busy||!active()||!d.isConnected)return;
-    if(r.state==='queued'&&!confirm('이 지출을 Firebase에 저장할까요?'))return;
+    if(r.state==='queued'&&!confirm(isNote?'이 메모와 사진을 여행 기록에 저장할까요? 초대 참가자에게도 보일 수 있습니다. 개인 정보가 없는지 확인해 주세요.':'이 지출을 여행 기록에 저장할까요?'))return;
     busy=true;b.disabled=true;status.textContent='서버 확인 중…';
-    try{const v=await (r.state==='queued'?sync.sendExpense(scope,r.opId):sync.reconcileExpense(scope,r.opId));if(active()){status.textContent=labels[v.state]??v.state;await draw();}}
+    try{const v=await (isNote?(r.state==='queued'?sync.sendGuideNote(scope,r.opId,{allowPublish:true}):sync.reconcileGuideNote(scope,r.opId)):(r.state==='queued'?sync.sendExpense(scope,r.opId):sync.reconcileExpense(scope,r.opId)));if(active()){status.textContent=labels[v.state]??v.state;await draw();}}
     catch(e){if(active())status.textContent=e.message;}
     finally{busy=false;b.disabled=false;}
    };

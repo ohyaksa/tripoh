@@ -5,7 +5,7 @@ import { readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 const root=new URL('../',import.meta.url);
 const allowed=new Map([['/lite/index.html','index.html'],['/lite/offline.html','offline.html'],['/lite/sw.mjs','sw.mjs'],['/lite/src/pwa-shell.mjs','src/pwa-shell.mjs'],['/lite/src/offline-policy.mjs','src/offline-policy.mjs'],['/lite/src/offline-store.mjs','src/offline-store.mjs'],['/lite/src/offline-view.mjs','src/offline-view.mjs'],['/lite/src/offline-prepare.mjs','src/offline-prepare.mjs'],['/lite/manifest.webmanifest','manifest.webmanifest'],['/lite/icons/tripoh-192.png','icons/tripoh-192.png'],['/lite/icons/tripoh-512.png','icons/tripoh-512.png']]);
-for(const n of ["offline-expense-ui","offline-queue","travel-store","guide-notes","core","trip-watch","media-store","ui-icons"])allowed.set('/lite/src/'+n+'.mjs','src/'+n+'.mjs');
+for(const n of ["offline-expense-ui","offline-note-ui","offline-queue","travel-store","guide-notes","core","trip-watch","media-store","ui-icons"])allowed.set('/lite/src/'+n+'.mjs','src/'+n+'.mjs');
 allowed.set('/lite/src/friendly-dialog.mjs','src/friendly-dialog.mjs');
 for(const n of ['tripoh-180.png','tripoh-maskable-512.png','tripoh-invite.jpg'])allowed.set('/lite/icons/'+n,'icons/'+n);
 let outage=false;
@@ -69,7 +69,7 @@ try{
  await page.evaluate(async()=>{const {createOfflinePreparation}=await import('./src/offline-prepare.mjs');const g={active:true,acceptedAt:1,shareToken:'never-store-bearer',participantId:'never-store-participant'};const manifest={active:true,schema:2,trip:{name:'오프라인 열람 시험 여행'},schedules:[{day:1,place:'공항 일정',memo:'do-not-show-private'}],notices:[],photoKeys:[]};const api={guests:{load:async()=>g},readShare:async()=>manifest,readGuideNotes:async()=>[{id:'private',published:false,memo:'do-not-show',photos:[]},{id:'public',published:true,memo:'공유 메모',photos:[]}],readPhotos:async()=>[]};const p=createOfflinePreparation({api,projectId:'demo-tripoh-lite'});await p.reset();await p.guest('never-store-invite');const s=await import('./src/offline-store.mjs');const result=await s.readActiveOfflineSnapshot(Date.now());if(result.kind!=='guest'||result.payload.notes.length!==1||JSON.stringify(result).includes('never-store')||JSON.stringify(result).includes('do-not-show'))throw Error('guest projection');});
  // V45.4: actual local DB, current server-authorization fixtures; no production reads.
  await page.evaluate(async()=>{
-  const store=await import('./src/offline-store.mjs?online=v46-3');
+  const store=await import('./src/offline-store.mjs?online=v46-5');
   const {createOfflinePreparation}=await import('./src/offline-prepare.mjs');
   const scope={projectId:'demo-tripoh-lite',kind:'member',localId:'same-user',tripId:'same-trip'};
   const gen=await store.beginOfflineDeviceSession();const now=Date.now()-1000;
@@ -97,8 +97,8 @@ try{
  });
  const additionalBranding=await page.evaluate(async()=>{const urls=[document.querySelector('link[rel="apple-touch-icon"]').href,document.querySelector('.invite-brand-image').src];const sizes=await Promise.all(urls.map(src=>new Promise((resolve,reject)=>{const img=new Image();img.onload=()=>resolve([img.naturalWidth,img.naturalHeight]);img.onerror=reject;img.src=src;})));return {sizes,og:document.querySelector('meta[property="og:image"]').content};});
  assert.deepEqual(additionalBranding,{sizes:[[180,180],[1200,600]],og:'https://ohyaksa.github.io/tripoh/lite/icons/tripoh-invite.jpg'});
- const keys=await page.evaluate(async()=>{const c=await caches.open('tripoh-pwa-shell:/lite/:v46-brand3');return (await c.keys()).map(x=>new URL(x.url).pathname).sort();});
- assert.deepEqual(keys,[...['/lite/icons/tripoh-180.png','/lite/icons/tripoh-maskable-512.png','/lite/icons/tripoh-invite.jpg','/lite/icons/tripoh-192.png','/lite/icons/tripoh-512.png','/lite/manifest.webmanifest','/lite/offline.html','/lite/src/offline-policy.mjs','/lite/src/offline-store.mjs','/lite/src/offline-view.mjs'],...["offline-expense-ui","offline-queue","travel-store","guide-notes","core","trip-watch","media-store","ui-icons"].map(n=>'/lite/src/'+n+'.mjs')].sort());
+ const keys=await page.evaluate(async()=>{const c=await caches.open('tripoh-pwa-shell:/lite/:v46-note5');return (await c.keys()).map(x=>new URL(x.url).pathname).sort();});
+ assert.deepEqual(keys,[...['/lite/icons/tripoh-180.png','/lite/icons/tripoh-maskable-512.png','/lite/icons/tripoh-invite.jpg','/lite/icons/tripoh-192.png','/lite/icons/tripoh-512.png','/lite/manifest.webmanifest','/lite/offline.html','/lite/src/offline-policy.mjs','/lite/src/offline-store.mjs','/lite/src/offline-view.mjs'],...["offline-expense-ui","offline-note-ui","offline-queue","travel-store","guide-notes","core","trip-watch","media-store","ui-icons"].map(n=>'/lite/src/'+n+'.mjs')].sort());
  // Playwright context offline does not reliably disable Service Worker fetches.
  // Simulate a real unreachable origin as well; no offline response is mocked.
  outage=true;
@@ -110,7 +110,8 @@ try{
  const reopened=await context.newPage();await reopened.goto(url+'index.html');
  await reopened.getByRole('heading',{name:'인터넷 연결을 확인하세요'}).waitFor();
  await reopened.getByRole('button',{name:'저장한 여행 자료 보기'}).click();await reopened.getByRole('heading',{name:'오프라인 열람 시험 여행'}).waitFor();await reopened.getByText('1일차 · 공항 일정',{exact:true}).waitFor();
- assert.equal(await reopened.getByText('오프라인 지출 입력 · 기기 저장',{exact:true}).count(),0); // guests remain read-only
+ assert.equal(await reopened.getByText('오프라인 지출 입력 · 기기 저장',{exact:true}).count(),0);
+ assert.equal(await reopened.getByText('메모·사진 수정 · 기기 저장',{exact:true}).count(),0); // guests remain read-only
  // Also test a fresh tab opening the invite fragment, not merely same-document navigation.
  const invitePage=await context.newPage();await invitePage.goto(url+'index.html#invite=fixture-only');
  await invitePage.getByRole('heading',{name:'인터넷 연결을 확인하세요'}).waitFor();
@@ -122,10 +123,10 @@ try{
  await reopened.locator('#pwaState').waitFor({state:'attached'});
  // New V46.3 member UI exercise: cached module graph, local save, reload, deletion protection.
  await reopened.evaluate(async()=>{
-  const s=await import('./src/offline-store.mjs?online=v46-3');const now=Date.now();
+  const s=await import('./src/offline-store.mjs?online=v46-5');const now=Date.now();
   const scope={projectId:'demo-tripoh-lite',kind:'member',localId:'expense-user',tripId:'expense-trip'};
   const g=await s.beginOfflineDeviceSession();
-  await s.prepareActiveOfflineSnapshot({scope,now,authorizedAt:now,serverAuthorized:true,data:{trip:{name:'지출 시험 여행'},schedules:[{id:'s1',day:1,place:'식당',budget:10000,budgetCategory:'식비'}],notices:[],photos:[],expenseInput:true}},g);
+  await s.prepareActiveOfflineSnapshot({scope,now,authorizedAt:now,serverAuthorized:true,data:{trip:{name:'지출 시험 여행'},schedules:[{id:'s1',day:1,place:'식당',budget:10000,budgetCategory:'식비'}],notices:[],photos:[],expenseInput:true,noteInput:true,notes:[{id:'krDeparture-dutyfree',memo:'기존 메모',rev:1,photos:[]}]}},g);
  });
  outage=true;await context.setOffline(true);await reopened.reload();
  await reopened.getByRole('button',{name:'저장한 여행 자료 보기'}).click();
@@ -136,10 +137,16 @@ try{
  await reopened.reload();await reopened.getByRole('button',{name:'저장한 여행 자료 보기'}).click();
  await reopened.getByText('오프라인 지출 입력 · 기기 저장',{exact:true}).click();
  await reopened.getByText('식당 · 5,000원 · 기기 저장 · 미전송',{exact:true}).waitFor();
+ await reopened.getByText('메모·사진 수정 · 기기 저장',{exact:true}).click();
+ await reopened.getByLabel('오프라인 상황 메모').fill('오프라인 메모 시험');
+ await reopened.getByRole('button',{name:'메모 기기에 저장'}).click();
+ await reopened.getByText('메모 기기 저장 완료 · 나중에 여행 기록에 추가하세요.',{exact:true}).waitFor();
+ await reopened.reload();await reopened.getByRole('button',{name:'저장한 여행 자료 보기'}).click();
+ await reopened.getByText('메모·사진 수정 · 기기 저장',{exact:true}).click();await reopened.getByText('오프라인 메모 시험',{exact:true}).waitFor();
  reopened.once('dialog',d=>d.accept());await reopened.getByRole('button',{name:'기기에 저장한 자료 삭제'}).click();
  await reopened.getByText('기기의 선택 여행 자료를 삭제했습니다.',{exact:true}).waitFor();
  const counts=await reopened.evaluate(async()=>{const q=await import('./src/offline-queue.mjs');return [await q.countPendingForMember('demo-tripoh-lite','expense-user'),await q.countPendingForMember('demo-tripoh-lite','other-user')];});
- assert.deepEqual(counts,[1,0]);
+ assert.deepEqual(counts,[2,0]);
  await context.close();
  console.log('PASS: PWA public shell offline reload/reopen, no token or private data caching');
 }finally{await browser?.close();await new Promise(r=>server.close(r));}
