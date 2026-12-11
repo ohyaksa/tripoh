@@ -1,5 +1,5 @@
 // TO-DEC-PWA-004 A: one foreground pass, expenses only, explicit session/trip checks.
-import {pendingExpenseScopes,listDrafts} from './offline-queue.mjs';
+import {pendingExpenseScopes,listDrafts} from './offline-queue.mjs?online=v46-7';
 import {createOfflineSync} from './offline-sync.mjs';
 import {snapshotScopeKey} from './offline-policy.mjs';
 export async function autoSyncExpenses({api,projectId,uid,active=()=>true,queue={pendingExpenseScopes,listDrafts},sync=createOfflineSync({api,projectId})}){

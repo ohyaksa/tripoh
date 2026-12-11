@@ -79,7 +79,7 @@ export async function beginOfflineDeviceSession({preserve=false}={}){
 export async function pendingOfflineSelection(generation){
  return transact((os,result,fail)=>get(os,DEVICE,device=>{result(device?.generation===generation&&device.scope?{scope:device.scope,guestBinding:device.guestBinding??null,guestVersion:device.guestVersion??null}:null);},fail));
 }
-export async function renewActiveOfflineSnapshot({generation,scope,now,guestBinding=null,guestVersion=null,memberNoteInput=false}){
+export async function renewActiveOfflineSnapshot({generation,scope,now,guestBinding=null,guestVersion=null,memberNoteInput=false,memberExpenseInput=false}){
  const key=snapshotScopeKey(scope);
  return changed(transact((os,result,fail)=>get(os,DEVICE,device=>{
   if(device?.generation!==generation||!device.scope||snapshotScopeKey(device.scope)!==key)throw Error('기기 또는 여행이 변경되었습니다.');
@@ -89,7 +89,7 @@ export async function renewActiveOfflineSnapshot({generation,scope,now,guestBind
    // Server-verified renewal of authorization, not of downloaded data freshness.
    // An explicitly earlier authorization end must not be extended by this path.
    if(stored.expiresAt<stored.authorizedAt+OFFLINE_WINDOW_MS){result({ok:false,reason:'refresh-required'});return;}
-   const candidate={...stored,payload:scope.kind==='member'?{...stored.payload,noteInput:stored.payload.noteInput===true&&memberNoteInput===true}:stored.payload,authorizedAt:now,expiresAt:now+OFFLINE_WINDOW_MS,lastObservedAt:now,downloadedAt:stored.downloadedAt??stored.authorizedAt};
+   const candidate={...stored,payload:scope.kind==='member'?{...stored.payload,noteInput:stored.payload.noteInput===true&&memberNoteInput===true,expenseInput:stored.payload.expenseInput===true&&memberExpenseInput===true}:stored.payload,authorizedAt:now,expiresAt:now+OFFLINE_WINDOW_MS,lastObservedAt:now,downloadedAt:stored.downloadedAt??stored.authorizedAt};
    if(!checkSnapshot(candidate,scope,now).ok){result({ok:false,reason:'refresh-required'});return;}
    os.put(candidate);os.put({...device,suspended:false});result({ok:true,expiresAt:candidate.expiresAt,downloadedAt:candidate.downloadedAt});
   },fail);

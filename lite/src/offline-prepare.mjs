@@ -1,5 +1,5 @@
 // V45.3: Server-verified preparation, local IndexedDB only.
-import {beginOfflineDeviceSession,prepareActiveOfflineSnapshot,forgetActiveOfflineSnapshot,pendingOfflineSelection,renewActiveOfflineSnapshot} from './offline-store.mjs?online=v46-5';
+import {beginOfflineDeviceSession,prepareActiveOfflineSnapshot,forgetActiveOfflineSnapshot,pendingOfflineSelection,renewActiveOfflineSnapshot} from './offline-store.mjs?online=v46-7';
 const validId=v=>typeof v==='string'&&/^[A-Za-z0-9_-]{1,128}$/.test(v);
 const check=(ok,message)=>{if(!ok)throw Error(message);};
 const denied=message=>Object.assign(Error(message),{offlineDenied:true});
@@ -45,7 +45,7 @@ export function createOfflinePreparation({api,projectId}){
     if(n!==epoch||g!==generation||!active())return {ok:false};
     const memberNoteInput=api.guideNotes?.offlineWriteAllowed?await api.guideNotes.offlineWriteAllowed(s.tripId,uid):false;
     if(n!==epoch||g!==generation||!active())return {ok:false};
-    return await renewActiveOfflineSnapshot({generation:g,scope:s,now:Date.now(),memberNoteInput});
+    return await renewActiveOfflineSnapshot({generation:g,scope:s,now:Date.now(),memberNoteInput,memberExpenseInput:trip.status!=='여행완료'&&['master','member'].includes(who.role)});
    }catch(e){if(n===epoch&&(e?.code==='permission-denied'||e?.code==='unauthenticated'||e?.offlineDenied===true))await reset();return {ok:false};}
   },
   async resumeGuest(inviteKey,active=()=>true){

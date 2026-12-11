@@ -9,7 +9,7 @@ export async function mountOfflineExpense(root,value,{active=()=>true}={}){
  const rows=value.payload.schedules.filter(s=>s.id&&s.budget>=1&&s.budgetCategory);
  if(!rows.length)return;
  const d=add(root,'details');add(d,'summary','오프라인 지출 입력 · 기기 저장');
- add(d,'p','연결 일정의 신규 지출만 입력할 수 있습니다. Firebase 저장은 온라인 화면에서 별도로 확인하세요.');
+ add(d,'p','연결 일정의 신규 지출만 입력할 수 있습니다. 기기에 저장하면 같은 계정으로 온라인 이용할 때 자동으로 여행 기록에 추가됩니다.');
  const f=add(d,'form'),select=add(f,'select');select.setAttribute('aria-label','오프라인 연결 일정');
  for(const s of rows){const o=add(select,'option',s.day+'일차 · '+s.place+' · '+s.budgetCategory);o.value=s.id;}
  const amount=add(f,'input');amount.type='number';amount.min='0';amount.max='1000000000000';amount.step='1';amount.required=true;amount.inputMode='numeric';amount.setAttribute('aria-label','오프라인 지출 금액');
@@ -25,7 +25,7 @@ export async function mountOfflineExpense(root,value,{active=()=>true}={}){
  };
  async function refresh(){const latest=await still();const drafts=await listDrafts(latest.scope);if(!active()||!d.isConnected)return;out.replaceChildren();for(const r of drafts.filter(x=>x.kind==='expense-create'&&x.state!=='discarded'))add(out,'p',r.payload.place+' · '+r.payload.amount.toLocaleString('ko-KR')+'원 · '+(labels[r.state]??r.state));}
  f.onsubmit=async e=>{
-  e.preventDefault();if(busy||!active())return;busy=true;b.disabled=true;
+  e.preventDefault();if(busy||!active())return;busy=true;b.disabled=true;select.disabled=true;amount.disabled=true;memo.disabled=true;
   const id=select.value,m=amount.value,n=memo.value;
   try{
    const latest=await still(),s=latest.payload.schedules.find(x=>x.id===id&&x.budget>=1&&x.budgetCategory);
@@ -34,7 +34,8 @@ export async function mountOfflineExpense(root,value,{active=()=>true}={}){
    opId=crypto.randomUUID();amount.value='';memo.value='';status.textContent='기기 저장 완료 · 미전송';
    await refresh();
   }catch(e){status.textContent=e.message;}
-  finally{busy=false;b.disabled=false;}
+  finally{busy=false;b.disabled=false;select.disabled=false;amount.disabled=false;memo.disabled=false;}
  };
  try{await refresh();}catch(e){status.textContent=e.message;}
+ return {hasUnsaved:()=>busy||amount.value!==''||memo.value!==''};
 }
