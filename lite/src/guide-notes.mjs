@@ -16,10 +16,54 @@ export async function syncGuideNote({db,f},tripId,key,data){
  for(const row of links.docs){if(row.data().epoch!==epoch)continue;try{const root=await db.getDocFromServer(db.doc(f,'sharedTrips',row.id));if(!root.exists()||root.data().active!==true||root.data().schema!==2)continue;await db.setDoc(db.doc(f,'sharedTrips',row.id,'guideNotes',key),data);updated++;}catch{failed++;}}
  return {failed,updated};
 }
+const offlineError=(message,code)=>Object.assign(Error(message),{code});
+const sameNoteContent=(a,b)=>a.rev===b.rev&&a.memo===b.memo&&JSON.stringify(a.photos)===JSON.stringify(b.photos)&&(b.checked===undefined||a.checked===b.checked);
 export function createGuideNotes({db,f,session}){
  const ref=(t,k)=>{if(!/^[A-Za-z0-9_-]{1,128}$/.test(t)||!validGuideKey(k))throw Error('여행 안내 항목 확인');return db.doc(f,'trips',t,'guideNotes',k);};
  return {async list(t,stage=null){await session();if(!/^[A-Za-z0-9_-]{1,128}$/.test(t)||stage!==null&&!guideStages.includes(stage))throw Error('안내 자료 범위 확인');const col=db.collection(f,'trips',t,'guideNotes');const q=stage===null?col:db.query(col,db.orderBy(db.documentId()),db.startAt(stage+'-'),db.endAt(stage+'-\uf8ff'));const rows=await db.getDocsFromServer(q);return rows.docs.filter(x=>validGuideKey(x.id)).map(x=>({id:x.id,...guideNoteData(x.data())}));},async read(t,k){await session();const row=await db.getDocFromServer(ref(t,k));return row.exists()?guideNoteData(row.data()):{memo:'',photos:[],rev:0};},
  async save(t,k,memo,photos,rev,checked){const u=await session(),trip=await db.getDocFromServer(db.doc(f,'trips',t));if(!trip.exists())throw Error('여행 없음');const group=await db.getDocFromServer(db.doc(f,'groups',trip.data().groupId));if(!canWriteGuide(u,group.data()))throw Error('마스터 또는 해당 그룹대표만 수정할 수 있습니다.');const r=ref(t,k);const d=await db.runTransaction(f,async tx=>{const old=await tx.get(r);if((old.exists()?old.data().rev:0)!==rev)throw Error('다른 기기에서 메모를 수정했습니다. 다시 조회하세요.');const next=guideNoteData({memo,photos,rev:rev+1,published:u.role!=='master'||group.data()?.masterParticipates===true||old.data()?.published===true,...(checked!==undefined?{checked}:old.data()?.checked!==undefined?{checked:old.data().checked}:{})});tx.set(r,next);return next;});let failed=0,updated=0;try{({failed,updated}=await syncGuideNote({db,f},t,k,d));}catch{failed=1;}return {...d,syncFailed:failed,syncUpdated:updated};},
+ // Offline edit: the existing trip/group/note transaction remains the authority.
+ // Identical content at the expected next revision confirms content, not authorship.
+ async syncOfflineNote(t,k,input,baseRev,expectedUid,{verifyOnly=false,allowPublish=false}={}){
+  if(!Number.isSafeInteger(baseRev)||baseRev<0||baseRev>=2147483647)throw offlineError('메모 수정 기준을 확인하세요.','conflict');
+  const desired=guideNoteData({memo:input?.memo,photos:input?.photos,rev:baseRev+1,...(input?.checked!==undefined?{checked:input.checked}:{})});
+  const u=await session();
+  if(!expectedUid||u.uid!==expectedUid||!['master','member'].includes(u.role))throw offlineError('같은 계정으로 로그인해 주세요.','permission-denied');
+  const r=ref(t,k),tripRef=db.doc(f,'trips',t);
+  async function access(get){
+   const trip=await get(tripRef);
+   if(!trip.exists()||trip.data().archived===true)throw offlineError('여행 이용 권한을 확인해 주세요.','permission-denied');
+   const group=await get(db.doc(f,'groups',trip.data().groupId));
+   if(!group.exists()||!canWriteGuide(u,group.data())||(u.role!=='master'&&!inMemberGroup(u,trip.data().groupId)))throw offlineError('마스터 또는 해당 그룹대표만 수정할 수 있습니다.','permission-denied');
+   return {trip:trip.data(),group:group.data()};
+  }
+  if(verifyOnly){
+   await access(r=>db.getDocFromServer(r));
+   const old=await db.getDocFromServer(r);
+   if(!old.exists()||(old.data().rev===baseRev))return {status:'missing',recordId:k};
+   const current=guideNoteData(old.data());
+   if(!sameNoteContent(current,desired))throw offlineError('다른 변경이 있습니다. 기존 메모를 확인해 주세요.','conflict');
+   return {status:'confirmed',recordId:k,sharePending:current.published===true};
+  }
+  const next=await db.runTransaction(f,async tx=>{
+   const {trip,group}=await access(r=>tx.get(r));
+   const old=await tx.get(r);
+   if(trip.status==='여행완료'&&u.role!=='master')throw offlineError('완료된 여행은 수정할 수 없습니다.','failed-precondition');
+   if((old.exists()?old.data().rev:0)!==baseRev)throw offlineError('다른 기기에서 메모를 수정했습니다. 기존 기록은 그대로 둡니다.','conflict');
+   const published=u.role!=='master'||group.masterParticipates===true||old.data()?.published===true;
+   if(published&&!allowPublish)throw offlineError('초대 참가자에게도 보일 수 있는 메모입니다. 공유 동의가 필요합니다.','publication-consent');
+   const d=guideNoteData({...desired,published,...(desired.checked===undefined&&old.data()?.checked!==undefined?{checked:old.data().checked}:{})});
+   tx.set(r,d);return d;
+  });
+  // Once a transaction resolves, any failed read is uncertain rather than a failed write.
+  let current;
+  try{const saved=await db.getDocFromServer(r);if(!saved.exists())throw Error('missing');current=guideNoteData(saved.data());}
+  catch{throw offlineError('메모 저장 결과를 아직 확인하지 못했습니다.','unavailable');}
+  if(JSON.stringify(current)!==JSON.stringify(next))throw offlineError('저장 이후 메모가 변경되었습니다. 확인이 필요합니다.','conflict');
+  let sharePending=false;
+  if(next.published){try{const result=await syncGuideNote({db,f},t,k,next);sharePending=result.failed>0;}catch{sharePending=true;}}
+  return {status:'confirmed',recordId:k,sharePending};
+ },
  async retryShare(t,k){const u=await session(),trip=await db.getDocFromServer(db.doc(f,'trips',t));if(!trip.exists())throw Error('여행 없음');const group=await db.getDocFromServer(db.doc(f,'groups',trip.data().groupId));if(!canWriteGuide(u,group.data()))throw Error('공유 갱신 권한 없음');const row=await db.getDocFromServer(ref(t,k));return row.exists()?syncGuideNote({db,f},t,k,guideNoteData(row.data())):{failed:0};}};
 }
 const add=(p,tag,text)=>{const e=document.createElement(tag);if(text!==undefined)e.textContent=text;p.append(e);return e;};
