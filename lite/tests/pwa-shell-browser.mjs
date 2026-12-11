@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url';
 const root=new URL('../',import.meta.url);
 const allowed=new Map([['/lite/index.html','index.html'],['/lite/offline.html','offline.html'],['/lite/sw.mjs','sw.mjs'],['/lite/src/pwa-shell.mjs','src/pwa-shell.mjs'],['/lite/src/offline-policy.mjs','src/offline-policy.mjs'],['/lite/src/offline-store.mjs','src/offline-store.mjs'],['/lite/src/offline-view.mjs','src/offline-view.mjs'],['/lite/src/offline-prepare.mjs','src/offline-prepare.mjs'],['/lite/manifest.webmanifest','manifest.webmanifest'],['/lite/icons/tripoh-192.png','icons/tripoh-192.png'],['/lite/icons/tripoh-512.png','icons/tripoh-512.png']]);
 for(const n of ["offline-expense-ui","offline-queue","travel-store","guide-notes","core","trip-watch","media-store","ui-icons"])allowed.set('/lite/src/'+n+'.mjs','src/'+n+'.mjs');
+allowed.set('/lite/src/friendly-dialog.mjs','src/friendly-dialog.mjs');
 let outage=false;
 const server=createServer(async(req,res)=>{
  if(outage){req.socket.destroy();return;}
@@ -27,6 +28,14 @@ try{
  await page.waitForFunction(()=>document.querySelector('#pwaState').textContent.includes('기본 오프라인 화면 준비 완료'));
  assert.match(await page.locator('#pwaState').textContent(),/여행별 자료 준비 필요/);
  await page.evaluate(()=>fetch('./private-data'));
+ // Friendly dialog: detailed help, safe default, explicit action, no record mutation.
+ await page.evaluate(async()=>{const {confirmPendingLogout}=await import('./src/friendly-dialog.mjs');window.__pendingLogoutDecision=confirmPendingLogout(3);});
+ await page.getByRole('dialog').getByText(/여행 기록이 3건/).waitFor();
+ await page.getByText('왜 저장 확인이 필요한가요?',{exact:true}).click();
+ await page.getByText(/공용 여행 노트에 옮겨 적는다고/).waitFor();
+ await page.getByRole('button',{name:'계속 사용하기'}).click();assert.equal(await page.evaluate(()=>window.__pendingLogoutDecision),false);
+ await page.evaluate(async()=>{const {confirmPendingLogout}=await import('./src/friendly-dialog.mjs');window.__pendingLogoutDecision=confirmPendingLogout(2);});
+ await page.getByRole('button',{name:'기록을 보관하고 로그아웃'}).click();assert.equal(await page.evaluate(()=>window.__pendingLogoutDecision),true);
  // Real IndexedDB, fixture data only; no auth or production server calls.
  const saved=await page.evaluate(async()=>{
   const store=await import('./src/offline-store.mjs');
