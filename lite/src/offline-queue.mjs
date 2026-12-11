@@ -3,7 +3,7 @@
 // Scope is a local partition, not proof of authentication.
 import {snapshotScopeKey} from './offline-policy.mjs';
 import {expenseData} from './travel-store.mjs';
-import {guideNoteData} from './guide-notes.mjs';
+import {guideNoteData,validGuideKey} from './guide-notes.mjs';
 const DB='tripoh-outbox-v1',STORE='operations';
 const validId=v=>typeof v==='string'&&/^[A-Za-z0-9_-]{1,128}$/.test(v);
 const ensure=(ok,msg)=>{if(!ok)throw Error(msg);};
@@ -17,7 +17,7 @@ export function makeDraft(scope,input,{now=Date.now(),opId=crypto.randomUUID()}=
   const {authorMemberId,...fields}=expenseData(input.payload,'local-draft');
   payload=fields;recordId=opId;
  }else if(input?.kind==='guide-note-edit'){
-  ensure(validId(input.recordId)&&Number.isSafeInteger(input.baseRev)&&input.baseRev>=0&&input.baseRev<2147483647,'메모 기준 버전 확인');
+  ensure(validGuideKey(input.recordId)&&Number.isSafeInteger(input.baseRev)&&input.baseRev>=0&&input.baseRev<2147483647,'메모 기준 버전 확인');
   const validated=guideNoteData({memo:input.payload?.memo,photos:input.payload?.photos,rev:input.baseRev+1,...(input.payload?.checked!==undefined?{checked:input.payload.checked}:{})});
   const {rev,...fields}=validated;payload=fields;recordId=input.recordId;
  }else throw Error('지원하지 않는 오프라인 작업');
