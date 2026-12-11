@@ -1,6 +1,6 @@
 // V45.1: device-local, scoped snapshot repository. Not a login or authorization provider.
 // Only trusted online UI adapters may call prepare; no enumeration or automatic cross-user fallback.
-import {buildSnapshot,checkSnapshot,snapshotScopeKey,projectOfflineFields} from './offline-policy.mjs';
+import {buildSnapshot,checkSnapshot,snapshotScopeKey,projectOfflineFields,OFFLINE_WINDOW_MS} from './offline-policy.mjs';
 const DB='tripoh-offline-v1', STORE='snapshots';
 function openDb(){
  return new Promise((resolve,reject)=>{
@@ -67,26 +67,53 @@ export async function lockOfflineSnapshot(scope){
 // An online session transition starts by closing the selection, then only a verified
 // adapter may prepare/select a snapshot using the returned generation.
 const DEVICE='@active-device-v1';
-export async function beginOfflineDeviceSession(){
+const notify=()=>{try{localStorage.setItem('tripoh-offline-selection-change',crypto.randomUUID());}catch{}};
+const changed=async p=>{const v=await p;notify();return v;};
+export async function beginOfflineDeviceSession({preserve=false}={}){
  const generation=crypto.randomUUID();
- return transact((os,result,fail)=>get(os,DEVICE,device=>{if(device?.scope)os.delete(snapshotScopeKey(device.scope));os.put({key:DEVICE,generation,scope:null});result(generation);},fail));
+ return changed(transact((os,result,fail)=>get(os,DEVICE,device=>{
+  if(!preserve&&device?.scope)os.delete(snapshotScopeKey(device.scope));
+  os.put(preserve&&device?.scope?{...device,key:DEVICE,generation,suspended:true}:{key:DEVICE,generation,scope:null});result(generation);
+ },fail)));
+}
+export async function pendingOfflineSelection(generation){
+ return transact((os,result,fail)=>get(os,DEVICE,device=>{result(device?.generation===generation&&device.scope?{scope:device.scope,guestBinding:device.guestBinding??null,guestVersion:device.guestVersion??null}:null);},fail));
+}
+export async function renewActiveOfflineSnapshot({generation,scope,now,guestBinding=null,guestVersion=null}){
+ const key=snapshotScopeKey(scope);
+ return changed(transact((os,result,fail)=>get(os,DEVICE,device=>{
+  if(device?.generation!==generation||!device.scope||snapshotScopeKey(device.scope)!==key)throw Error('기기 또는 여행이 변경되었습니다.');
+  if(scope.kind==='guest'&&(!guestBinding||!guestVersion||device.guestBinding!==guestBinding||device.guestVersion!==guestVersion))throw Error('공개 자료가 변경되었습니다. 다시 준비하세요.');
+  get(os,key,stored=>{
+   if(!stored||stored.locked||!Number.isSafeInteger(now)||now<stored.lastObservedAt||now<stored.authorizedAt){result({ok:false,reason:'refresh-required'});return;}
+   // Server-verified renewal of authorization, not of downloaded data freshness.
+   // An explicitly earlier authorization end must not be extended by this path.
+   if(stored.expiresAt<stored.authorizedAt+OFFLINE_WINDOW_MS){result({ok:false,reason:'refresh-required'});return;}
+   const candidate={...stored,authorizedAt:now,expiresAt:now+OFFLINE_WINDOW_MS,lastObservedAt:now,downloadedAt:stored.downloadedAt??stored.authorizedAt};
+   if(!checkSnapshot(candidate,scope,now).ok){result({ok:false,reason:'refresh-required'});return;}
+   os.put(candidate);os.put({...device,suspended:false});result({ok:true,expiresAt:candidate.expiresAt,downloadedAt:candidate.downloadedAt});
+  },fail);
+ },fail)));
 }
 export async function prepareActiveOfflineSnapshot(args,generation){
- const snapshot=buildSnapshot(args);
+ const snapshot={...buildSnapshot(args),downloadedAt:args.now};
+ const guestBinding=args.scope.kind==='guest'?args.guestBinding??null:null,guestVersion=args.scope.kind==='guest'?args.guestVersion??null:null;
+ if((guestBinding!==null&&!/^[a-f0-9]{64}$/.test(guestBinding))||(guestVersion!==null&&!/^[a-f0-9]{64}$/.test(guestVersion)))throw Error('초대 자료 식별 확인');
  if(typeof generation!=='string'||!generation)throw Error('기기 이용 범위 확인');
- return transact((os,result,fail)=>get(os,DEVICE,device=>{
+ return changed(transact((os,result,fail)=>get(os,DEVICE,device=>{
   if(device?.generation!==generation)throw Error('사용자가 변경되었습니다. 다시 확인하세요.');
   get(os,snapshot.key,old=>{
    if(old&&(snapshot.authorizedAt<old.authorizedAt||snapshot.lastObservedAt<old.lastObservedAt))throw Error('이전 자료로 덮어쓸 수 없습니다.');
    if(device.scope&&snapshotScopeKey(device.scope)!==snapshot.key)os.delete(snapshotScopeKey(device.scope));
-   os.put(snapshot);os.put({...device,scope:snapshot.scope});
+   os.put(snapshot);os.put({...device,scope:snapshot.scope,suspended:false,guestBinding,guestVersion});
    result({expiresAt:snapshot.expiresAt,key:snapshot.key});
   },fail);
- },fail));
+ },fail)));
 }
 export async function readActiveOfflineSnapshot(now){
  return transact((os,result,fail)=>get(os,DEVICE,device=>{
   if(!device?.scope){result({ok:false,reason:'no-selection'});return;}
+  if(device.suspended===true){result({ok:false,reason:'revalidation-required'});return;}
   const key=snapshotScopeKey(device.scope);
   get(os,key,stored=>{
    if(!stored||stored.locked){result({ok:false,reason:stored?'locked':'missing'});return;}
@@ -97,13 +124,13 @@ export async function readActiveOfflineSnapshot(now){
    }
    const payload=projectOfflineFields(stored.payload);
    os.put({...stored,lastObservedAt:now});
-   result({...check,payload,authorizedAt:stored.authorizedAt,expiresAt:stored.expiresAt,kind:device.scope.kind});
+   result({...check,payload,authorizedAt:stored.authorizedAt,expiresAt:stored.expiresAt,downloadedAt:stored.downloadedAt??stored.authorizedAt,kind:device.scope.kind});
   },fail);
  },fail));
 }
 export async function forgetActiveOfflineSnapshot(){
- return transact((os,result,fail)=>get(os,DEVICE,device=>{
+ return changed(transact((os,result,fail)=>get(os,DEVICE,device=>{
   if(device?.scope)os.delete(snapshotScopeKey(device.scope));
   os.put({key:DEVICE,generation:crypto.randomUUID(),scope:null});result(true);
- },fail));
+ },fail)));
 }

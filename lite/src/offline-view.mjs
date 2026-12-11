@@ -20,7 +20,7 @@ async function display(){
   if(stamp!==seq||blockedLink()||document.hidden)return;
   if(!value.ok){status.textContent='이용 가능한 저장 자료가 없습니다. 온라인에서 권한을 확인하고 여행 자료를 다시 준비하세요. ('+value.reason+')';return;}
   const p=value.payload;
-  status.textContent='저장 자료 · 읽기 전용 · 마지막 확인 '+new Date(value.authorizedAt).toLocaleString('ko-KR')+' · 이용 기한 '+new Date(value.expiresAt).toLocaleString('ko-KR');
+  status.textContent='저장 자료 · 읽기 전용 · 마지막 확인 '+new Date(value.authorizedAt).toLocaleString('ko-KR')+' · 자료 다운로드 '+new Date(value.downloadedAt).toLocaleString('ko-KR')+' · 이용 기한 '+new Date(value.expiresAt).toLocaleString('ko-KR');
   add(content,'h2',p.trip.name);add(content,'p',[p.trip.region,p.trip.start,p.trip.end].filter(Boolean).join(' · '));
   add(content,'h3','일정');
   for(const row of p.schedules){const a=add(content,'article');add(a,'strong',[row.day===null?'':row.day+'일차',row.time,row.place].filter(Boolean).join(' · '));add(a,'p',row.category);for(const value of [row.address,row.phone,row.memo])if(value)add(a,'p',value);}
@@ -38,6 +38,8 @@ forget.onclick=async()=>{
  if(blockedLink()||!confirm('현재 기기의 저장 여행 자료만 삭제합니다. Firebase 원본은 삭제되지 않습니다. 삭제할까요?'))return;
  hide();try{await forgetActiveOfflineSnapshot();status.textContent='기기의 선택 여행 자료를 삭제했습니다.';}catch{status.textContent='기기 자료 삭제 실패. 다시 확인하세요.';}
 };
+window.addEventListener('storage',e=>{if(e.key==='tripoh-offline-selection-change'){hide();status.textContent='저장 자료 또는 이용자가 변경되었습니다. 다시 확인하세요.';}});
+window.addEventListener('online',()=>{hide();status.textContent='인터넷 연결이 감지되었습니다. 온라인 화면에서 권한을 다시 확인하세요.';});
 window.addEventListener('hashchange',checkLink);
 window.addEventListener('pagehide',hide);
 document.addEventListener('visibilitychange',()=>{if(document.hidden){hide();status.textContent='저장 자료 보기 버튼을 다시 눌러 주세요.';}});

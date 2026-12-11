@@ -24,7 +24,7 @@ try{
  const page=await context.newPage();
  await page.goto(url+'index.html');
  await page.waitForFunction(()=>document.querySelector('#pwaState').textContent.includes('기본 오프라인 화면 준비 완료'));
- assert.match(await page.locator('#pwaState').textContent(),/여행 자료 저장 미지원/);
+ assert.match(await page.locator('#pwaState').textContent(),/여행별 자료 준비 필요/);
  await page.evaluate(()=>fetch('./private-data'));
  // Real IndexedDB, fixture data only; no auth or production server calls.
  const saved=await page.evaluate(async()=>{
@@ -54,7 +54,35 @@ try{
  await page.evaluate(async()=>{const s=await import('./src/offline-store.mjs');const now=Date.now();const scope={projectId:'demo-tripoh-lite',kind:'member',localId:'member-fixture',tripId:'active-trip'};const data={trip:{name:'오프라인 열람 시험 여행'},schedules:[{day:1,place:'공항 일정'}],notices:[{title:'안내',body:'가상 공지'}],photos:[]};const old=await s.beginOfflineDeviceSession();const generation=await s.beginOfflineDeviceSession();let rejected=false;try{await s.prepareActiveOfflineSnapshot({scope,now,authorizedAt:now,serverAuthorized:true,data},old);}catch{rejected=true;}if(!rejected)throw Error('stale device session accepted');await s.prepareActiveOfflineSnapshot({scope,now,authorizedAt:now,serverAuthorized:true,data},generation);});
  // Exercise server-verified preparation with fixture-only API, not real Firebase.
  await page.evaluate(async()=>{const {createOfflinePreparation}=await import('./src/offline-prepare.mjs');const g={active:true,acceptedAt:1,shareToken:'never-store-bearer',participantId:'never-store-participant'};const manifest={active:true,schema:2,trip:{name:'오프라인 열람 시험 여행'},schedules:[{day:1,place:'공항 일정',memo:'do-not-show-private'}],notices:[],photoKeys:[]};const api={guests:{load:async()=>g},readShare:async()=>manifest,readGuideNotes:async()=>[{id:'private',published:false,memo:'do-not-show',photos:[]},{id:'public',published:true,memo:'공유 메모',photos:[]}],readPhotos:async()=>[]};const p=createOfflinePreparation({api,projectId:'demo-tripoh-lite'});await p.reset();await p.guest('never-store-invite');const s=await import('./src/offline-store.mjs');const result=await s.readActiveOfflineSnapshot(Date.now());if(result.kind!=='guest'||result.payload.notes.length!==1||JSON.stringify(result).includes('never-store')||JSON.stringify(result).includes('do-not-show'))throw Error('guest projection');});
- const keys=await page.evaluate(async()=>{const c=await caches.open('tripoh-pwa-shell:/lite/:v45-3');return (await c.keys()).map(x=>new URL(x.url).pathname).sort();});
+ // V45.4: actual local DB, current server-authorization fixtures; no production reads.
+ await page.evaluate(async()=>{
+  const store=await import('./src/offline-store.mjs?online=v45-4');
+  const {createOfflinePreparation}=await import('./src/offline-prepare.mjs');
+  const scope={projectId:'demo-tripoh-lite',kind:'member',localId:'same-user',tripId:'same-trip'};
+  const gen=await store.beginOfflineDeviceSession();const now=Date.now()-1000;
+  await store.prepareActiveOfflineSnapshot({scope,now,authorizedAt:now,serverAuthorized:true,data:{trip:{name:'member-snapshot'},schedules:[],notices:[],photos:[]}},gen);
+  let uid='same-user',allow=true,calls=0;
+  const api={session:async()=>({uid}),travel:{getTripAccess:async id=>{calls++;if(!allow)throw Object.assign(Error('denied'),{code:'permission-denied'});return {id};}}};
+  const p=createOfflinePreparation({api,projectId:scope.projectId});
+  await p.reset({preserve:true});
+  if((await store.readActiveOfflineSnapshot(Date.now())).reason!=='revalidation-required')throw Error('not suspended');
+  const ok=await p.resumeMember(uid);
+  if(!ok.ok||ok.downloadedAt!==now||ok.expiresAt<=now+7*86400000||calls!==1)throw Error('member renewal');
+  if((await store.readActiveOfflineSnapshot(Date.now())).payload.trip.name!=='member-snapshot')throw Error('data lost');
+  await p.reset({preserve:true});allow=false;await p.resumeMember(uid);
+  if((await store.readActiveOfflineSnapshot(Date.now())).ok)throw Error('revoked data visible');
+  const g={active:true,acceptedAt:1,shareToken:'never-store-bearer',participantId:'never-store-participant'};
+  const m={active:true,schema:2,trip:{name:'오프라인 열람 시험 여행'},schedules:[{day:1,place:'공항 일정'}],notices:[],photoKeys:[]};
+  let photoReads=0;
+  const guestApi={guests:{load:async()=>g},readShare:async()=>m,readGuideNotes:async()=>[],readPhotos:async()=>{photoReads++;return [];}};
+  const gp=createOfflinePreparation({api:guestApi,projectId:scope.projectId});
+  await gp.reset();await gp.guest('never-store-invite');await gp.reset({preserve:true});
+  if(!(await gp.resumeGuest('never-store-invite')).ok||photoReads!==1)throw Error('guest renewal fetched photos');
+  await gp.reset({preserve:true});m.notices=[{title:'changed'}];await gp.resumeGuest('never-store-invite');
+  if((await store.readActiveOfflineSnapshot(Date.now())).ok)throw Error('stale guest share visible');
+  await gp.guest('never-store-invite');
+ });
+ const keys=await page.evaluate(async()=>{const c=await caches.open('tripoh-pwa-shell:/lite/:v45-4');return (await c.keys()).map(x=>new URL(x.url).pathname).sort();});
  assert.deepEqual(keys,['/lite/icons/tripoh-192.png','/lite/icons/tripoh-512.png','/lite/manifest.webmanifest','/lite/offline.html','/lite/src/offline-policy.mjs','/lite/src/offline-store.mjs','/lite/src/offline-view.mjs']);
  // Playwright context offline does not reliably disable Service Worker fetches.
  // Simulate a real unreachable origin as well; no offline response is mocked.

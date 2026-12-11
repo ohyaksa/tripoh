@@ -18,10 +18,10 @@ install.addEventListener('click',async()=>{
 guidance();
 async function readiness(){
  try{
-  const name='tripoh-pwa-shell:'+new URL('./',location.href).pathname+':v45-3';
+  const name='tripoh-pwa-shell:'+new URL('./',location.href).pathname+':v45-4';
   const url=new URL('./offline.html',location.href).href;
   const ready=!!navigator.serviceWorker.controller&&await caches.has(name)&&!!await caches.match(url,{cacheName:name});
-  state.textContent=ready?'기본 오프라인 화면 준비 완료 · 여행 자료 저장 미지원':'기본 오프라인 화면 준비 중 · 여행 자료 저장 미지원';
+  state.textContent=ready?'기본 오프라인 화면 준비 완료 · 여행별 자료 준비 필요':'기본 오프라인 화면 준비 중 · 여행별 자료 준비 필요';
  }catch{state.textContent='오프라인 저장 확인 불가 · 온라인 이용 가능';}
 }
 if(!isSecureContext||!('serviceWorker' in navigator)||!('caches' in window)){

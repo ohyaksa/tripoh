@@ -1,25 +1,29 @@
 // V45.3: Server-verified preparation, local IndexedDB only.
-import {beginOfflineDeviceSession,prepareActiveOfflineSnapshot,forgetActiveOfflineSnapshot} from './offline-store.mjs';
+import {beginOfflineDeviceSession,prepareActiveOfflineSnapshot,forgetActiveOfflineSnapshot,pendingOfflineSelection,renewActiveOfflineSnapshot} from './offline-store.mjs?online=v45-4';
 const validId=v=>typeof v==='string'&&/^[A-Za-z0-9_-]{1,128}$/.test(v);
 const check=(ok,message)=>{if(!ok)throw Error(message);};
 const denied=message=>Object.assign(Error(message),{offlineDenied:true});
+const digest=async value=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(JSON.stringify(value))))).map(x=>x.toString(16).padStart(2,'0')).join('');
+// Non-bearer participant ID only, never hash/store the invite or share token itself.
+const binding=async g=>{check(validId(g.participantId),'초대 참가자 식별 확인');return digest(['tripoh-guest-v1',g.participantId]);};
+const version=async (m,notes)=>digest([m.trip,m.schedules,m.notices,m.photoKeys??[],notes.filter(n=>n.published===true).map(n=>({id:n.id,memo:n.memo,photos:n.photos,rev:n.rev,checked:n.checked})).sort((a,b)=>String(a.id).localeCompare(String(b.id)))]);
 export function createOfflinePreparation({api,projectId}){
  let generation=null,epoch=0,busy=false;
  const enabled=validId(projectId);
- async function reset(){
+ async function reset({preserve=false}={}){
   const n=++epoch;generation=null;
   if(!enabled)return false;
-  try{const g=await beginOfflineDeviceSession();if(n===epoch)generation=g;return n===epoch;}catch{return false;}
+  try{const g=await beginOfflineDeviceSession({preserve});if(n===epoch)generation=g;return n===epoch;}catch{return false;}
  }
  async function prepare(kind,active,load){
   check(enabled&&generation,'기기 저장 준비가 되지 않았습니다.');
   check(!busy,'기존 다운로드가 진행 중입니다.');
   const n=epoch,g=generation;busy=true;
   try{
-   const {scope,data}=await load();
+   const {scope,data,guestBinding,guestVersion}=await load();
    check(n===epoch&&generation===g&&active(),'사용자 또는 여행이 변경되었습니다. 다시 확인하세요.');
    const now=Date.now();
-   return await prepareActiveOfflineSnapshot({scope,now,authorizedAt:now,serverAuthorized:true,guestAccepted:kind==='guest',data},g);
+   return await prepareActiveOfflineSnapshot({scope,now,authorizedAt:now,serverAuthorized:true,guestAccepted:kind==='guest',data,guestBinding,guestVersion},g);
   }catch(e){
    if(n===epoch&&(e?.code==='permission-denied'||e?.code==='unauthenticated'||e?.offlineDenied===true))await reset();
    throw e;
@@ -27,6 +31,39 @@ export function createOfflinePreparation({api,projectId}){
  }
  return {
   enabled,reset,
+  async signedOut(){if(!generation)return;const n=epoch;const p=await pendingOfflineSelection(generation);if(n===epoch&&p?.scope.kind==='member')await reset();},
+  async resumeMember(uid,active=()=>true){
+   if(!enabled||!generation||!validId(uid))return {ok:false};
+   const n=epoch,g=generation;
+   const pending=await pendingOfflineSelection(g);
+   if(!pending)return {ok:false};
+   const s=pending.scope;
+   if(s.projectId!==projectId||s.kind!=='member'||s.localId!==uid){if(n===epoch)await reset();return {ok:false};}
+   try{
+    const who=await api.session();if(who.uid!==uid)throw denied('로그인 사용자가 변경되었습니다.');
+    const trip=await (api.travel.getTripAccess?api.travel.getTripAccess(s.tripId):api.travel.getTrip(s.tripId).then(v=>v.trip));if(trip.id!==s.tripId||trip.archived===true)throw denied('여행 권한 확인 필요');
+    if(n!==epoch||g!==generation||!active())return {ok:false};
+    return await renewActiveOfflineSnapshot({generation:g,scope:s,now:Date.now()});
+   }catch(e){if(n===epoch&&(e?.code==='permission-denied'||e?.code==='unauthenticated'||e?.offlineDenied===true))await reset();return {ok:false};}
+  },
+  async resumeGuest(inviteKey,active=()=>true){
+   if(!enabled||!generation)return {ok:false};
+   const n=epoch,generationAtStart=generation;
+   const pending=await pendingOfflineSelection(generationAtStart);
+   if(!pending)return {ok:false};
+   if(pending.scope.projectId!==projectId||pending.scope.kind!=='guest'||!pending.guestBinding){if(n===epoch)await reset();return {ok:false};}
+   try{
+    const g=await api.guests.load(inviteKey);
+    if(!g.active||!g.acceptedAt||await binding(g)!==pending.guestBinding)throw denied('초대 참가자가 변경되었습니다.');
+    const m=await api.readShare(g.shareToken);if(!m?.active||m.schema!==2)throw denied('공유 권한 확인 필요');
+    const notes=await api.readGuideNotes(g.shareToken),v=await version(m,notes);
+    const after=await api.guests.load(inviteKey);if(!after.active||!after.acceptedAt||after.shareToken!==g.shareToken||after.participantId!==g.participantId)throw denied('초대 권한 변경');
+    const latest=await api.readShare(g.shareToken);if(!latest?.active||latest.schema!==2||await version(latest,notes)!==v)throw denied('공유 자료가 변경되었습니다. 다시 준비하세요.');
+    if(n!==epoch||generationAtStart!==generation||!active())return {ok:false};
+    if(v!==pending.guestVersion){await reset();return {ok:false,reason:'changed'};}
+    return await renewActiveOfflineSnapshot({generation:generationAtStart,scope:pending.scope,now:Date.now(),guestBinding:pending.guestBinding,guestVersion:v});
+   }catch(e){if(n===epoch&&(e?.code==='permission-denied'||e?.code==='unauthenticated'||e?.offlineDenied===true))await reset();return {ok:false};}
+  },
   async forget(){epoch++;generation=null;if(enabled)await forgetActiveOfflineSnapshot();},
   async member(uid,tripId,active=()=>true){
    check(validId(uid)&&validId(tripId),'회원 또는 여행 확인 필요');
@@ -62,7 +99,7 @@ export function createOfflinePreparation({api,projectId}){
     if(!final?.active||final.schema!==2||['photoKeys','trip','schedules','notices'].some(k=>JSON.stringify(final[k])!==JSON.stringify(manifest[k])))throw denied('공유 자료가 변경되었습니다. 다시 다운로드하세요.');
     // Explicit public projection only. No bearer tokens, guest identifiers or private fields.
     const schedules=manifest.schedules.map(s=>({day:s.day,time:s.time,place:s.place,category:s.category}));
-    return {scope:{projectId,kind:'guest',localId:crypto.randomUUID(),tripId:crypto.randomUUID()},data:{trip:manifest.trip,schedules,notices:manifest.notices,notes:notes.filter(n=>n.published===true),photos}};
+    return {scope:{projectId,kind:'guest',localId:crypto.randomUUID(),tripId:crypto.randomUUID()},guestBinding:await binding(g),guestVersion:await version(manifest,notes),data:{trip:manifest.trip,schedules,notices:manifest.notices,notes:notes.filter(n=>n.published===true),photos}};
    });
   }
  };
@@ -70,7 +107,7 @@ export function createOfflinePreparation({api,projectId}){
 export function mountOfflinePreparation(root,load,{active=()=>true}={}){
  const box=document.createElement('details');box.className='offline-preparation';root.append(box);
  const summary=document.createElement('summary');summary.textContent='PWA 오프라인 여행 자료';box.append(summary);
- const help=document.createElement('p');help.textContent='인터넷에 연결된 상태에서 자료를 준비합니다. 기기 잠금을 사용하세요. 한 개의 여행을 선택할 수 있으며, 온라인에서 다시 접속하면 권한 확인 후 다시 준비해야 합니다. 일정 사진은 현재 최대 100장입니다.';box.append(help);
+ const help=document.createElement('p');help.textContent='인터넷에 연결된 상태에서 자료를 준비합니다. 기기 잠금을 사용하세요. 한 개의 여행을 선택할 수 있습니다. 동일 사용자의 재접속 시 권한을 다시 확인합니다. 변경된 자료는 다시 저장하세요. 일정 사진은 현재 최대 100장입니다.';box.append(help);
  const button=document.createElement('button');button.type='button';button.textContent='이 여행 오프라인 저장';box.append(button);
  const status=document.createElement('small');status.setAttribute('role','status');box.append(status);
  button.onclick=async()=>{
