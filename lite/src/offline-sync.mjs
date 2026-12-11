@@ -1,5 +1,5 @@
-// V46.2: explicit one-operation server synchronization, expense-create only.
-// No background execution or automatic retry. UID/project and scope checked before writes.
+// V46.7: verified single-operation synchronization. Automatic orchestration is expense-only.
+// No background execution or blind retry. UID/project and scope checked before writes.
 import {listDrafts,transitionDraft} from './offline-queue.mjs';
 import {snapshotScopeKey} from './offline-policy.mjs';
 const denied=e=>['permission-denied','unauthenticated','failed-precondition'].includes(e?.code);
@@ -40,16 +40,16 @@ export function createOfflineSync({api,projectId,queue={listDrafts,transitionDra
    if(row.state!=='uncertain')throw Error('저장 확인이 필요한 메모만 조회할 수 있습니다.');
    let result;
    try{result=await api.guideNotes.syncOfflineNote(scope.tripId,row.recordId,row.payload,row.baseRev,scope.localId,{verifyOnly:true});}
-   catch(e){const state=classification(e);return state==='uncertain'?row:queue.transitionDraft(scope,opId,state,{expectedState:'uncertain'});}
+   catch(e){const state=classification(e);return state==='conflict'?queue.transitionDraft(scope,opId,state,{expectedState:'uncertain'}):row;}
    if(result?.status!=='confirmed'||result.recordId!==row.recordId)return row;
    return finish(scope,row,'uncertain',result);
   },
-  async sendExpense(scope,opId){
+  async sendExpense(scope,opId,{active=()=>true}={}){
    const row=await getRow(scope,opId);
-   if(row.state!=='queued')throw Error('대기 중인 작업만 전송 가능합니다.');
+   if(row.state!=='queued'||!active())throw Error('대기 중인 작업 및 현재 이용 범위를 확인하세요.');
    await queue.transitionDraft(scope,opId,'sending',{expectedState:'queued'});
    let result;
-   try{result=await api.travel.syncNewExpense(scope.tripId,row.payload,row.recordId,scope.localId);}
+   try{if(!active())throw Object.assign(Error('자동 저장이 중지되었습니다.'),{code:'unavailable'});result=await api.travel.syncNewExpense(scope.tripId,row.payload,row.recordId,scope.localId,{active});}
    catch(e){return queue.transitionDraft(scope,opId,classification(e),{expectedState:'sending'});}
    // Keep "sending" on local persistence failure; reconcile on next explicit action.
    if(result?.status!=='confirmed'||result.recordId!==row.recordId)return queue.transitionDraft(scope,opId,'uncertain',{expectedState:'sending'});
@@ -61,7 +61,7 @@ export function createOfflineSync({api,projectId,queue={listDrafts,transitionDra
    if(row.state!=='uncertain')throw Error('저장 결과 미확인 작업만 조회할 수 있습니다.');
    let result;
    try{result=await api.travel.syncNewExpense(scope.tripId,row.payload,row.recordId,scope.localId,{verifyOnly:true});}
-   catch(e){const state=classification(e);return state==='uncertain'?row:queue.transitionDraft(scope,opId,state,{expectedState:'uncertain'});}
+   catch(e){const state=classification(e);return state==='conflict'?queue.transitionDraft(scope,opId,state,{expectedState:'uncertain'}):row;}
    // Missing remains uncertain; never auto-replay, because a previous request could commit late.
    if(result?.status!=='confirmed'||result.recordId!==row.recordId)return row;
    return finish(scope,row,'uncertain',result);

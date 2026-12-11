@@ -70,3 +70,9 @@ export async function countPendingForMember(projectId,uid){
  ensure(validId(projectId)&&validId(uid),'회원 범위 확인');
  return txn((s,done,fail)=>{let count=0;const r=s.openCursor();r.onsuccess=()=>{try{const c=r.result;if(!c){done(count);return;}const row=c.value;const p=JSON.parse(row.partition);if(p[0]===projectId&&p[1]==='member'&&p[2]===uid&&!['confirmed','discarded'].includes(row.state))count++;c.continue();}catch(e){fail(e);}};});
 }
+
+// Metadata only: discover this verified owner's trips with auto-eligible expense drafts.
+export async function pendingExpenseScopes(projectId,uid){
+ ensure(validId(projectId)&&validId(uid),'회원 범위 확인');
+ return txn((s,done,fail)=>{const trips=new Set(),r=s.openCursor();r.onsuccess=()=>{try{const c=r.result;if(!c){done([...trips].sort().map(tripId=>({projectId,kind:'member',localId:uid,tripId})));return;}const row=c.value,p=JSON.parse(row.partition);if(p[0]===projectId&&p[1]==='member'&&p[2]===uid&&validId(p[3])&&row.kind==='expense-create'&&['queued','uncertain'].includes(row.state))trips.add(p[3]);c.continue();}catch(e){fail(e);}};});
+}

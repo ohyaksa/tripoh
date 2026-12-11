@@ -5,7 +5,7 @@ import {createOfflineSync} from './offline-sync.mjs';
 const add=(p,t,v)=>{const e=document.createElement(t);if(v!==undefined)e.textContent=v;p.append(e);return e;};
 const labels={queued:'미전송',sending:'전송 결과 확인 필요',uncertain:'저장 미확인',conflict:'충돌',rejected:'권한 또는 입력 확인 필요',confirmed:'서버 저장 확인',discarded:'취소'};
 export function mountOfflineSyncPanel(root,{api,scope,active=()=>true}){
- const d=add(root,'details');add(d,'summary','오프라인 미전송 지출·메모');const info=add(d,'p','기기에 보관한 여행 기록을 함께 보는 여행 노트에 추가하거나 저장을 확인합니다.');const out=add(d,'div');const status=add(d,'small');status.setAttribute('role','status');
+ const d=add(root,'details');add(d,'summary','오프라인 미전송 지출·메모');const info=add(d,'p','지출은 같은 계정으로 온라인 이용할 때 자동 저장됩니다. 메모와 사진은 확인 후 추가합니다. 저장 확인이 필요한 자료는 여기에서 확인하세요.');const out=add(d,'div');const status=add(d,'small');status.setAttribute('role','status');
  const sync=createOfflineSync({api,projectId:scope.projectId});let busy=false;
  async function draw(){
   const u=await api.session();if(u.uid!==scope.localId||!active()||!d.isConnected)return;
@@ -55,6 +55,8 @@ export function mountOfflineSyncPanel(root,{api,scope,active=()=>true}){
    for(const r of archived){const a=add(shelf,'article');add(a,'strong',r.kind==='guide-note-edit'?noteTitle(r.recordId):r.payload.place+' · '+r.payload.amount.toLocaleString('ko-KR')+'원');add(a,'p',r.payload.memo??'');for(const p of r.payload.photos??[]){const im=add(a,'img');im.src=p.image;im.alt='보관함 사진';im.style.maxWidth='100%';}}
   }
  }
- d.addEventListener('toggle',()=>{if(d.open&&!busy)void draw().catch(e=>{if(active())status.textContent=e.message;});});
+ d.dataset.offlineSyncPanel='true';
+ const update=()=>{if(d.open&&!busy)void draw().catch(e=>{if(active())status.textContent=e.message;});};
+ d.addEventListener('toggle',update);d.addEventListener('tripoh-expense-sync',update);
  return d;
 }

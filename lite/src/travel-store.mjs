@@ -64,7 +64,7 @@ export function createTravelStore({db,f,session,randomId}){
   async replaceWithAlternative(t,s,index,expected){await master();await parent(t);const old=doc('trips',id(t),'schedules',id(s)),nextId=randomId(),next=doc('trips',t,'schedules',nextId);await db.runTransaction(f,async tx=>{const [a,b]=await Promise.all([tx.get(old),tx.get(next)]);if(!a.exists()||b.exists())throw Error('일정 상태 또는 신규 ID 확인');const source=a.data();if(!source.alternatives?.[index]||JSON.stringify(alternativeData(source.alternatives[index]))!==JSON.stringify(alternativeData(expected)))throw Error('대안 장소가 변경되었습니다. 다시 조회하세요.');const data=replacementData(source,index);tx.set(next,data);tx.update(old,{archived:true});});return nextId;},
   async saveSchedule(t,input,s=null){await master();await parent(t);const d=scheduleData(input);if(s){await db.updateDoc(doc('trips',t,'schedules',id(s)),d);return s;}s=randomId();await create(doc('trips',t,'schedules',s),d);return s;},
   // Stable-ID create for the offline outbox; existing online saveExpense is unchanged.
-  async syncNewExpense(t,input,operationId,expectedUid,{verifyOnly=false}={}){
+  async syncNewExpense(t,input,operationId,expectedUid,{verifyOnly=false,active=()=>true}={}){
    const u=await session();
    if(!expectedUid||u.uid!==expectedUid||!['master','member'].includes(u.role))throw syncError('현재 로그인 사용자가 다릅니다.','permission-denied');
    const tripRef=doc('trips',id(t)),r=doc('trips',t,'expenses',id(operationId));
@@ -78,7 +78,9 @@ export function createTravelStore({db,f,session,randomId}){
     if(!sameExpense(old.data(),d))throw syncError('기존 작업 ID의 서버 자료가 다릅니다.','conflict');
     return {status:'confirmed',recordId:r.id};
    }
+   if(!active())throw syncError('현재 이용 범위가 변경되었습니다.','unavailable');
    await db.runTransaction(f,async tx=>{
+    if(!active())throw syncError('현재 이용 범위가 변경되었습니다.','unavailable');
     const trip=await tx.get(tripRef),old=await tx.get(r);
     if(!trip.exists()||trip.data().archived===true)throw syncError('여행 권한 확인 필요','permission-denied');
     if(old.exists()){
@@ -92,10 +94,11 @@ export function createTravelStore({db,f,session,randomId}){
      if(!s.exists()||s.data().archived===true)throw syncError('연결 일정이 변경되었습니다.','conflict');
      if(u.role!=='master'&&(s.data().budget<1||s.data().budgetCategory!==d.cat))throw syncError('연결 일정의 예산 또는 분류가 변경되었습니다.','conflict');
     }
+    if(!active())throw syncError('현재 이용 범위가 변경되었습니다.','unavailable');
     tx.set(r,d);
    });
    // Transaction resolved; explicit server read verifies the same record, not a cached copy.
-   const saved=await db.getDocFromServer(r);
+   let saved;try{saved=await db.getDocFromServer(r);}catch{throw syncError('서버 저장 결과를 확인할 수 없습니다.','unavailable');}
    if(!saved.exists())throw syncError('서버 저장 결과를 확인할 수 없습니다.','unavailable');
    if(!sameExpense(saved.data(),d))throw syncError('서버 자료가 변경되었습니다.','conflict');
    return {status:'confirmed',recordId:r.id};
