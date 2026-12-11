@@ -97,7 +97,7 @@ try{
  });
  const additionalBranding=await page.evaluate(async()=>{const urls=[document.querySelector('link[rel="apple-touch-icon"]').href,document.querySelector('.invite-brand-image').src];const sizes=await Promise.all(urls.map(src=>new Promise((resolve,reject)=>{const img=new Image();img.onload=()=>resolve([img.naturalWidth,img.naturalHeight]);img.onerror=reject;img.src=src;})));return {sizes,og:document.querySelector('meta[property="og:image"]').content};});
  assert.deepEqual(additionalBranding,{sizes:[[180,180],[1200,600]],og:'https://ohyaksa.github.io/tripoh/lite/icons/tripoh-invite.jpg'});
- const keys=await page.evaluate(async()=>{const c=await caches.open('tripoh-pwa-shell:/lite/:v46-note5');return (await c.keys()).map(x=>new URL(x.url).pathname).sort();});
+ const keys=await page.evaluate(async()=>{const c=await caches.open('tripoh-pwa-shell:/lite/:v46-note6');return (await c.keys()).map(x=>new URL(x.url).pathname).sort();});
  assert.deepEqual(keys,[...['/lite/icons/tripoh-180.png','/lite/icons/tripoh-maskable-512.png','/lite/icons/tripoh-invite.jpg','/lite/icons/tripoh-192.png','/lite/icons/tripoh-512.png','/lite/manifest.webmanifest','/lite/offline.html','/lite/src/offline-policy.mjs','/lite/src/offline-store.mjs','/lite/src/offline-view.mjs'],...["offline-expense-ui","offline-note-ui","offline-queue","travel-store","guide-notes","core","trip-watch","media-store","ui-icons"].map(n=>'/lite/src/'+n+'.mjs')].sort());
  // Playwright context offline does not reliably disable Service Worker fetches.
  // Simulate a real unreachable origin as well; no offline response is mocked.
@@ -111,7 +111,7 @@ try{
  await reopened.getByRole('heading',{name:'인터넷 연결을 확인하세요'}).waitFor();
  await reopened.getByRole('button',{name:'저장한 여행 자료 보기'}).click();await reopened.getByRole('heading',{name:'오프라인 열람 시험 여행'}).waitFor();await reopened.getByText('1일차 · 공항 일정',{exact:true}).waitFor();
  assert.equal(await reopened.getByText('오프라인 지출 입력 · 기기 저장',{exact:true}).count(),0);
- assert.equal(await reopened.getByText('메모·사진 수정 · 기기 저장',{exact:true}).count(),0); // guests remain read-only
+ assert.equal(await reopened.getByText('메모·사진 작성 · 기기 저장',{exact:true}).count(),0); // guests remain read-only
  // Also test a fresh tab opening the invite fragment, not merely same-document navigation.
  const invitePage=await context.newPage();await invitePage.goto(url+'index.html#invite=fixture-only');
  await invitePage.getByRole('heading',{name:'인터넷 연결을 확인하세요'}).waitFor();
@@ -126,7 +126,7 @@ try{
   const s=await import('./src/offline-store.mjs?online=v46-5');const now=Date.now();
   const scope={projectId:'demo-tripoh-lite',kind:'member',localId:'expense-user',tripId:'expense-trip'};
   const g=await s.beginOfflineDeviceSession();
-  await s.prepareActiveOfflineSnapshot({scope,now,authorizedAt:now,serverAuthorized:true,data:{trip:{name:'지출 시험 여행'},schedules:[{id:'s1',day:1,place:'식당',budget:10000,budgetCategory:'식비'}],notices:[],photos:[],expenseInput:true,noteInput:true,notes:[{id:'krDeparture-dutyfree',memo:'기존 메모',rev:1,photos:[]}]}},g);
+  await s.prepareActiveOfflineSnapshot({scope,now,authorizedAt:now,serverAuthorized:true,data:{trip:{name:'지출 시험 여행',scope:'overseas'},schedules:[{id:'s1',day:1,place:'식당',budget:10000,budgetCategory:'식비'}],notices:[],photos:[],expenseInput:true,noteInput:true,notes:[{id:'krDeparture-dutyfree',memo:'기존 메모',rev:1,photos:[]}]}},g);
  });
  outage=true;await context.setOffline(true);await reopened.reload();
  await reopened.getByRole('button',{name:'저장한 여행 자료 보기'}).click();
@@ -137,16 +137,21 @@ try{
  await reopened.reload();await reopened.getByRole('button',{name:'저장한 여행 자료 보기'}).click();
  await reopened.getByText('오프라인 지출 입력 · 기기 저장',{exact:true}).click();
  await reopened.getByText('식당 · 5,000원 · 기기 저장 · 미전송',{exact:true}).waitFor();
- await reopened.getByText('메모·사진 수정 · 기기 저장',{exact:true}).click();
+ await reopened.getByText('메모·사진 작성 · 기기 저장',{exact:true}).click();
  await reopened.getByLabel('오프라인 상황 메모').fill('오프라인 메모 시험');
  await reopened.getByRole('button',{name:'메모 기기에 저장'}).click();
  await reopened.getByText('메모 기기 저장 완료 · 나중에 여행 기록에 추가하세요.',{exact:true}).waitFor();
  await reopened.reload();await reopened.getByRole('button',{name:'저장한 여행 자료 보기'}).click();
- await reopened.getByText('메모·사진 수정 · 기기 저장',{exact:true}).click();await reopened.getByText('오프라인 메모 시험',{exact:true}).waitFor();
+ await reopened.getByText('메모·사진 작성 · 기기 저장',{exact:true}).click();await reopened.getByText('오프라인 메모 시험',{exact:true}).waitFor();
+ await reopened.getByLabel('오프라인 메모 항목').selectOption('krDeparture-lounge');
+ await reopened.getByLabel('오프라인 상황 메모').fill('새 오프라인 메모');
+ await reopened.getByRole('button',{name:'메모 기기에 저장'}).click();
+ await reopened.getByText('새 오프라인 메모',{exact:true}).waitFor();
+ const created=await reopened.evaluate(async()=>{const q=await import('./src/offline-queue.mjs');return (await q.listDrafts({projectId:'demo-tripoh-lite',kind:'member',localId:'expense-user',tripId:'expense-trip'})).find(r=>r.recordId==='krDeparture-lounge')?.baseRev;});assert.equal(created,0);
  reopened.once('dialog',d=>d.accept());await reopened.getByRole('button',{name:'기기에 저장한 자료 삭제'}).click();
  await reopened.getByText('기기의 선택 여행 자료를 삭제했습니다.',{exact:true}).waitFor();
  const counts=await reopened.evaluate(async()=>{const q=await import('./src/offline-queue.mjs');return [await q.countPendingForMember('demo-tripoh-lite','expense-user'),await q.countPendingForMember('demo-tripoh-lite','other-user')];});
- assert.deepEqual(counts,[2,0]);
+ assert.deepEqual(counts,[3,0]);
  await context.close();
  console.log('PASS: PWA public shell offline reload/reopen, no token or private data caching');
 }finally{await browser?.close();await new Promise(r=>server.close(r));}

@@ -37,3 +37,7 @@ test('queue consent gate retains draft; actual confirmation preserves share-pend
  await assert.rejects(sync.sendGuideNote(scope,'op1'),{code:'publication-consent'});assert.equal(row.state,'queued');assert.equal(f.writes(),0);
  assert.equal((await sync.sendGuideNote(scope,'op1',{allowPublish:true})).state,'confirmed');assert.equal(row.receipt.sharePending,true);
 });
+
+import {editableOfflineNotes} from '../src/offline-note-ui.mjs';
+test('new note topics use trip scope; malformed existing record not treated as absent',()=>{const notes=editableOfflineNotes({trip:{scope:'overseas'},notes:[{topic:key,rev:1,memo:'old',photos:[]},{topic:'krDeparture-lounge',memo:'bad',photos:[]}]});assert.equal(notes.find(n=>n.topic===key).rev,1);assert.equal(notes.some(n=>n.topic==='krDeparture-lounge'),false);assert.equal(notes.find(n=>n.topic==='krDeparture-flight').rev,0);assert.equal(notes.some(n=>n.topic==='road-rest'),false);assert.deepEqual(editableOfflineNotes({trip:{scope:''},notes:[]}),[]);});
+test('new offline note uses revision zero; existing server creation conflicts',async()=>{const f=fixture();const newKey='krDeparture-lounge';assert.equal((await f.guideNotes.syncOfflineNote('t1',newKey,input,0,'uid',{allowPublish:true})).status,'confirmed');assert.equal(f.map.get('trips/t1/guideNotes/'+newKey).rev,1);await assert.rejects(f.guideNotes.syncOfflineNote('t1',newKey,{...input,memo:'another'},0,'uid',{allowPublish:true}),{code:'conflict'});assert.equal(f.writes(),1);});

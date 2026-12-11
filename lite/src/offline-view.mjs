@@ -47,7 +47,7 @@ forget.onclick=async()=>{
  hide();try{await forgetActiveOfflineSnapshot();status.textContent='기기의 선택 여행 자료를 삭제했습니다.';}catch{status.textContent='기기 자료 삭제 실패. 다시 확인하세요.';}
 };
 window.addEventListener('storage',e=>{if(e.key==='tripoh-offline-selection-change'){hide();status.textContent='저장 자료 또는 이용자가 변경되었습니다. 다시 확인하세요.';}});
-window.addEventListener('online',()=>{hide();status.textContent='인터넷 연결이 감지되었습니다. 온라인 화면에서 권한을 다시 확인하세요.';});
+window.addEventListener('online',()=>{if(noteEditor?.hasUnsaved()){status.textContent='인터넷이 돌아왔네요! 작성 중인 메모를 먼저 기기에 저장한 뒤 온라인 화면으로 이동하세요.';return;}hide();status.textContent='인터넷 연결이 감지되었습니다. 온라인 화면에서 권한을 다시 확인하세요.';});
 window.addEventListener('hashchange',checkLink);
 window.addEventListener('beforeunload',e=>{if(noteEditor?.hasUnsaved()){e.preventDefault();e.returnValue='';}});
 window.addEventListener('pagehide',hide);
