@@ -33,7 +33,7 @@ let browser;try{browser=await chromium.launch({headless:true});const page=await 
  await settings.getByLabel('일정 화면 지도',{exact:true}).selectOption('always');
  await settings.getByRole('button',{name:'여행 화면으로 돌아가기'}).click();
  assert.equal(await page.locator('.period-card[data-band="하루 전체"]').count(),1);
- assert.equal(await page.locator('.period-map').count(),1);
+ assert.equal(await page.locator('.period-map').count(),1);assert.equal(await page.locator('[data-view=schedule]>details').first().getAttribute('open')!==null,true);
  await page.locator('.focus-back').getByRole('button',{name:'설정',exact:true}).click();
  await settings.getByText('화면 및 디자인',{exact:true}).click();
  await settings.getByLabel('글자 크기',{exact:true}).selectOption('large');
