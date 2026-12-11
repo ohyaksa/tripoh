@@ -1,3 +1,4 @@
+import {applyDisplayPreferences} from './preference-display.mjs';
 import {mountSettings} from './preferences-ui.mjs';
 import {mountExpenseAutoSync} from './offline-auto-sync.mjs';
 import {confirmPendingLogout} from './friendly-dialog.mjs';
@@ -20,6 +21,7 @@ import {projectShare,validToken} from './core.mjs';
 const $=id=>document.getElementById(id), status=t=>{$('status').textContent=t;const p=$('sharePanel');if(p&&!p.hidden)$('shareMessage').textContent=t}, show=(id,v=true)=>{$(id).hidden=!v};
 const el=(tag,text)=>{const e=document.createElement(tag);e.textContent=String(text??'');return e;};
 const add=(p,tag,text)=>{const e=el(tag,text);p.append(e);return e;};
+applyDisplayPreferences();
 const privatePanels=['travelPanel','masterPanel','sharePanel','backupPanel','helpPanel','settingsPanel'];
 let settingsView=null;
 let navRole=null,migrationState=null,archiveState=null,restorePlan=null,restoreBusy=false;

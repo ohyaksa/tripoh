@@ -34,6 +34,21 @@ let browser;try{browser=await chromium.launch({headless:true});const page=await 
  await settings.getByRole('button',{name:'여행 화면으로 돌아가기'}).click();
  assert.equal(await page.locator('.period-card[data-band="하루 전체"]').count(),1);
  assert.equal(await page.locator('.period-map').count(),1);
+ await page.locator('.focus-back').getByRole('button',{name:'설정',exact:true}).click();
+ await settings.getByText('화면 및 디자인',{exact:true}).click();
+ await settings.getByLabel('글자 크기',{exact:true}).selectOption('large');
+ assert.equal(await page.locator('html').getAttribute('data-tripoh-font'),'large');
+ await settings.getByLabel('글자 크기',{exact:true}).selectOption('normal');
+ await settings.getByText('가계부 및 비용',{exact:true}).click();
+ await settings.getByLabel('일정에 표시할 비용',{exact:true}).selectOption('hide');
+ await settings.getByRole('button',{name:'여행 화면으로 돌아가기'}).click();
+ assert.equal(await page.locator('.schedule-info small').first().innerText().then(t=>t.includes('예산')),false);
+ await page.locator('.focus-back').getByRole('button',{name:'설정',exact:true}).click();
+ await settings.getByText('가계부 및 비용',{exact:true}).click();
+ await settings.getByLabel('일정에 표시할 비용',{exact:true}).selectOption('both');
+ await settings.getByRole('button',{name:'여행 화면으로 돌아가기'}).click();
+ assert.equal(await page.locator('.schedule-info small').first().innerText().then(t=>t.includes('예산')),true);
+
 
  assert.equal(await page.locator('#masterPanel').isVisible(),false);assert.equal(await page.locator('#mainNav [data-panel="masterPanel"]').isVisible(),false);
  await page.getByRole('heading',{name:'1일차 · 27/01/01 (금)'}).waitFor();assert.equal(await page.getByLabel('일정 일차 선택').inputValue(),'1');assert.equal(await page.getByRole('heading',{name:/2일차 ·/}).count(),0);assert.equal(await page.locator('.period-map[open]').count(),0);assert.equal(await page.locator('.period-map [data-route-fallback]').count(),0);await page.getByText('이 일정 지도 보기',{exact:true}).click();await page.locator('.period-map').getByText('등록된 좌표 없음 · 장소명으로 외부 지도 검색 가능',{exact:true}).waitFor();await page.getByText('이 일정 지도 보기',{exact:true}).click();await page.getByLabel('일정 일차 선택').selectOption('all');await page.getByRole('heading',{name:/2일차 ·/}).waitFor();await page.getByLabel('일정 일차 선택').selectOption('1');await page.setViewportSize({width:320,height:700});assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth),true);assert.equal(await page.locator('.day-toolbar').evaluate(e=>{const rows=[...e.querySelectorAll('button')].map(b=>b.getBoundingClientRect());return rows.length===2&&rows.every(r=>r.width>=44&&r.height>=44)&&Math.abs(rows[0].top-rows[1].top)<2;}),true);assert.equal(await page.locator('.focus-tabs').evaluate(e=>{const r=e.getBoundingClientRect();return r.height<=62&&r.bottom<=innerHeight+1&&[...e.querySelectorAll('button')].every(b=>b.getBoundingClientRect().height>=44&&b.querySelector('.compact-face').getBoundingClientRect().height<=34)&&new Set([...e.querySelectorAll('.compact-face')].map(b=>getComputedStyle(b).backgroundColor)).size===4;}),true);await page.setViewportSize({width:390,height:844});assert.equal(await page.locator('.trip-card').count(),1);assert.equal(await page.locator('[data-view=ledger]').isVisible(),false);assert.equal(await page.locator('[data-view=extras]').isVisible(),false);await page.getByRole('button',{name:'공지·준비물·차량',exact:true}).click();assert.equal(await page.locator('[data-subview=notices]').isVisible(),true);assert.equal(await page.locator('[data-subview=checks]').isVisible(),false);await page.getByRole('button',{name:'준비물',exact:true}).click();await page.getByRole('heading',{name:'공용 준비물'}).waitFor();assert.equal(await page.locator('[data-subview=notices]').isVisible(),false);await page.getByRole('button',{name:'차량',exact:true}).click();await page.getByRole('heading',{name:'차량 배정'}).waitFor();await page.getByRole('button',{name:'메뉴 주문',exact:true}).click();await page.getByRole('heading',{name:'식당·카페 메뉴 주문'}).waitFor();assert.equal(await page.locator('[data-view=orders]').isVisible(),true);assert.equal(await page.locator('[data-view=extras]').isVisible(),false);await page.getByRole('button',{name:'일정·지도',exact:true}).click();await page.getByRole('heading',{name:'1일차 · 27/01/01 (금)'}).waitFor();
