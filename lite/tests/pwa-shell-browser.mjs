@@ -28,6 +28,8 @@ try{
  await page.waitForFunction(()=>document.querySelector('#pwaState').textContent.includes('기본 오프라인 화면 준비 완료'));
  assert.match(await page.locator('#pwaState').textContent(),/여행별 자료 준비 필요/);
  await page.evaluate(()=>fetch('./private-data'));
+ const branding=await page.evaluate(async()=>{const m=await (await fetch('./manifest.webmanifest')).json();const sizes=await Promise.all(m.icons.map(i=>new Promise((resolve,reject)=>{const img=new Image();img.onload=()=>resolve([img.naturalWidth,img.naturalHeight]);img.onerror=reject;img.src=i.src;})));return {name:m.name,start:m.start_url,sizes,description:document.querySelector('meta[property="og:description"]').content,brands:document.querySelectorAll('.tripoh-brand').length};});
+ assert.deepEqual(branding,{name:'TripOh',start:'./index.html',sizes:[[192,192],[512,512]],description:'소중한 사람들을 위한 작은 여행 선물.',brands:2});
  // Friendly dialog: detailed help, safe default, explicit action, no record mutation.
  await page.evaluate(async()=>{const {confirmPendingLogout}=await import('./src/friendly-dialog.mjs');window.__pendingLogoutDecision=confirmPendingLogout(3);});
  await page.getByRole('dialog').getByText(/여행 기록이 3건/).waitFor();
@@ -92,7 +94,7 @@ try{
   if((await store.readActiveOfflineSnapshot(Date.now())).ok)throw Error('stale guest share visible');
   await gp.guest('never-store-invite');
  });
- const keys=await page.evaluate(async()=>{const c=await caches.open('tripoh-pwa-shell:/lite/:v46-3');return (await c.keys()).map(x=>new URL(x.url).pathname).sort();});
+ const keys=await page.evaluate(async()=>{const c=await caches.open('tripoh-pwa-shell:/lite/:v46-brand1');return (await c.keys()).map(x=>new URL(x.url).pathname).sort();});
  assert.deepEqual(keys,[...['/lite/icons/tripoh-192.png','/lite/icons/tripoh-512.png','/lite/manifest.webmanifest','/lite/offline.html','/lite/src/offline-policy.mjs','/lite/src/offline-store.mjs','/lite/src/offline-view.mjs'],...["offline-expense-ui","offline-queue","travel-store","guide-notes","core","trip-watch","media-store","ui-icons"].map(n=>'/lite/src/'+n+'.mjs')].sort());
  // Playwright context offline does not reliably disable Service Worker fetches.
  // Simulate a real unreachable origin as well; no offline response is mocked.
