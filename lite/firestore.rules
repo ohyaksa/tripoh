@@ -53,9 +53,14 @@ service cloud.firestore {
    allow get: if master() || groupMember(groupId);
    allow list: if master();
    allow create, update: if master() && groupId.matches('^[a-f0-9]{48}$')
-     && request.resource.data.keys().hasOnly(['name']) && request.resource.data.name is string
+     && request.resource.data.keys().hasOnly(['name','representativeMemberId','representativeMemberIds','masterParticipates']) && validRepresentatives(request.resource.data) && request.resource.data.get('masterParticipates',false) is bool && (request.resource.data.get('representativeMemberId','')=='' || (request.resource.data.representativeMemberId is string && request.resource.data.representativeMemberId.matches('^[a-f0-9]{48}$'))) && request.resource.data.name is string
      && request.resource.data.name.size() > 0 && request.resource.data.name.size() <= 80;
   }
+  function representativeIds(d) { return d.get('representativeMemberIds',d.get('representativeMemberId','')==''?[]:[d.representativeMemberId]); }
+  function validRepresentatives(d) { let a=representativeIds(d); return a is list && a.toSet().size()==a.size() && !('master' in a) && !('' in a); }
+  function groupRepresentative(g) { let m=get(memberPath()).data; let group=get(/databases/$(database)/documents/groups/$(g)).data; return google() && m.active==true && m.uid==request.auth.uid && g in assignedGroups(m) && m.memberId in representativeIds(group); }
+  function masterParticipates(t) { let tr=get(tripPath(t)).data; return get(/databases/$(database)/documents/groups/$(tr.groupId)).data.get('masterParticipates',false)==true; }
+  function tripRepresentative(t) { return google() && groupRepresentative(get(tripPath(t)).data.groupId); }
   function sharedPath(t) { return /databases/$(database)/documents/sharedTrips/$(t); }
   function registryPath(t) { return /databases/$(database)/documents/shareRegistry/$(t); }
   function shareBound(t) {
@@ -76,7 +81,7 @@ service cloud.firestore {
       && d.photoKeys is list && d.photoKeys.size() <= 20 && d.updatedAt is timestamp));
   }
   match /shareRegistry/{token} {
-   allow get,list: if master();
+   allow get,list: if master() || tripRepresentative(resource.data.tripId);
    allow create: if master() && token.matches('^[a-f0-9]{48}$')
     && request.resource.data.keys().hasAll(['tripId','epoch']) && request.resource.data.keys().hasOnly(['tripId','epoch'])
     && idOk(request.resource.data.tripId) && liveTrip(request.resource.data.tripId)
@@ -89,6 +94,21 @@ service cloud.firestore {
    allow list: if master() && resource.data.schema==1 && request.query.limit<=101;
    allow create,update: if master() && token.matches('^[a-f0-9]{48}$') && shareShape(request.resource.data);
    allow delete: if master();
+   match /guideNotes/{noteId} {
+    function guideProjectionWrite() {
+     let registry=get(registryPath(token)).data;
+     let trip=get(tripPath(registry.tripId)).data;
+     let shared=get(sharedPath(token)).data;
+     let source=get(/databases/$(database)/documents/trips/$(registry.tripId)/guideNotes/$(noteId)).data;
+     return token.matches('^[a-f0-9]{48}$') && shared.schema==2 && shared.active==true
+       && trip.get('archived',false)==false && registry.epoch==trip.get('shareEpoch',0)
+       && (master() || (trip.status!='여행완료' && groupRepresentative(trip.groupId)))
+       && source.get('published',false)==true && request.resource.data==source;
+    }
+    allow get,list: if sharedReadable(token) && get(sharedPath(token)).data.schema==2;
+    allow create,update: if google() && guideProjectionWrite();
+    allow delete: if master();
+   }
    match /guestMenus/{scheduleId} {
     allow get,list: if master() || sharedReadable(token);
     allow create,update: if master() && sharedReadable(token) && idOk(scheduleId)
@@ -209,7 +229,8 @@ service cloud.firestore {
   }
   function scheduleShape(d) {
    return d.keys().hasAll(['day','time','place','category','budgetCategory','budget','address','phone','lat','lng','memo','expenseMemo','done'])
-    && d.keys().hasOnly(['day','time','place','category','budgetCategory','budget','address','phone','lat','lng','memo','expenseMemo','done','archived','manualKm','manualMins','alternatives']) && archiveFields(d)
+    && d.keys().hasOnly(['day','time','place','category','budgetCategory','budget','address','phone','lat','lng','memo','expenseMemo','done','archived','manualKm','manualMins','alternatives','guideStage']) && archiveFields(d)
+    && d.get('guideStage','') in ['','preOverseas','leaveOverseas','krDeparture','foreignArrival','overseasStay','foreignDeparture','krArrival','airportUnknown','preDomestic','leaveDomestic','road','checkin','checkout','domesticStay','returnHome']
     && d.day is int && d.day >= 1 && d.day <= 366 && textOk(d.time,12)
     && textOk(d.place,160) && d.place.size()>0 && textOk(d.category,80) && textOk(d.budgetCategory,80)
     && moneyOk(d.budget) && textOk(d.address,300) && textOk(d.phone,60) && textOk(d.memo,2000) && textOk(d.expenseMemo,2000)
@@ -281,6 +302,20 @@ service cloud.firestore {
            && d.riderIds is list && d.riderIds.size()==d.riders.size()
            && d.riderIds.toSet().size()==d.riderIds.size() && !(d.driverId in d.riderIds)));
    }
+   function guideNoteShape(d) {
+    return d.keys().hasAll(['memo','photos','rev']) && d.keys().hasOnly(['memo','photos','rev','published','checked']) && d.get('published',false) is bool && d.get('checked',false) is bool
+      && textOk(d.memo,2000) && d.rev is int && d.rev>=1 && d.rev<=2147483647
+      && d.photos is list && d.photos.size()<=3
+      && (d.photos.size()<1 || (d.photos[0].keys().hasOnly(['image','width','height']) && photoShape(d.photos[0])))
+      && (d.photos.size()<2 || (d.photos[1].keys().hasOnly(['image','width','height']) && photoShape(d.photos[1])))
+      && (d.photos.size()<3 || (d.photos[2].keys().hasOnly(['image','width','height']) && photoShape(d.photos[2])));
+   }
+   match /guideNotes/{noteId} {
+    allow get,list: if tripAccess(tripId);
+    allow create: if (master() || (tripRepresentative(tripId) && request.resource.data.get('published',false)==true)) && noteId.matches('^(preOverseas-(documents|flight|insurance|sim|exchange|transport|luggage|other)|leaveOverseas-(transport|valet|flight|luggage|other)|krDeparture-(dutyfree|lounge|sim|valet|exchange|flight|transport|other)|foreignArrival-(immigration|sim|exchange|transport|hotel|other)|overseasStay-(transport|food|shopping|hotel|safety|exchange|other)|foreignDeparture-(flight|dutyfree|taxrefund|transport|luggage|exchange|other)|krArrival-(customs|valet|transport|luggage|other)|airportUnknown-(flight|transport|lounge|luggage|other)|preDomestic-(hotel|transport|luggage|other)|leaveDomestic-(transport|luggage|home|other)|road-(transport|rest|fuel|other)|checkin-(hotel|parking|meal|other)|checkout-(hotel|parking|payment|luggage|other)|domesticStay-(transport|food|shopping|hotel|other)|returnHome-(transport|payment|home|luggage|other))$') && guideNoteShape(request.resource.data)
+      && ((editableTrip(tripId) && request.resource.data.rev==1) || restoreOpen(tripId));
+    allow update: if (master() || (tripRepresentative(tripId) && request.resource.data.get('published',false)==true)) && editableTrip(tripId) && (!resource.data.get('published',false) || request.resource.data.get('published',false)) && noteId.matches('^(preOverseas-(documents|flight|insurance|sim|exchange|transport|luggage|other)|leaveOverseas-(transport|valet|flight|luggage|other)|krDeparture-(dutyfree|lounge|sim|valet|exchange|flight|transport|other)|foreignArrival-(immigration|sim|exchange|transport|hotel|other)|overseasStay-(transport|food|shopping|hotel|safety|exchange|other)|foreignDeparture-(flight|dutyfree|taxrefund|transport|luggage|exchange|other)|krArrival-(customs|valet|transport|luggage|other)|airportUnknown-(flight|transport|lounge|luggage|other)|preDomestic-(hotel|transport|luggage|other)|leaveDomestic-(transport|luggage|home|other)|road-(transport|rest|fuel|other)|checkin-(hotel|parking|meal|other)|checkout-(hotel|parking|payment|luggage|other)|domesticStay-(transport|food|shopping|hotel|other)|returnHome-(transport|payment|home|luggage|other))$') && guideNoteShape(request.resource.data) && request.resource.data.rev==resource.data.rev+1;
+   }
    match /notices/{noticeId} {
     allow get,list: if tripAccess(tripId);
     // Five fixed slots keep the maximum at five even with concurrent writes.
@@ -294,25 +329,37 @@ service cloud.firestore {
    function checkLedgerUpdate(old,d) {
     return old.get('ledgerExpenseId','')=='' ? checkLedgerLink(d) : d.get('ledgerExpenseId','')==old.ledgerExpenseId;
    }
+   // Keep historical assignments and restore intact; reject new participation assignments.
+   function masterParticipatesAfter(t) {
+    let tr=getAfter(tripPath(t)).data;
+    return get(/databases/$(database)/documents/groups/$(tr.groupId)).data.get('masterParticipates',false)==true;
+   }
+   function masterCheckCreate(d) { return d.assignee!='master' || restoreOpen(tripId) || masterParticipatesAfter(tripId); }
+   function masterCheckUpdate(old,d) { return d.assignee!='master' || old.assignee=='master' || masterParticipates(tripId); }
+   function masterCarCreate(d) { return (d.get('driverId','')!='master' && !('master' in d.get('riderIds',[]))) || restoreOpen(tripId) || masterParticipatesAfter(tripId); }
+   function masterCarUpdate(old,d) {
+    return ((d.get('driverId','')!='master' || old.get('driverId','')=='master') &&
+       (!('master' in d.get('riderIds',[])) || 'master' in old.get('riderIds',[]))) || masterParticipates(tripId);
+   }
    match /checklists/{itemId} {
     allow get,list: if tripAccess(tripId);
-    allow create: if master() && (editableTrip(tripId) || newEditableTrip(tripId) || restoreOpen(tripId)) && idOk(itemId) && checkShape(request.resource.data) && checkLedgerLink(request.resource.data);
+    allow create: if master() && (editableTrip(tripId) || newEditableTrip(tripId) || restoreOpen(tripId)) && idOk(itemId) && checkShape(request.resource.data) && checkLedgerLink(request.resource.data) && masterCheckCreate(request.resource.data);
     allow update: if checkShape(request.resource.data) && (
-      (master() && editableTrip(tripId) && checkLedgerUpdate(resource.data,request.resource.data)) ||
+      (master() && editableTrip(tripId) && checkLedgerUpdate(resource.data,request.resource.data) && masterCheckUpdate(resource.data,request.resource.data)) ||
       (editableTrip(tripId) && tripAccess(tripId) && ownsTripIdentity(tripId,resource.data.assignee) && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['done'])));
     allow delete: if master() && editableTrip(tripId) && resource.data.get('ledgerExpenseId','')=='';
    }
    match /personalChecks/{memberId}/items/{itemId} {
     allow create: if restoreOpen(tripId) && memberId=='master' && idOk(itemId) && checkShape(request.resource.data) && request.resource.data.assignee=='master' && request.resource.data.get('ledgerExpenseId','')=='';
     allow get,list: if tripAccess(tripId) && ownsTripIdentity(tripId,memberId);
-    allow create,update: if editableTrip(tripId) && tripAccess(tripId) && ownsTripIdentity(tripId,memberId) && idOk(itemId)
+    allow create,update: if editableTrip(tripId) && tripAccess(tripId) && ownsTripIdentity(tripId,memberId) && (memberId!='master' || masterParticipates(tripId)) && idOk(itemId)
       && checkShape(request.resource.data) && request.resource.data.assignee == memberId && request.resource.data.get('ledgerExpenseId','')=='';
-    allow delete: if editableTrip(tripId) && tripAccess(tripId) && ownsTripIdentity(tripId,memberId);
+    allow delete: if editableTrip(tripId) && tripAccess(tripId) && ownsTripIdentity(tripId,memberId) && (memberId!='master' || masterParticipates(tripId));
    }
    match /cars/{carId} {
     allow get,list: if tripAccess(tripId);
-    allow create: if master() && (editableTrip(tripId) || newEditableTrip(tripId) || restoreOpen(tripId)) && idOk(carId) && carShape(request.resource.data);
-    allow update: if master() && editableTrip(tripId) && idOk(carId) && carShape(request.resource.data);
+    allow create: if master() && (editableTrip(tripId) || newEditableTrip(tripId) || restoreOpen(tripId)) && idOk(carId) && carShape(request.resource.data) && masterCarCreate(request.resource.data);
+    allow update: if master() && editableTrip(tripId) && idOk(carId) && carShape(request.resource.data) && masterCarUpdate(resource.data,request.resource.data);
     allow delete: if master() && editableTrip(tripId);
    }
    function menuPath(s) { return /databases/$(database)/documents/trips/$(tripId)/menus/$(s); }
@@ -333,7 +380,7 @@ service cloud.firestore {
       && trip.groupId in assignedGroups(identity) && identity.memberId == m && identity.name == name;
    }
    function orderIdentity(m,name) {
-    return google() && ((m == 'master' && name == '마스터' && master())
+    return google() && ((m == 'master' && name == '마스터' && master() && masterParticipates(tripId))
       || (m != 'master' && memberOrderIdentity(m,name))
       // V38: explicit trusted-master proxy entry. Stable member IDs only; application verifies active trip group.
       || (master() && m.matches('^[a-f0-9]{48}$') && textOk(name,80) && name.size()>0));

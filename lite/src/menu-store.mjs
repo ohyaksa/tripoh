@@ -19,6 +19,7 @@ export function createMenuStore({db,f,session,randomId,guests=null}){
    if(target){if(u.role!=='master')throw Error('다른 회원의 주문은 마스터만 입력할 수 있습니다.');if(!/^[a-f0-9]{48}$/.test(target.id??'')||typeof target.email!=='string'||target.email!==target.email.toLowerCase()||!target.email.includes('@')||target.email.includes('/')||target.email.length>254)throw Error('주문자 확인');
     const [trip,person]=await Promise.all([db.getDocFromServer(doc('trips',id(t))),db.getDocFromServer(doc('members',target.email))]);const member=person.exists()?person.data():null;
     if(!trip.exists()||!member||member.active!==true||member.memberId!==target.id||!inMemberGroup(member,trip.data().groupId))throw Error('현재 여행 그룹의 활성 회원만 주문할 수 있습니다.');mid=member.memberId;name=member.name;}
+   if(mid==='master'){const tr=await db.getDocFromServer(doc('trips',id(t)));if(!tr.exists())throw Error('여행 없음');const g=await db.getDocFromServer(doc('groups',tr.data().groupId));if(g.data()?.masterParticipates!==true)throw Error('마스터가 이 그룹에 참여해야 본인 주문을 등록할 수 있습니다.');}
    await db.setDoc(doc(...p(t,s,'items',id(i),'orders',mid)),{qty:quantity(q),name});}
  };
 }

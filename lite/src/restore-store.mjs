@@ -1,3 +1,4 @@
+import {validGuideKey,guideNoteData} from './guide-notes.mjs';
 import {inMemberGroup} from './core.mjs';
 // V33: bounded atomic core restore only. No silent loss, no identity guessing, no overwrite.
 import {validateArchive} from './backup-store.mjs';
@@ -73,6 +74,7 @@ export function planFullRestore(archive,{targetTripId,groupId,memberIds=[]}={}){
  for(const r of archive.records.filter(r=>r.path.length>2)){const p=r.path.slice(2),d=r.data,k=p[0],len=p.length;let v,rank=0;
   if(k==='schedules'&&len===2){v=withArchive(d,scheduleData(d));rank=1;}
   else if(k==='expenses'&&len===2){if(d.scheduleId&&!exists('schedules',d.scheduleId))throw Error('연결 일정 누락');v=withArchive(d,expenseData(d,person(d.authorMemberId)));rank=2;}
+  else if(k==='guideNotes'&&len===2){if(!validGuideKey(p[1]))throw Error('상황 메모 항목 확인');v=guideNoteData(d);rank=1;}
   else if(k==='notices'&&len===2){if(!/^[1-5]$/.test(p[1]))throw Error('공지 슬롯 확인');v={title:str(d.title,30,true),body:str(d.body,300),date:dates(str(d.date,10,true))};rank=1;}
   else if(k==='checklists'&&len===2){v=checkData(d,d.assignee?person(d.assignee):'');if(d.ledgerExpenseId&&!exists('expenses',d.ledgerExpenseId))throw Error('구입품목 연결 지출 누락');rank=3;}
   else if(k==='cars'&&len===2){if(Object.hasOwn(d,'riderIds')||Object.hasOwn(d,'driverId')){if(!Array.isArray(d.riderIds)||!Array.isArray(d.riders)||d.riderIds.length!==d.riders.length||new Set(d.riderIds).size!==d.riderIds.length||d.riderIds.includes(d.driverId)||!Number.isInteger(d.capacity)||d.capacity<1||d.capacity>20||d.riders.length>d.capacity-1)throw Error('차량 ID·정원 확인 필요');v={name:str(d.name,80,true),capacity:d.capacity,driver:str(d.driver,80),riders:d.riders.map(x=>str(x,80,true)),driverId:d.driverId?person(d.driverId):'',riderIds:d.riderIds.map(person)};}else v=carData(d);rank=1;}

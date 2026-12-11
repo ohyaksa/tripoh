@@ -1,0 +1,29 @@
+// V43: local SVG symbols, accessible button names, no external asset dependency.
+const paths=Object.freeze({
+ back:'M19 12H5 M12 19l-7-7 7-7',
+ plus:'M12 5v14 M5 12h14',
+ edit:'M12 20h9 M16.5 3.5a2.12 2.12 0 0 1 3 3L9 17l-4 1 1-4z',
+ refresh:'M20 7v5h-5 M4 17v-5h5 M5.6 8a7.5 7.5 0 0 1 12.7-2L20 9 M4 15l1.7 3A7.5 7.5 0 0 0 18.4 16',
+ expand:'M6 4l6 6 6-6 M6 14l6 6 6-6',
+ collapse:'M6 10l6-6 6 6 M6 20l6-6 6 6',
+ left:'M15 18l-6-6 6-6',right:'M9 18l6-6-6-6',
+ close:'M18 6L6 18 M6 6l12 12',
+ share:'M18 6L6 12l12 6 M18 3a3 3 0 1 0 0 6 3 3 0 0 0 0-6 M6 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6 M18 15a3 3 0 1 0 0 6 3 3 0 0 0 0-6',
+ help:'M9.1 9a3 3 0 1 1 5.1 2.1c-1.5 1.2-2.2 1.6-2.2 3.4 M12 17h.01 M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0',
+ copy:'M8 8h12v12H8z M16 8V4H4v12h4',
+ check:'M5 12l4 4L19 6',
+ calendar:'M5 5h14a2 2 0 0 1 2 2v13H3V7a2 2 0 0 1 2-2z M7 3v4 M17 3v4 M3 10h18 M7 14h3 M14 14h3 M7 17h3',
+ wallet:'M20 7H5a2 2 0 0 1 0-4h13v4 M3 5v14a2 2 0 0 0 2 2h15v-5 M20 7v4 M16 11h6v5h-6a2.5 2.5 0 0 1 0-5z',
+ checklist:'M8 5H5v16h14V5h-3 M9 3h6v4H9z M8 11l1.5 1.5L12 10 M14 12h3 M8 16l1.5 1.5L12 15 M14 17h3',
+ utensils:'M4 3v7a3 3 0 0 0 6 0V3 M7 3v18 M17 3c-3 3-4 7-4 11h6V3z M19 14v7',
+ camera:'M3 7h4l2-3h6l2 3h4v13H3z M16 13a4 4 0 1 1-8 0 4 4 0 0 1 8 0z',
+ coins:'M20 8c0 2-3.6 4-8 4S4 10 4 8s3.6-4 8-4 8 2 8 4z M4 8v4c0 2 3.6 4 8 4s8-2 8-4V8 M4 12v4c0 2 3.6 4 8 4s8-2 8-4v-4',
+ save:'M4 3h13l3 3v15H4z M8 3v6h8V3 M8 21v-8h8v8'
+});
+export function iconButton(button,key,label,short=''){
+ const d=paths[key];if(!d)return button;
+ const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');svg.setAttribute('viewBox','0 0 24 24');svg.setAttribute('aria-hidden','true');svg.setAttribute('focusable','false');svg.setAttribute('fill','none');svg.setAttribute('stroke','currentColor');svg.setAttribute('stroke-width','1.9');svg.setAttribute('stroke-linecap','round');svg.setAttribute('stroke-linejoin','round');const p=document.createElementNS(svg.namespaceURI,'path');p.setAttribute('d',d);svg.append(p);const face=document.createElement('span');face.className='compact-face';face.append(svg);if(short){const text=document.createElement('span');text.className='compact-label';text.textContent=short;face.append(text);}button.replaceChildren(face);button.dataset.icon=key;button.setAttribute('aria-label',label);button.title=label;button.classList.add('compact-icon');if(!short)button.classList.add('icon-only');return button;
+}
+const tones=Object.freeze({'새로고침':'neutral','목록 새로고침':'neutral','날씨 다시 확인':'neutral','환율 갱신':'money','갱신':'neutral','일정추가':'schedule','일정 수정':'schedule','지출 수정':'money','수정':'schedule','새 여행 등록':'add','이 일정 지출 입력':'money','지출 입력':'money','메모 저장':'add','원화 금액 적용':'money','공유 갱신':'neutral'});
+const actions=Object.freeze({'새로고침':['refresh'],'목록 새로고침':['refresh'],'날씨 다시 확인':['refresh'],'일정추가':['plus'],'일정 수정':['edit'],'지출 수정':['edit'],'수정':['edit'],'전체 펼침':['expand'],'전체 접기':['collapse'],'새 여행 등록':['plus','여행'],'이 일정 지출 입력':['plus','지출'],'지출 입력':['plus','지출'],'닫기 ×':['close'],'이전':['left'],'다음':['right'],'환율 갱신':['refresh'],'갱신':['refresh'],'공유 갱신':['refresh','공유'],'메모 저장':['save','저장'],'원화 금액 적용':['check','적용']});
+export function compactAction(b,label){const a=actions[label];if(tones[label])b.dataset.tone=tones[label];return a?iconButton(b,a[0],label,a[1]??''):b;}

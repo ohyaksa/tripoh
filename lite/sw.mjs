@@ -1,0 +1,50 @@
+/* V44.1: public offline landing only. Never cache live HTML, tokens, Firebase, or trip data. */
+const scope=new URL(self.registration.scope);
+const cachePrefix='tripoh-pwa-shell:'+scope.pathname+':';
+const cacheName=cachePrefix+'v46-lean8';
+const assets=['offline.html','manifest.webmanifest','icons/tripoh-192.png','icons/tripoh-512.png','icons/tripoh-180.png','icons/tripoh-maskable-512.png','icons/tripoh-invite.jpg','src/offline-view.mjs','src/offline-store.mjs','src/offline-policy.mjs','src/offline-expense-ui.mjs','src/offline-note-ui.mjs','src/offline-queue.mjs','src/travel-store.mjs','src/guide-notes.mjs','src/core.mjs','src/trip-watch.mjs','src/media-store.mjs','src/ui-icons.mjs'].map(p=>new URL(p,scope).href);
+const entry=new Set([scope.href,new URL('index.html',scope).href]);
+self.addEventListener('install',event=>{
+ event.waitUntil((async()=>{
+  const cache=await caches.open(cacheName);
+  try{
+   for(const url of assets){
+    const response=await fetch(new Request(url,{cache:'reload',credentials:'omit',redirect:'error'}));
+    if(!response.ok||response.type!=='basic')throw Error('offline asset unavailable');
+    await cache.put(url,response);
+   }
+  }catch(error){await caches.delete(cacheName);throw error;}
+ })());
+});
+// No skipWaiting: an update waits until old clients leave.
+self.addEventListener('activate',event=>{
+ event.waitUntil((async()=>{
+  for(const key of await caches.keys())if(key.startsWith(cachePrefix)&&key!==cacheName)await caches.delete(key);
+  await self.clients.claim();
+ })());
+});
+self.addEventListener('fetch',event=>{
+ const request=event.request;
+ if(request.method!=='GET')return;
+ const target=new URL(request.url);target.hash='';
+ if(request.mode!=='navigate'){
+  // Only versioned public reader assets are eligible for offline subresource loading.
+  if(assets.includes(target.href))event.respondWith((async()=>await caches.match(target.href,{cacheName})||fetch(request))());
+  return;
+ }
+ if(!entry.has(target.href))return;
+ // Ignore any fragment for route matching; never use it as a cache key or send it upstream.
+ // Only the generic public fallback is eligible, not personalized content.
+ event.respondWith((async()=>{
+  try{
+   // Construct a normal same-origin network request: a navigation Request with
+   // overridden init is not uniformly supported by browsers.
+   const response=await fetch(target.href,{cache:'no-store',credentials:'same-origin',redirect:'follow'});
+   if(response.status<500)return response;
+   throw Error('server unavailable');
+  }catch{
+   const cached=await caches.match(assets[0],{cacheName});
+   return cached||new Response('TripOh: 인터넷 연결 후 다시 실행하세요.',{status:503,headers:{'Content-Type':'text/plain; charset=utf-8'}});
+  }
+ })());
+});

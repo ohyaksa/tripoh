@@ -4,6 +4,7 @@ export const validEmail = value => /^[^\s/@]+@[^\s/@]+\.[^\s/@]+$/.test(value) &
 export const MAX_MEMBER_GROUPS=8;
 export function memberGroups(m){return Array.isArray(m?.groupIds)?m.groupIds.slice():m?.groupId?[m.groupId]:[];}
 export function inMemberGroup(m,g){return memberGroups(m).includes(g);}
+export function representativeIds(g){return Array.isArray(g?.representativeMemberIds)?g.representativeMemberIds.slice():g?.representativeMemberId?[g.representativeMemberId]:[];}
 export function memberInput({email,name,groupId,groupIds,memberId,active=true}) {
   email=canonicalEmail(email); name=String(name??'').trim(); groupId=String(groupId??'').trim();
   if(!validEmail(email)||!name||name.length>80||!/^[-\w]{1,80}$/.test(groupId)||!/^[-\w]{16,80}$/.test(memberId)||typeof active!=='boolean') throw Error('회원 이름·이메일·그룹을 확인하세요.');

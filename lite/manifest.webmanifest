@@ -1,0 +1,32 @@
+{
+  "id": "./",
+  "name": "TripOh",
+  "short_name": "TripOh",
+  "lang": "ko",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#f9f9f9",
+  "theme_color": "#245f88",
+  "icons": [
+    {
+      "src": "./icons/tripoh-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "./icons/tripoh-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "./icons/tripoh-maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ],
+  "description": "소중한 사람들을 위한 작은 여행 선물."
+}

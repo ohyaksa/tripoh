@@ -21,3 +21,5 @@ export function briefingTrip(rows,now=new Date()){const today=calendarDate(now);
 export const KR_SUBREGIONS=Object.freeze(['강원도','수도권','충청권','전라도','경상도','제주도']);
 export const GLOBAL_SUBREGIONS=Object.freeze(['일본','중국','아시아','유럽','북아메리카','남아메리카','오세아니아','아프리카']);
 export const regionOptions=scope=>['domestic','kr'].includes(scope)?KR_SUBREGIONS:GLOBAL_SUBREGIONS;
+
+export function nextPlannedSchedule(trip,rows,now=new Date()){const today=calendarDate(now);if(trip.archived||trip.status==='여행완료'||today>trip.end)return null;const day=daysBetween(trip.start,today)+1,minute=now.getHours()*60+now.getMinutes();const last=daysBetween(trip.start,trip.end)+1;return orderedSchedules(rows).find(s=>s.done!==true&&Number.isInteger(s.day)&&s.day>=1&&s.day<=last&&minutes(s.time)!==null&&(s.day>day||s.day===day&&minutes(s.time)>=minute))??null;}

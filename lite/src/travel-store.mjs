@@ -21,11 +21,12 @@ export function replacementData(old,index){
  if(old.archived===true||!Array.isArray(old.alternatives)||!Number.isInteger(index)||index<0||index>=old.alternatives.length)throw Error('선택한 대안 장소를 다시 확인하세요.');
  const chosen=alternativeData(old.alternatives[index]),prior=alternativeData({...old,name:old.place});
  const alternatives=old.alternatives.map((a,i)=>i===index?prior:alternativeData(a));
- return scheduleData({...old,...chosen,place:chosen.name,done:false,manualKm:null,manualMins:null,expenseMemo:'',alternatives});
+ return scheduleData({...old,...chosen,place:chosen.name,done:false,manualKm:null,manualMins:null,expenseMemo:'',guideStage:'',alternatives});
 }
 export function scheduleData(input){
  const d={day:Number(input.day),time:text(input.time,12),place:text(input.place,160),category:text(input.category,80),budgetCategory:text(input.budgetCategory,80),budget:cash(input.budget),address:text(input.address,300),phone:text(input.phone,60),lat:input.lat==null||input.lat===''?null:Number(input.lat),lng:input.lng==null||input.lng===''?null:Number(input.lng),memo:text(input.memo,2000),expenseMemo:text(input.expenseMemo,2000),done:input.done===true};
  for(const [key,max,integer] of [['manualKm',40075,false],['manualMins',10080,true]]){if(Object.hasOwn(input,key)){const raw=input[key],v=raw===''||raw==null?null:Number(raw);if(v!==null&&(!Number.isFinite(v)||v<0||v>max||(integer&&!Number.isInteger(v))))throw Error('수동 이동 거리·시간 확인');d[key]=v;}}
+ if(Object.hasOwn(input,'guideStage')){if(!["","preOverseas","leaveOverseas","krDeparture","foreignArrival","overseasStay","foreignDeparture","krArrival","airportUnknown","preDomestic","leaveDomestic","road","checkin","checkout","domesticStay","returnHome"].includes(input.guideStage))throw Error('여행 상황 확인');d.guideStage=input.guideStage;}
  if(Object.hasOwn(input,'alternatives')){if(!Array.isArray(input.alternatives)||input.alternatives.length>MAX_ALTERNATIVES)throw Error('대안 장소는 최대 3개입니다.');d.alternatives=input.alternatives.map(alternativeData);}
  if(!d.place||!Number.isInteger(d.day)||d.day<1||d.day>366||((d.lat===null)!==(d.lng===null))||(d.lat!==null&&(!Number.isFinite(d.lat)||!Number.isFinite(d.lng)||Math.abs(d.lat)>90||Math.abs(d.lng)>180)))throw Error('일정 정보 확인');
  return d;
@@ -39,6 +40,9 @@ export function expenseData(input,authorMemberId){
  if(!d.place)throw Error('지출 장소 확인');
  return d;
 }
+// Exact canonical fields, not just amount/place. Never silently overwrite an existing operation ID.
+const sameExpense=(actual,expected)=>actual?.archived!==true&&Object.keys(actual??{}).filter(k=>k!=='archived').length===Object.keys(expected).length&&Object.keys(expected).every(k=>Object.hasOwn(actual,k)&&Object.is(actual[k],expected[k]));
+const syncError=(message,code)=>Object.assign(Error(message),{code});
 export function createTravelStore({db,f,session,randomId}){
  const doc=(...p)=>db.doc(f,...p), col=(...p)=>db.collection(f,...p);
  const read=async r=>{const x=await db.getDocFromServer(r);return x.exists()?{...x.data(),id:x.id}:null;};
@@ -52,12 +56,54 @@ export function createTravelStore({db,f,session,randomId}){
   async archiveTrip(t,archived){await master();const r=doc('trips',id(t));await db.runTransaction(f,async tx=>{const s=await tx.get(r);if(!s.exists())throw Error('여행 없음');const v=s.data(),next=archived===true;if((v.archived===true)===next)return;tx.update(r,{archived:next,shareEpoch:(v.shareEpoch??0)+(next?1:0)});});},
   async archiveRecord(t,k,kind,archived){await master();if(!['schedules','expenses'].includes(kind))throw Error('자료 유형 확인');const trip=await parent(t);if(trip.archived===true)throw Error('여행을 먼저 복구하세요.');await db.updateDoc(doc('trips',id(t),kind,id(k)),{archived:archived===true});},
   async listTrips(){const u=await session(),c=col('trips');if(u.role==='master')return list(c);const rows=await Promise.all(memberGroups(u).map(g=>list(db.query(c,db.where('groupId','==',id(g))))));return [...new Map(rows.flat().map(t=>[t.id,t])).values()];},
+  async getTripAccess(t){return parent(t);},
+  async getOfflineTrip(t){const trip=await parent(t);return {trip,schedules:await list(col('trips',t,'schedules'))};},
   async getTrip(t){const trip=await parent(t);const [schedules,expenses]=await Promise.all([list(col('trips',t,'schedules')),list(col('trips',t,'expenses'))]);return {trip,schedules,expenses};},
   async createTrip(input){await master();const t=randomId();await create(doc('trips',t),tripData(input));return t;},
   async updateTrip(t,input){await master();const old=await parent(t),d=tripData(input);if(old.groupId!==d.groupId)throw Error('그룹 이동은 별도 절차 필요');await db.updateDoc(doc('trips',t),d);},
   async setScheduleDone(t,s,done){await master();await parent(t);await db.updateDoc(doc('trips',id(t),'schedules',id(s)),{done:done===true});},
   async replaceWithAlternative(t,s,index,expected){await master();await parent(t);const old=doc('trips',id(t),'schedules',id(s)),nextId=randomId(),next=doc('trips',t,'schedules',nextId);await db.runTransaction(f,async tx=>{const [a,b]=await Promise.all([tx.get(old),tx.get(next)]);if(!a.exists()||b.exists())throw Error('일정 상태 또는 신규 ID 확인');const source=a.data();if(!source.alternatives?.[index]||JSON.stringify(alternativeData(source.alternatives[index]))!==JSON.stringify(alternativeData(expected)))throw Error('대안 장소가 변경되었습니다. 다시 조회하세요.');const data=replacementData(source,index);tx.set(next,data);tx.update(old,{archived:true});});return nextId;},
   async saveSchedule(t,input,s=null){await master();await parent(t);const d=scheduleData(input);if(s){await db.updateDoc(doc('trips',t,'schedules',id(s)),d);return s;}s=randomId();await create(doc('trips',t,'schedules',s),d);return s;},
+  // Stable-ID create for the offline outbox; existing online saveExpense is unchanged.
+  async syncNewExpense(t,input,operationId,expectedUid,{verifyOnly=false,active=()=>true}={}){
+   const u=await session();
+   if(!expectedUid||u.uid!==expectedUid||!['master','member'].includes(u.role))throw syncError('현재 로그인 사용자가 다릅니다.','permission-denied');
+   const tripRef=doc('trips',id(t)),r=doc('trips',t,'expenses',id(operationId));
+   const author=u.role==='master'?'master':u.memberId,d=expenseData(input,author);
+   if(verifyOnly){
+    // Server reads only; a missing document does not prove a prior request will never commit.
+    const trip=await db.getDocFromServer(tripRef);
+    if(!trip.exists()||trip.data().archived===true)throw syncError('여행 권한 확인 필요','permission-denied');
+    const old=await db.getDocFromServer(r);
+    if(!old.exists())return {status:'missing',recordId:r.id};
+    if(!sameExpense(old.data(),d))throw syncError('기존 작업 ID의 서버 자료가 다릅니다.','conflict');
+    return {status:'confirmed',recordId:r.id};
+   }
+   if(!active())throw syncError('현재 이용 범위가 변경되었습니다.','unavailable');
+   await db.runTransaction(f,async tx=>{
+    if(!active())throw syncError('현재 이용 범위가 변경되었습니다.','unavailable');
+    const trip=await tx.get(tripRef),old=await tx.get(r);
+    if(!trip.exists()||trip.data().archived===true)throw syncError('여행 권한 확인 필요','permission-denied');
+    if(old.exists()){
+     if(!sameExpense(old.data(),d))throw syncError('기존 작업 ID의 서버 자료가 다릅니다.','conflict');
+     return; // previous commit already present; never overwrite or create another ID
+    }
+    if(trip.data().status==='여행완료')throw syncError('완료된 여행은 수정할 수 없습니다.','failed-precondition');
+    if(u.role!=='master'&&!d.scheduleId)throw syncError('본인 연결 일정 지출만 입력 가능','permission-denied');
+    if(d.scheduleId){
+     const s=await tx.get(doc('trips',t,'schedules',d.scheduleId));
+     if(!s.exists()||s.data().archived===true)throw syncError('연결 일정이 변경되었습니다.','conflict');
+     if(u.role!=='master'&&(s.data().budget<1||s.data().budgetCategory!==d.cat))throw syncError('연결 일정의 예산 또는 분류가 변경되었습니다.','conflict');
+    }
+    if(!active())throw syncError('현재 이용 범위가 변경되었습니다.','unavailable');
+    tx.set(r,d);
+   });
+   // Transaction resolved; explicit server read verifies the same record, not a cached copy.
+   let saved;try{saved=await db.getDocFromServer(r);}catch{throw syncError('서버 저장 결과를 확인할 수 없습니다.','unavailable');}
+   if(!saved.exists())throw syncError('서버 저장 결과를 확인할 수 없습니다.','unavailable');
+   if(!sameExpense(saved.data(),d))throw syncError('서버 자료가 변경되었습니다.','conflict');
+   return {status:'confirmed',recordId:r.id};
+  },
   async saveExpense(t,input,e=null){const u=await session();await parent(t);const r=doc('trips',t,'expenses',e?id(e):randomId());await db.runTransaction(f,async tx=>{
    const old=e?(await tx.get(r)):null;if(e&&!old.exists())throw Error('지출 없음');
    const author=e?old.data().authorMemberId:(u.role==='master'?'master':u.memberId);const d=expenseData(input,author);

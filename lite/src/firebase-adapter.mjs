@@ -1,12 +1,13 @@
+import {createGuideNotes} from './guide-notes.mjs';
 import {createCoreRestoreStore,createFullRestoreStore} from './restore-store.mjs';
 import {createBackupStore} from './backup-store.mjs';
 import {createShareStore} from './share-store.mjs';
 import {createGuestStore} from './guest-store.mjs';
 import {createMenuStore} from './menu-store.mjs';
 import {createMediaStore} from './media-store.mjs';
-import {createTripExtras} from './trip-extras.mjs';
-import {createTravelStore} from './travel-store.mjs';
-import {canonicalEmail,memberInput,memberGroups,randomId,validToken,checkConfig} from './core.mjs';
+import {createTripExtras} from './trip-extras.mjs?online=v46-8';
+import {createTravelStore} from './travel-store.mjs?online=v46-8';
+import {canonicalEmail,memberInput,memberGroups,representativeIds,randomId,validToken,checkConfig} from './core.mjs';
 // No project is configured by this package. Pin known modular SDK, not a claim of latest.
 export async function connect(config){
   checkConfig(config);
@@ -27,7 +28,7 @@ export async function connect(config){
   async function requireMaster(){if((await session()).role!=='master')throw Error('마스터만 가능');}
   const guests=createGuestStore({db,f,session,randomId});
   return {
-    guests,
+    guests,guideNotes:createGuideNotes({db,f,session}),
     restore:createCoreRestoreStore({db,f,session,randomId}),fullRestore:createFullRestoreStore({db,f,session,randomId}),
     backup:createBackupStore({db,f,session}),
     menus:createMenuStore({db,f,session,randomId,guests}),
@@ -36,7 +37,9 @@ export async function connect(config){
     travel:createTravelStore({db,f,session,randomId}),
     watch: cb=>auth.onAuthStateChanged(a,cb),
     login:()=>auth.signInWithPopup(a,new auth.GoogleAuthProvider()),logout:()=>auth.signOut(a),session,
-    async groups(){const u=await session();if(u.role==='master')return (await db.getDocsFromServer(db.collection(f,'groups'))).docs.map(x=>({id:x.id,name:x.data().name}));const rows=await Promise.all(memberGroups(u).map(id=>db.getDocFromServer(ref('groups',id))));return rows.filter(x=>x.exists()).map(x=>({id:x.id,name:x.data().name}));},
+    async groups(){const u=await session();if(u.role==='master')return (await db.getDocsFromServer(db.collection(f,'groups'))).docs.map(x=>({id:x.id,name:x.data().name,representativeMemberIds:representativeIds(x.data()),masterParticipates:x.data().masterParticipates===true}));const rows=await Promise.all(memberGroups(u).map(id=>db.getDocFromServer(ref('groups',id))));return rows.filter(x=>x.exists()).map(x=>({id:x.id,name:x.data().name,representativeMemberIds:representativeIds(x.data()),masterParticipates:x.data().masterParticipates===true}));},
+    async setMasterParticipation(groupId,participates){await requireMaster();if(!/^[a-f0-9]{48}$/.test(groupId)||typeof participates!=='boolean')throw Error('그룹 참여 확인');await db.updateDoc(ref('groups',groupId),{masterParticipates:participates});},
+    async setGroupRepresentatives(groupId,ids){await requireMaster();if(!/^[a-f0-9]{48}$/.test(groupId)||!Array.isArray(ids)||ids.some(id=>typeof id!=='string'||! /^[a-f0-9]{48}$/.test(id))||new Set(ids).size!==ids.length)throw Error('그룹대표 확인');const rows=await db.getDocsFromServer(db.collection(f,'members'));const candidates=rows.docs.map(x=>x.data()).filter(m=>m.active===true&&memberGroups(m).includes(groupId));if(ids.some(id=>candidates.filter(m=>m.memberId===id).length!==1))throw Error('해당 그룹의 활성 회원만 지정할 수 있습니다.');await db.updateDoc(ref('groups',groupId),{representativeMemberIds:ids});},
     async createGroup(name){await requireMaster();name=String(name??'').trim();if(!name||name.length>80)throw Error('그룹 이름을 확인하세요.');const id=randomId();await db.setDoc(ref('groups',id),{name});return id;},
     async list(){await requireMaster();return (await db.getDocsFromServer(db.collection(f,'members'))).docs.map(x=>x.data());},
     async register(input){await requireMaster();const v=memberInput({...input,memberId:randomId(),active:true});await db.runTransaction(f,async tx=>{const r=ref('members',v.email);if((await tx.get(r)).exists())throw Error('이미 등록된 이메일');tx.set(r,{...v,uid:null});});},
