@@ -57,6 +57,7 @@ export function createTravelStore({db,f,session,randomId}){
   async archiveRecord(t,k,kind,archived){await master();if(!['schedules','expenses'].includes(kind))throw Error('자료 유형 확인');const trip=await parent(t);if(trip.archived===true)throw Error('여행을 먼저 복구하세요.');await db.updateDoc(doc('trips',id(t),kind,id(k)),{archived:archived===true});},
   async listTrips(){const u=await session(),c=col('trips');if(u.role==='master')return list(c);const rows=await Promise.all(memberGroups(u).map(g=>list(db.query(c,db.where('groupId','==',id(g))))));return [...new Map(rows.flat().map(t=>[t.id,t])).values()];},
   async getTripAccess(t){return parent(t);},
+  async getOfflineTrip(t){const trip=await parent(t);return {trip,schedules:await list(col('trips',t,'schedules'))};},
   async getTrip(t){const trip=await parent(t);const [schedules,expenses]=await Promise.all([list(col('trips',t,'schedules')),list(col('trips',t,'expenses'))]);return {trip,schedules,expenses};},
   async createTrip(input){await master();const t=randomId();await create(doc('trips',t),tripData(input));return t;},
   async updateTrip(t,input){await master();const old=await parent(t),d=tripData(input);if(old.groupId!==d.groupId)throw Error('그룹 이동은 별도 절차 필요');await db.updateDoc(doc('trips',t),d);},

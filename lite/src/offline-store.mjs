@@ -97,6 +97,7 @@ export async function renewActiveOfflineSnapshot({generation,scope,now,guestBind
 }
 export async function prepareActiveOfflineSnapshot(args,generation){
  const snapshot={...buildSnapshot(args),downloadedAt:args.now};
+ const payloadBytes=new TextEncoder().encode(JSON.stringify(snapshot.payload)).byteLength;
  const guestBinding=args.scope.kind==='guest'?args.guestBinding??null:null,guestVersion=args.scope.kind==='guest'?args.guestVersion??null:null;
  if((guestBinding!==null&&!/^[a-f0-9]{64}$/.test(guestBinding))||(guestVersion!==null&&!/^[a-f0-9]{64}$/.test(guestVersion)))throw Error('초대 자료 식별 확인');
  if(typeof generation!=='string'||!generation)throw Error('기기 이용 범위 확인');
@@ -106,7 +107,7 @@ export async function prepareActiveOfflineSnapshot(args,generation){
    if(old&&(snapshot.authorizedAt<old.authorizedAt||snapshot.lastObservedAt<old.lastObservedAt))throw Error('이전 자료로 덮어쓸 수 없습니다.');
    if(device.scope&&snapshotScopeKey(device.scope)!==snapshot.key)os.delete(snapshotScopeKey(device.scope));
    os.put(snapshot);os.put({...device,scope:snapshot.scope,suspended:false,guestBinding,guestVersion});
-   result({expiresAt:snapshot.expiresAt,key:snapshot.key});
+   result({expiresAt:snapshot.expiresAt,key:snapshot.key,payloadBytes});
   },fail);
  },fail)));
 }

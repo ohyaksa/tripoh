@@ -5,8 +5,8 @@ import {createShareStore} from './share-store.mjs';
 import {createGuestStore} from './guest-store.mjs';
 import {createMenuStore} from './menu-store.mjs';
 import {createMediaStore} from './media-store.mjs';
-import {createTripExtras} from './trip-extras.mjs';
-import {createTravelStore} from './travel-store.mjs?online=v46-7';
+import {createTripExtras} from './trip-extras.mjs?online=v46-8';
+import {createTravelStore} from './travel-store.mjs?online=v46-8';
 import {canonicalEmail,memberInput,memberGroups,representativeIds,randomId,validToken,checkConfig} from './core.mjs';
 // No project is configured by this package. Pin known modular SDK, not a claim of latest.
 export async function connect(config){

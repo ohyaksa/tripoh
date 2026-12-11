@@ -14,3 +14,6 @@ test('purchase ledger requires actual confirmed amount, independent from estimat
  assert.deepEqual(purchaseExpense(item,{place:'실제 마트',amount:'3000'}),{stage:'여행중',cat:'장보기',place:'실제 마트',amount:3000,scheduleId:'',memo:'[구입] 식재료 · 가상',authorMemberId:'master'});
  assert.throws(()=>purchaseExpense(item,{place:'실제 마트',amount:''}));assert.throws(()=>purchaseExpense({...item,ledgerExpenseId:'saved'},{place:'마트',amount:1}));
 });
+
+import {createTripExtras} from '../src/trip-extras.mjs';
+test('offline notices do not read checklists, personal records or cars',async()=>{const calls=[];const db={doc:(_, ...p)=>p.join('/'),collection:(_, ...p)=>p.join('/'),getDocFromServer:async p=>{calls.push(p);return {exists:()=>true,data:()=>({})};},getDocsFromServer:async p=>{calls.push(p);return {docs:[]};}};const store=createTripExtras({db,f:{},session:async()=>({role:'master'}),randomId:()=>''});assert.deepEqual(await store.loadOfflineNotices('t1'),{notices:[]});assert.deepEqual(calls,['trips/t1','trips/t1/notices']);});

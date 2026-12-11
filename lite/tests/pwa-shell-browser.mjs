@@ -70,7 +70,7 @@ try{
  await page.evaluate(async()=>{const {createOfflinePreparation}=await import('./src/offline-prepare.mjs');const g={active:true,acceptedAt:1,shareToken:'never-store-bearer',participantId:'never-store-participant'};const manifest={active:true,schema:2,trip:{name:'오프라인 열람 시험 여행'},schedules:[{day:1,place:'공항 일정',memo:'do-not-show-private'}],notices:[],photoKeys:[]};const api={guests:{load:async()=>g},readShare:async()=>manifest,readGuideNotes:async()=>[{id:'private',published:false,memo:'do-not-show',photos:[]},{id:'public',published:true,memo:'공유 메모',photos:[]}],readPhotos:async()=>[]};const p=createOfflinePreparation({api,projectId:'demo-tripoh-lite'});await p.reset();await p.guest('never-store-invite');const s=await import('./src/offline-store.mjs');const result=await s.readActiveOfflineSnapshot(Date.now());if(result.kind!=='guest'||result.payload.notes.length!==1||JSON.stringify(result).includes('never-store')||JSON.stringify(result).includes('do-not-show'))throw Error('guest projection');});
  // V45.4: actual local DB, current server-authorization fixtures; no production reads.
  await page.evaluate(async()=>{
-  const store=await import('./src/offline-store.mjs?online=v46-7');
+  const store=await import('./src/offline-store.mjs?online=v46-8');
   const {createOfflinePreparation}=await import('./src/offline-prepare.mjs');
   const scope={projectId:'demo-tripoh-lite',kind:'member',localId:'same-user',tripId:'same-trip'};
   const gen=await store.beginOfflineDeviceSession();const now=Date.now()-1000;
@@ -87,18 +87,23 @@ try{
   if((await store.readActiveOfflineSnapshot(Date.now())).ok)throw Error('revoked data visible');
   const g={active:true,acceptedAt:1,shareToken:'never-store-bearer',participantId:'never-store-participant'};
   const m={active:true,schema:2,trip:{name:'오프라인 열람 시험 여행'},schedules:[{day:1,place:'공항 일정'}],notices:[],photoKeys:[]};
-  let photoReads=0;
-  const guestApi={guests:{load:async()=>g},readShare:async()=>m,readGuideNotes:async()=>[],readPhotos:async()=>{photoReads++;return [];}};
+  let photoReads=0,photoImage='data:image/jpeg;base64,AAAA';
+  const guestApi={guests:{load:async()=>g},readShare:async()=>m,readGuideNotes:async()=>[],readPhotos:async()=>{photoReads++;return [{image:photoImage,caption:'fixture'}];}};
   const gp=createOfflinePreparation({api:guestApi,projectId:scope.projectId});
   await gp.reset();await gp.guest('never-store-invite');await gp.reset({preserve:true});
-  if(!(await gp.resumeGuest('never-store-invite')).ok||photoReads!==1)throw Error('guest renewal fetched photos');
+  if(!(await gp.resumeGuest('never-store-invite')).ok||photoReads!==0)throw Error('empty photo list fetched');
+  m.photoKeys=['fixture-photo'];await gp.guest('never-store-invite');await gp.reset({preserve:true});
+  if(!(await gp.resumeGuest('never-store-invite')).ok||photoReads!==2)throw Error('guest photo revalidation');
+  await gp.reset({preserve:true});photoImage='data:image/jpeg;base64,BBBB';await gp.resumeGuest('never-store-invite');
+  if((await store.readActiveOfflineSnapshot(Date.now())).ok)throw Error('changed photo with same key visible');
+  m.photoKeys=[];await gp.guest('never-store-invite');
   await gp.reset({preserve:true});m.notices=[{title:'changed'}];await gp.resumeGuest('never-store-invite');
   if((await store.readActiveOfflineSnapshot(Date.now())).ok)throw Error('stale guest share visible');
   await gp.guest('never-store-invite');
  });
  const additionalBranding=await page.evaluate(async()=>{const urls=[document.querySelector('link[rel="apple-touch-icon"]').href,document.querySelector('.invite-brand-image').src];const sizes=await Promise.all(urls.map(src=>new Promise((resolve,reject)=>{const img=new Image();img.onload=()=>resolve([img.naturalWidth,img.naturalHeight]);img.onerror=reject;img.src=src;})));return {sizes,og:document.querySelector('meta[property="og:image"]').content};});
  assert.deepEqual(additionalBranding,{sizes:[[180,180],[1200,600]],og:'https://ohyaksa.github.io/tripoh/lite/icons/tripoh-invite.jpg'});
- const keys=await page.evaluate(async()=>{const c=await caches.open('tripoh-pwa-shell:/lite/:v46-auto7');return (await c.keys()).map(x=>new URL(x.url).pathname).sort();});
+ const keys=await page.evaluate(async()=>{const c=await caches.open('tripoh-pwa-shell:/lite/:v46-lean8');return (await c.keys()).map(x=>new URL(x.url).pathname).sort();});
  assert.deepEqual(keys,[...['/lite/icons/tripoh-180.png','/lite/icons/tripoh-maskable-512.png','/lite/icons/tripoh-invite.jpg','/lite/icons/tripoh-192.png','/lite/icons/tripoh-512.png','/lite/manifest.webmanifest','/lite/offline.html','/lite/src/offline-policy.mjs','/lite/src/offline-store.mjs','/lite/src/offline-view.mjs'],...["offline-expense-ui","offline-note-ui","offline-queue","travel-store","guide-notes","core","trip-watch","media-store","ui-icons"].map(n=>'/lite/src/'+n+'.mjs')].sort());
  // Playwright context offline does not reliably disable Service Worker fetches.
  // Simulate a real unreachable origin as well; no offline response is mocked.
@@ -124,7 +129,7 @@ try{
  await reopened.locator('#pwaState').waitFor({state:'attached'});
  // New V46.3 member UI exercise: cached module graph, local save, reload, deletion protection.
  await reopened.evaluate(async()=>{
-  const s=await import('./src/offline-store.mjs?online=v46-7');const now=Date.now();
+  const s=await import('./src/offline-store.mjs?online=v46-8');const now=Date.now();
   const scope={projectId:'demo-tripoh-lite',kind:'member',localId:'expense-user',tripId:'expense-trip'};
   const g=await s.beginOfflineDeviceSession();
   await s.prepareActiveOfflineSnapshot({scope,now,authorizedAt:now,serverAuthorized:true,data:{trip:{name:'지출 시험 여행',scope:'overseas'},schedules:[{id:'s1',day:1,place:'식당',budget:10000,budgetCategory:'식비'}],notices:[],photos:[],expenseInput:true,noteInput:true,notes:[{id:'krDeparture-dutyfree',memo:'기존 메모',rev:1,photos:[]}]}},g);
@@ -156,7 +161,7 @@ try{
  // A-policy foreground integration: real IndexedDB, synthetic API, no production writes.
  outage=false;await context.setOffline(false);await reopened.goto(url+'index.html');
  const autoResult=await reopened.evaluate(async()=>{
-  const q=await import('./src/offline-queue.mjs?online=v46-7');
+  const q=await import('./src/offline-queue.mjs?online=v46-8');
   const {mountExpenseAutoSync}=await import('./src/offline-auto-sync.mjs');
   const projectId='demo-tripoh-lite',uid='expense-user',scope={projectId,kind:'member',localId:uid,tripId:'expense-trip'};
   let writes=0,notes=0;

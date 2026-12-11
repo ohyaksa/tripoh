@@ -38,6 +38,7 @@ export function createTripExtras({db,f,session,randomId}){
  const master=async()=>{const u=await own();if(u.role!=='master')throw Error('마스터만 관리 가능');return u;};
  const parent=async t=>{const x=await db.getDocFromServer(doc(...path(t)));if(!x.exists())throw Error('여행 없음');return x.data();};
  return {
+  async loadOfflineNotices(t){await own();await parent(t);return {notices:await list(...path(t,'notices'))};},
   async load(t){const u=await own();await parent(t);const [notices,checks,personal,cars]=await Promise.all([list(...path(t,'notices')),list(...path(t,'checklists')),list(...path(t,'personalChecks',u.identity,'items')),list(...path(t,'cars'))]);return {notices,checks,personal,cars};},
   async saveNotice(t,input,slot=null){await master();await parent(t);const d={title:text(input.title,30,true),body:text(input.body,300),date:text(input.date,10,true)};if(!/^\d{4}-\d{2}-\d{2}$/.test(d.date))throw Error('날짜 확인');return db.runTransaction(f,async tx=>{
     if(slot){if(!['1','2','3','4','5'].includes(slot))throw Error('공지 슬롯 확인');const r=doc(...path(t,'notices',slot));if(!(await tx.get(r)).exists())throw Error('공지 없음');tx.set(r,d);return slot;}
