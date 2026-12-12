@@ -89,6 +89,17 @@ try{
   await assertFails(updateDoc(path(member,'v26-a','schedules','s1'),{budget:5000}));
   await assertFails(getDoc(path(member,'v26-b','schedules','other')));
   await assertSucceeds(setDoc(path(member,'v26-a','expenses','e1'),expense));
+  const fp={currency:'JPY',foreignMinor:5000,method:'card',rateMicros:9100000,source:'manual',rateDate:'',billedKrw:null};
+  const fxRef=path(member,'v26-a','expenses','fx-test');
+  await assertSucceeds(setDoc(fxRef,{...expense,amount:45500,fx:{payment:fp,history:[]}}));
+  await assertFails(updateDoc(fxRef,{amount:1}));
+  const fp2={...fp,rateMicros:9250000};
+  await assertFails(updateDoc(fxRef,{amount:46250,fx:{payment:fp2,history:[]}}));
+  await assertSucceeds(updateDoc(fxRef,{amount:46250,fx:{payment:fp2,history:[fp]}}));
+  await assertSucceeds(updateDoc(fxRef,{amount:46400,fx:{payment:{...fp2,billedKrw:46400},history:[fp,fp2]}}));
+  await assertFails(setDoc(fxRef,{...expense,amount:46400}));
+  await assertFails(setDoc(path(member,'v26-a','expenses','fx-invalid'),{...expense,amount:45500,fx:{payment:{...fp,currency:'XXX'},history:[]}}));
+  await assertFails(setDoc(path(member,'v26-a','expenses','fx-history'),{...expense,amount:45500,fx:{payment:fp,history:[fp]}}));
   await assertSucceeds(updateDoc(path(member,'v26-a','expenses','e1'),{amount:1500}));
   await assertSucceeds(updateDoc(doc(master,'members',memberData.email),{groupId:groupB}));
   await assertFails(getDoc(path(member,'v26-a','expenses','e1')));await assertSucceeds(getDoc(path(member,'v26-b')));

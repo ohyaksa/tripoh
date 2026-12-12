@@ -240,11 +240,45 @@ service cloud.firestore {
     && (d.get('manualMins',null)==null || (d.manualMins is int && d.manualMins>=0 && d.manualMins<=10080))
     && alternativesShape(d.get('alternatives',[]));
   }
+  // TO-DEC-FX-001 B candidate; preserves canonical KRW and original foreign data.
+  function fxScale(code) { return code in ['JPY','VND'] ? 1 : 100; }
+  function fxConverted(p) { return 1.0 * p.foreignMinor * p.rateMicros / (1000000 * fxScale(p.currency)); }
+  function fxPaymentShape(p) {
+   return p is map && p.keys().hasAll(['currency','foreignMinor','method','rateMicros','source','rateDate','billedKrw'])
+    && p.keys().hasOnly(['currency','foreignMinor','method','rateMicros','source','rateDate','billedKrw'])
+    && p.currency in ['JPY','USD','EUR','CNY','TWD','HKD','MOP','THB','VND','PHP','SGD','MYR','IDR','GBP','AUD','NZD','CAD','CHF','INR','AED','SAR','TRY','MXN','BRL','CZK','HUF','PLN','SEK','NOK','DKK','ZAR'] && p.method in ['cash','toss','travelwallet','card','other']
+    && p.foreignMinor is int && p.foreignMinor>0 && p.foreignMinor<=1000000000000
+    && p.rateMicros is int && p.rateMicros>0 && p.rateMicros<=1000000000000
+    && p.source in ['auto','manual'] && ((p.rateDate=='' && p.source=='manual') || dateOk(p.rateDate))
+    && (p.billedKrw==null || moneyOk(p.billedKrw))
+    && fxConverted(p)<1000000000000.5;
+  }
+  function fxHistoryShape(h) { return h is list && h.size()<=8
+    && (h.size()<1 || fxPaymentShape(h[0]))
+ && (h.size()<2 || fxPaymentShape(h[1]))
+ && (h.size()<3 || fxPaymentShape(h[2]))
+ && (h.size()<4 || fxPaymentShape(h[3]))
+ && (h.size()<5 || fxPaymentShape(h[4]))
+ && (h.size()<6 || fxPaymentShape(h[5]))
+ && (h.size()<7 || fxPaymentShape(h[6]))
+ && (h.size()<8 || fxPaymentShape(h[7])); }
+  function fxShape(f,amount) {
+   return f is map && f.keys().hasAll(['payment','history']) && f.keys().hasOnly(['payment','history'])
+    && fxPaymentShape(f.payment) && fxHistoryShape(f.history)
+    && (f.payment.billedKrw!=null ? amount==f.payment.billedKrw
+      : (amount>fxConverted(f.payment)-0.5 && amount<=fxConverted(f.payment)+0.5));
+  }
+  function fxNew(d) { return !d.keys().hasAny(['fx']) || d.fx.history.size()==0; }
+  function fxChange(old,d) {
+   return !old.keys().hasAny(['fx']) ? fxNew(d) :
+    (d.keys().hasAny(['fx']) && (old.fx==d.fx ||
+      (old.fx.payment!=d.fx.payment && d.fx.history==old.fx.history.concat([old.fx.payment]))));
+  }
   function expenseShape(d) {
    return d.keys().hasAll(['stage','cat','place','amount','scheduleId','memo','authorMemberId'])
-    && d.keys().hasOnly(['stage','cat','place','amount','scheduleId','memo','authorMemberId','archived','spentDate','spentTime','address','phone','payer','lat','lng']) && archiveFields(d)
+    && d.keys().hasOnly(['stage','cat','place','amount','scheduleId','memo','authorMemberId','archived','spentDate','spentTime','address','phone','payer','lat','lng','fx']) && archiveFields(d)
     && textOk(d.stage,40) && textOk(d.cat,80) && textOk(d.place,160) && d.place.size()>0
-    && moneyOk(d.amount) && (d.scheduleId == '' || idOk(d.scheduleId))
+    && moneyOk(d.amount) && (!d.keys().hasAny(['fx']) || fxShape(d.fx,d.amount)) && (d.scheduleId == '' || idOk(d.scheduleId))
     && textOk(d.memo,2000) && idOk(d.authorMemberId)
     && textOk(d.get('address',''),300) && textOk(d.get('phone',''),60) && textOk(d.get('payer',''),80)
     && ((d.get('lat',null)==null && d.get('lng',null)==null) || (d.lat is number && d.lng is number && d.lat>=-90 && d.lat<=90 && d.lng>=-180 && d.lng<=180))
@@ -447,11 +481,11 @@ service cloud.firestore {
    }
    match /expenses/{expenseId} {
     allow get,list: if tripAccess(tripId);
-    allow create: if editableTrip(tripId) && idOk(expenseId) && expenseShape(request.resource.data) && request.resource.data.get('archived',false)==false
+    allow create: if editableTrip(tripId) && idOk(expenseId) && expenseShape(request.resource.data) && fxNew(request.resource.data) && request.resource.data.get('archived',false)==false
      && ((master() && (request.resource.data.scheduleId == '' || linked(tripId,request.resource.data))) || ownAllowedExpense(tripId,request.resource.data));
     allow create: if master() && (newEditableTrip(tripId) || restoreOpen(tripId)) && idOk(expenseId) && expenseShape(request.resource.data)
       && (request.resource.data.scheduleId=='' || existsAfter(schedulePath(tripId,request.resource.data.scheduleId)));
-    allow update: if editableTrip(tripId) && expenseShape(request.resource.data)
+    allow update: if editableTrip(tripId) && expenseShape(request.resource.data) && fxChange(resource.data,request.resource.data)
      && request.resource.data.authorMemberId == resource.data.authorMemberId
      && ((master() && (request.resource.data.scheduleId == '' || linked(tripId,request.resource.data)))
       || (ownAllowedExpense(tripId,resource.data) && ownAllowedExpense(tripId,request.resource.data)

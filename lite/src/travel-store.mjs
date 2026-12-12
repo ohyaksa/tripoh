@@ -1,3 +1,4 @@
+import {fxMatchesAmount,normalizeExpenseFx,reviseFx} from './expense-fx.mjs';
 import {memberGroups} from './core.mjs';
 import {watchTripCore} from './trip-watch.mjs';
 // V26: authenticated, server-read trip repository. No fallback to local demo data.
@@ -38,10 +39,12 @@ export function expenseData(input,authorMemberId){
  for(const [k,max] of [['address',300],['phone',60],['payer',80]])if(Object.hasOwn(input,k))d[k]=text(input[k],max);
  if(Object.hasOwn(input,'lat')||Object.hasOwn(input,'lng')){const coord=v=>v==null||v===''?null:Number(v);d.lat=coord(input.lat);d.lng=coord(input.lng);if((d.lat===null)!==(d.lng===null)||d.lat!==null&&(!Number.isFinite(d.lat)||!Number.isFinite(d.lng)||Math.abs(d.lat)>90||Math.abs(d.lng)>180))throw Error('지출 장소 좌표 확인');}
  if(!d.place)throw Error('지출 장소 확인');
+ if(Object.hasOwn(input,'fx'))d.fx=fxMatchesAmount(input.fx,d.amount);
  return d;
 }
 // Exact canonical fields, not just amount/place. Never silently overwrite an existing operation ID.
-const sameExpense=(actual,expected)=>actual?.archived!==true&&Object.keys(actual??{}).filter(k=>k!=='archived').length===Object.keys(expected).length&&Object.keys(expected).every(k=>Object.hasOwn(actual,k)&&Object.is(actual[k],expected[k]));
+const sameExpense=(actual,expected)=>actual?.archived!==true&&Object.keys(actual??{}).filter(k=>k!=='archived').length===Object.keys(expected).length&&Object.keys(expected).every(k=>Object.hasOwn(actual,k)&&(k==='fx'?sameFx(actual[k],expected[k]):Object.is(actual[k],expected[k])));
+const sameFx=(a,b)=>{try{return JSON.stringify(normalizeExpenseFx(a))===JSON.stringify(normalizeExpenseFx(b));}catch{return false;}};
 const syncError=(message,code)=>Object.assign(Error(message),{code});
 export function createTravelStore({db,f,session,randomId}){
  const doc=(...p)=>db.doc(f,...p), col=(...p)=>db.collection(f,...p);
@@ -106,7 +109,7 @@ export function createTravelStore({db,f,session,randomId}){
   },
   async saveExpense(t,input,e=null){const u=await session();await parent(t);const r=doc('trips',t,'expenses',e?id(e):randomId());await db.runTransaction(f,async tx=>{
    const old=e?(await tx.get(r)):null;if(e&&!old.exists())throw Error('지출 없음');
-   const author=e?old.data().authorMemberId:(u.role==='master'?'master':u.memberId);const d=expenseData(input,author);
+   const author=e?old.data().authorMemberId:(u.role==='master'?'master':u.memberId);const prior=e?old.data().fx:null;const candidate=Object.hasOwn(input,'fx')?input.fx:prior;const d=expenseData(candidate?{...input,fx:candidate}:input,author);if(prior&&!sameFx(d.fx,reviseFx(prior,d.fx.payment)))throw Error('외화 변경 이력이 달라졌습니다. 다시 조회하세요.');if(!prior&&d.fx&&d.fx.history.length)throw Error('신규 외화 기록에는 변경 이력이 없어야 합니다.');
    if(u.role!=='master'){
     if(author!==u.memberId||!d.scheduleId||(e&&old.data().scheduleId!==d.scheduleId))throw Error('본인 연결 일정 지출만 입력 가능');
     const s=await tx.get(doc('trips',t,'schedules',d.scheduleId));if(!s.exists()||s.data().budget<1||s.data().budgetCategory!==d.cat)throw Error('예산 1원 이상 기존 연결 일정의 분류만 허용');
