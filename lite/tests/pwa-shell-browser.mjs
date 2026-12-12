@@ -148,7 +148,7 @@ try{
  await reopened.getByText('기기 저장 완료 · 미전송',{exact:true}).waitFor();
  await reopened.reload();await reopened.getByRole('button',{name:'저장한 여행 자료 보기'}).click();
  await reopened.getByText('오프라인 지출 입력 · 기기 저장',{exact:true}).click();
- await reopened.getByText('식당 · 5,000원 · 기기 저장 · 미전송',{exact:true}).waitFor();
+ await reopened.getByText('식당 · 500 JPY · 5,000원 · 기기 저장 · 미전송',{exact:true}).waitFor();
  await reopened.getByText('메모·사진 작성 · 기기 저장',{exact:true}).click();
  await reopened.getByLabel('오프라인 상황 메모').fill('오프라인 메모 시험');
  await reopened.getByRole('button',{name:'메모 기기에 저장'}).click();

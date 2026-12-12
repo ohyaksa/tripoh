@@ -10,3 +10,6 @@ Connected foreign-entry opt-in, saved applied rate and reference date, automatic
 
 ## Offline foreign entry
 Offline member-linked new expense can opt into original currency, method, amount and manually confirmed exchange rate; no automatic rate lookup or future-default update while offline. A validated FX record and canonical KRW amount are queued under the existing operation ID and later use the same server verification contract. Guest and unauthorized offline views unchanged. PWA cache version advanced; test exercises offline FX entry and automatic server replay payload. Actual device test pending. No new network service. Historical max-depth restore still pending.
+
+## Focused regression follow-up
+Previous offline browser failure: assertion expected old KRW-only display after new foreign amount label was added; core and Rules passed. Correct assertion to include 500 JPY. Added real emulator backup/restore of a foreign expense with eight previous snapshots and exact final KRW amount. No weakening of validation. Results pending.

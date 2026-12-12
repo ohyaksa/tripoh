@@ -373,6 +373,11 @@ try{
   await assertSucceeds(setDoc(p(master,source,'personalChecks','master','items','own1'),{title:'내 준비물',category:'',assignee:'master',done:false}));
   await assertSucceeds(setDoc(p(member,source,'personalChecks',memberData.memberId,'items','private1'),{title:'회원 개인 준비물',category:'',assignee:memberData.memberId,done:false}));
   await assertSucceeds(setDoc(p(master,source,'menus','s1'),{open:false}));
+  // Maximum supported foreign-payment history must survive a real full backup/restore.
+  const fxSource=p(master,source,'expenses','fx-restore'),fxPayment={currency:'JPY',foreignMinor:500,method:'card',rateMicros:9100000,source:'manual',rateDate:'',billedKrw:4550};
+  let restoreFx={payment:fxPayment,history:[]};
+  await assertSucceeds(setDoc(fxSource,{stage:'여행중',cat:'식당',place:'외화 복원 시험',amount:4550,scheduleId:'',memo:'',authorMemberId:'master',fx:restoreFx}));
+  for(let n=1;n<=8;n++){restoreFx={payment:{...restoreFx.payment,billedKrw:4550+n},history:[...restoreFx.history,restoreFx.payment]};await assertSucceeds(updateDoc(fxSource,{amount:4550+n,fx:restoreFx}));}
   await assertSucceeds(updateDoc(p(master,source,'schedules','s1'),{archived:true}));
   await assertSucceeds(updateDoc(p(master,source),{status:'여행완료'}));
   const backup=createBackupStore(options),archive=await backup.exportTrip(source,{full:true});
@@ -386,6 +391,7 @@ try{
   await assertFails(setDoc(p(member,target,'schedules','injected'),{day:1}));
   active=true;const restored=await store.restore(archive,groupA,target,'RESTORE_NEW_TRIP');assert.equal(restored.records,archive.records.length);
   assert.equal((await getDoc(job)).data().state,'done');assert.equal((await getDoc(p(master,target))).data().status,'여행완료');assert.equal((await getDoc(p(master,target,'schedules','s1'))).data().archived,true);
+  const copiedFx=(await getDoc(p(master,target,'expenses','fx-restore'))).data();assert.equal(copiedFx.amount,4558);assert.deepEqual(copiedFx.fx,restoreFx);
   const oldPhoto=(await getDoc(p(master,source,'schedules','s1','photos','1'))).data(),newPhoto=(await getDoc(p(master,target,'schedules','s1','photos','1'))).data();assert.equal(newPhoto.savedAt.toMillis(),oldPhoto.savedAt.toMillis());assert.equal(newPhoto.image,oldPhoto.image);
   await assertSucceeds(getDoc(p(member,target,'schedules','s1')));await assertFails(getDoc(p(outsider,target,'schedules','s1')));await assertFails(getDocs(collection(member,'trips',target,'guestHistory')));
   const menu=createMenuStore(options);assert.equal(orderTotals((await menu.load(target,'s1')).items).qty,3);
