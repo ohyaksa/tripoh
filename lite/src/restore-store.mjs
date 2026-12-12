@@ -15,7 +15,7 @@ const withArchive=(raw,d)=>{if(Object.hasOwn(raw,'archived')){if(typeof raw.arch
 const str=(v,n,required=false)=>{if(typeof v!=='string'||v.length>n||(required&&!v.trim()))throw Error('문자열 확인');return v;};
 const dates=v=>{if(!/^\d{4}-\d{2}-\d{2}$/.test(v)||!Number.isFinite(Date.parse(v+'T00:00:00Z'))||new Date(v+'T00:00:00Z').toISOString().slice(0,10)!==v)throw Error('공지 날짜 확인');return v;};
 export function planCoreRestore(archive,{targetTripId,groupId,memberIds=[]}={}){
- validateArchive(archive);
+ validateArchive(archive);if(archive.schema===3)throw Error('공동정산이 포함된 백업은 전체 복원 지원이 완료될 때까지 복원할 수 없습니다. 일부만 복원하지 않습니다.');
  if(!id(targetTripId)||targetTripId===archive.tripId||!id(groupId))throw Error('새 여행 ID 및 대상 그룹 확인');
  if(archive.records.length>MAX_RESTORE_RECORDS)throw Error('현재 원자적 복구 한도: 여행 포함 8문서. 전체 자료 복구는 후속 기능 필요.');
  const root=archive.records.find(r=>r.path.length===2).data;
@@ -68,7 +68,7 @@ const exact=(a,b)=>canonical(a)===canonical(b);
 function timestampData(v){if(v===null)return null;if(!v||!Number.isSafeInteger(v.seconds)||!Number.isInteger(v.nanoseconds)||v.nanoseconds<0||v.nanoseconds>=1e9||v.seconds< -62135596800||v.seconds>253402300799||Object.keys(v).some(k=>!['seconds','nanoseconds','type'].includes(k)))throw Error('원본 시간 형식 확인');return {seconds:v.seconds,nanoseconds:v.nanoseconds};}
 function normalizedRecord(raw,d,kind){const source={...raw};for(const k of ['savedAt','acceptedAt'])if(Object.hasOwn(source,k))source[k]=timestampData(source[k]);if(!exact(source,d))throw Error('원본 필드 또는 값의 추가 확인 필요: '+kind);return d;}
 export function planFullRestore(archive,{targetTripId,groupId,memberIds=[]}={}){
- validateArchive(archive);if(!id(targetTripId)||targetTripId===archive.tripId||!id(groupId))throw Error('새 여행 ID 및 대상 그룹 확인');
+ validateArchive(archive);if(archive.schema===3)throw Error('공동정산이 포함된 백업은 전체 복원 지원이 완료될 때까지 복원할 수 없습니다. 일부만 복원하지 않습니다.');if(!id(targetTripId)||targetTripId===archive.tripId||!id(groupId))throw Error('새 여행 ID 및 대상 그룹 확인');
  const original=archive.records.find(r=>r.path.length===2).data;if(original.groupId!==groupId)throw Error('동일 그룹에서만 복원할 수 있습니다.');
  const people=new Set(['master',...memberIds]),person=x=>{if(!people.has(x))throw Error('원래 작성자 또는 배정 회원 확인 필요: '+x);return x;};
  const normalized=withArchive(original,tripData(original));if(Object.hasOwn(original,'shareEpoch')){if(!Number.isSafeInteger(original.shareEpoch)||original.shareEpoch<0)throw Error('공유 상태 확인');normalized.shareEpoch=original.shareEpoch;}
