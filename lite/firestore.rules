@@ -264,7 +264,7 @@ service cloud.firestore {
  && (h.size()<8 || fxPaymentShape(h[7])); }
   function fxShape(f,amount) {
    return f is map && f.keys().hasAll(['payment','history']) && f.keys().hasOnly(['payment','history'])
-    && fxPaymentShape(f.payment) && fxHistoryShape(f.history)
+    && fxPaymentShape(f.payment) && f.history is list && f.history.size()<=8
     && (f.payment.billedKrw!=null ? amount==f.payment.billedKrw
       : (amount>fxConverted(f.payment)-0.5 && amount<=fxConverted(f.payment)+0.5));
   }
@@ -490,13 +490,13 @@ service cloud.firestore {
     }
     function canCreateExpense(t,d) {
      return master() ? ((editableTrip(t) && d.get('archived',false)==false && fxNew(d) && (d.scheduleId=='' || linked(t,d))) ||
-       ((newEditableTrip(t)||restoreOpen(t)) && (d.scheduleId=='' || existsAfter(schedulePath(t,d.scheduleId))))) :
+       ((newEditableTrip(t)||restoreOpen(t)) && (d.scheduleId=='' || existsAfter(schedulePath(t,d.scheduleId))) && (!d.keys().hasAny(['fx']) || fxHistoryShape(d.fx.history)))) :
        (google() && editableTrip(t) && fxNew(d) && expenseMember(t,d) && memberExpenseLink(t,d));
     }
     function canUpdateExpense(t,old,d) {
      return editableTrip(t) && d.authorMemberId==old.authorMemberId &&
        (master() ? (d.scheduleId=='' || linked(t,d)) :
-        (google() && expenseMember(t,d) && d.scheduleId==old.scheduleId && memberExpenseLink(t,old) && memberExpenseLink(t,d)));
+        (google() && expenseMember(t,d) && d.scheduleId==old.scheduleId && old.get('archived',false)==false && old.cat==d.cat && memberExpenseLink(t,d)));
     }
     allow get,list: if tripAccess(tripId);
     allow create: if idOk(expenseId) && canCreateExpense(tripId,request.resource.data) && expenseShape(request.resource.data);
