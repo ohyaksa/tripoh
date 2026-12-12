@@ -1,3 +1,4 @@
+import {fxMatchesAmount,reviseFx} from './expense-fx.mjs';
 import {projectGroupLedger} from './group-ledger-source.mjs';
 import {accountingPolicy} from './group-accounting-policy.mjs';
 import {memberGroups} from './core.mjs';
@@ -20,7 +21,7 @@ export function privateExpenseData(input){
  const date=String(input.date??'');
  if(!/^\d{4}-\d{2}-\d{2}$/.test(date)||!Number.isFinite(Date.parse(date+'T00:00:00Z'))||new Date(date+'T00:00:00Z').toISOString().slice(0,10)!==date)fail('날짜 확인');
  const place=text(input.place,160);if(!place)fail('사용처를 입력하세요.');
- return {date,place,amount:money(input.amount),memo:text(input.memo,1000),archived:input.archived===true};
+ const amount=money(input.amount),fx=input.fx===undefined?null:fxMatchesAmount(input.fx,amount);return {date,place,amount,memo:text(input.memo,1000),archived:input.archived===true,...(fx?{fx}:{})};
 }
 // Separate paths by read authority. No private data flows to group ledger or exports.
 export function createGroupAccountingStore({db,f,session,randomId}){
@@ -57,11 +58,15 @@ export function createGroupAccountingStore({db,f,session,randomId}){
   },
   async addShared(t,input,operationId=null){return append(t,'accountingExpenses',input,sharedExpenseData,operationId);},
   async addTransfer(t,input,operationId=null){return append(t,'accountingTransfers',input,transferData,operationId);},
+  async reviseSharedFx(t,recordId,input,expected){const actor=await own(t);if(!id(recordId)||!expected?.fx)fail('외화 지출 확인');const r=doc('trips',t,'accountingExpenses',recordId),v=doc('trips',t,'accountingExpenseVoids',recordId);
+   await db.runTransaction(f,async tx=>{const [c,e,voided]=await Promise.all([tx.get(conf(t)),tx.get(r),tx.get(v)]);if(!c.exists()||!c.data().locked||!(actor==='master'||actor===c.data().treasurerId)||!e.exists()||voided.exists()||e.data().approval!=='confirmed'||e.data().archived||JSON.stringify(sortDeep(e.data()))!==JSON.stringify(sortDeep(expected)))fail('확정 외화 기록이 변경되었거나 정정 권한이 없습니다.');
+    const next=fxMatchesAmount(input.fx,money(input.amount));if(input.amount===0||JSON.stringify(sortDeep(next))!==JSON.stringify(sortDeep(reviseFx(e.data().fx,next.payment))))fail('외화 변경 이력을 확인하세요.');tx.update(r,{fx:next,amount:input.amount});});
+  },
   async reviewAdvance(t,recordId,approval){if(!id(recordId)||!['confirmed','rejected'].includes(approval))fail('확인 상태를 선택하세요.');const actor=await own(t),r=doc('trips',t,'accountingExpenses',recordId);
    await db.runTransaction(f,async tx=>{const [c,e]=await Promise.all([tx.get(conf(t)),tx.get(r)]);if(!c.exists()||!c.data().locked||!(actor==='master'||actor===c.data().treasurerId)||!e.exists()||e.data().approval!=='pending'||e.data().kind!=='advance'||e.data().archived)fail('확인할 지출을 다시 확인하세요.');tx.update(r,{approval});});
   },
   async listPrivate(t){const m=await own(t);return (await db.getDocsFromServer(col('trips',t,'privateExpenses',m,'items'))).docs.map(x=>({...x.data(),id:x.id}));},
-  async savePrivate(t,input,recordId=null){const m=await own(t),k=recordId??randomId();if(!id(k))fail('기록 확인');const v=privateExpenseData(input),r=doc('trips',t,'privateExpenses',m,'items',k);await db.runTransaction(f,async tx=>{const old=await tx.get(r);if(old.exists()!==!!recordId)fail('기록 상태가 변경되었습니다.');tx.set(r,v);});return k;}
+  async savePrivate(t,input,recordId=null){const m=await own(t),k=recordId??randomId();if(!id(k))fail('기록 확인');const v=privateExpenseData(input),r=doc('trips',t,'privateExpenses',m,'items',k);await db.runTransaction(f,async tx=>{const old=await tx.get(r);if(old.exists()!==!!recordId)fail('기록 상태가 변경되었습니다.');const prior=old.exists()?old.data().fx:null;if(prior&&!v.fx)fail('외화 원본을 제거할 수 없습니다.');if(v.fx&&JSON.stringify(sortDeep(v.fx))!==JSON.stringify(sortDeep(reviseFx(prior,v.fx.payment))))fail('외화 변경 이력 확인');tx.set(r,v);});return k;}
  };
 }
 
@@ -77,7 +82,7 @@ export function sharedExpenseData(input,{config,actor,manager=false}){
  const date=String(input.date??'');if(!/^\d{4}-\d{2}-\d{2}$/.test(date)||!Number.isFinite(Date.parse(date+'T00:00:00Z'))||new Date(date+'T00:00:00Z').toISOString().slice(0,10)!==date)fail('날짜 확인');
  const amount=money(input.amount);if(amount===0)fail('금액을 입력하세요.');
  const place=kind==='personalFund'?'':text(input.place,160),memo=kind==='personalFund'?'':text(input.memo,1000);if(kind!=='personalFund'&&!place)fail('사용처를 입력하세요.');
- return {kind,payerId,beneficiaryId,date,amount,place,memo,recordedBy:actor,approval:manager?'confirmed':'pending',archived:false};
+ const fx=input.fx===undefined?null:fxMatchesAmount(input.fx,amount);if(fx?.history.length)fail('신규 외화 기록은 변경 이력 없이 시작합니다.');return {kind,payerId,beneficiaryId,date,amount,place,memo,recordedBy:actor,approval:manager?'confirmed':'pending',archived:false,...(fx?{fx}:{})};
 }
 export function transferData(input,{config,actor,manager=false}){
  if(!config?.locked||!manager||!id(actor))fail('정산 담당자만 실제 입출금을 기록할 수 있습니다.');

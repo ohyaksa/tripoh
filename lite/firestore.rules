@@ -341,7 +341,7 @@ service cloud.firestore {
    function acManager(c,a) { return a=='master' || a==c.treasurerId; }
    function acExpenseShape(d,c,a) {
     return d.keys().hasAll(['kind','payerId','beneficiaryId','date','amount','place','memo','recordedBy','approval','archived'])
-      && d.keys().hasOnly(['kind','payerId','beneficiaryId','date','amount','place','memo','recordedBy','approval','archived'])
+      && d.keys().hasOnly(['kind','payerId','beneficiaryId','date','amount','place','memo','recordedBy','approval','archived','fx'])
       && d.recordedBy==a && d.archived==false && moneyOk(d.amount) && d.amount>0 && dateOk(d.date)
       && textOk(d.place,160) && textOk(d.memo,1000)
       && ((d.kind=='advance' && acParticipant(c,d.payerId) && d.beneficiaryId=='' && d.place.size()>0)
@@ -352,12 +352,20 @@ service cloud.firestore {
    }
    function acExpenseCreate(d) {
     let c=acConfig();let a=acActor();
-    return acAccess(c) && editableTrip(tripId) && acExpenseShape(d,c,a);
+    return acAccess(c) && editableTrip(tripId) && acExpenseShape(d,c,a) && fxNew(d) && expenseFxValid(d);
    }
    function acReview(old,d) {
     let c=acConfig();let a=acActor();
     return acAccess(c) && editableTrip(tripId) && acManager(c,a) && old.kind=='advance' && old.approval=='pending' && old.archived==false
        && d.diff(old).affectedKeys().hasOnly(['approval']) && d.approval in ['confirmed','rejected'];
+   }
+   function acReviseFx(recordId,old,d) {
+    let c=acConfig();let a=acActor();
+    return acAccess(c) && editableTrip(tripId) && acManager(c,a) && old.approval=='confirmed' && old.archived==false
+      && !exists(/databases/$(database)/documents/trips/$(tripId)/accountingExpenseVoids/$(recordId))
+      && old.keys().hasAny(['fx']) && d.keys().hasAny(['fx'])
+      && d.diff(old).affectedKeys().hasOnly(['amount','fx']) && moneyOk(d.amount) && d.amount>0
+      && fxChange(old,d) && expenseFxValid(d);
    }
    function acTransferCreate(d) {
     let c=acConfig();let a=acActor();
@@ -422,21 +430,23 @@ service cloud.firestore {
    match /accountingExpenses/{recordId} {
     allow get,list: if acAccess(acConfig());
     allow create: if google() && idOk(recordId) && acExpenseCreate(request.resource.data);
-    allow update: if google() && acReview(resource.data,request.resource.data);
+    allow update: if google() && (request.resource.data.diff(resource.data).affectedKeys().hasOnly(['approval']) ? acReview(resource.data,request.resource.data) : acReviseFx(recordId,resource.data,request.resource.data));
    }
    match /accountingTransfers/{recordId} {
     allow get,list: if acAccess(acConfig());
     allow create: if google() && idOk(recordId) && acTransferCreate(request.resource.data);
    }
    function privateExpenseShape(d) {
-    return d.keys().hasAll(['date','place','amount','memo','archived']) && d.keys().hasOnly(['date','place','amount','memo','archived'])
+    return d.keys().hasAll(['date','place','amount','memo','archived']) && d.keys().hasOnly(['date','place','amount','memo','archived','fx'])
       && dateOk(d.date) && textOk(d.place,160) && d.place.size()>0 && moneyOk(d.amount)
       && textOk(d.memo,1000) && d.archived is bool;
    }
    match /privateExpenses/{memberId}/items/{itemId} {
     allow get,list: if tripAccess(tripId) && ownsTripIdentity(tripId,memberId);
-    allow create,update: if editableTrip(tripId) && tripAccess(tripId) && ownsTripIdentity(tripId,memberId)
-      && (memberId!='master' || masterParticipates(tripId)) && idOk(itemId) && privateExpenseShape(request.resource.data);
+    function canWritePrivate() { return editableTrip(tripId) && tripAccess(tripId) && ownsTripIdentity(tripId,memberId)
+      && (memberId!='master' || masterParticipates(tripId)) && idOk(itemId) && privateExpenseShape(request.resource.data); }
+    allow create: if canWritePrivate() && fxNew(request.resource.data) && expenseFxValid(request.resource.data);
+    allow update: if canWritePrivate() && expenseFxUpdate(resource.data,request.resource.data);
    }
    function noticeShape(d) {
     return d.keys().hasAll(['title','body','date']) && d.keys().hasOnly(['title','body','date'])
