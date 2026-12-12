@@ -240,9 +240,40 @@ service cloud.firestore {
     && (d.get('manualMins',null)==null || (d.manualMins is int && d.manualMins>=0 && d.manualMins<=10080))
     && alternativesShape(d.get('alternatives',[]));
   }
+  // TO-DEC-FX-001 B candidate; preserves canonical KRW and original foreign data.
+  function fxScale(code) { return code in ['JPY','VND'] ? 1 : 100; }
+  function fxConverted(p) { return 1.0 * p.foreignMinor * p.rateMicros / (1000000 * fxScale(p.currency)); }
+  function fxPaymentShape(p) {
+   return p is map && p.keys().hasAll(['currency','foreignMinor','method','rateMicros','source','rateDate','billedKrw'])
+    && p.keys().hasOnly(['currency','foreignMinor','method','rateMicros','source','rateDate','billedKrw'])
+    && p.currency in ['JPY','USD','EUR','CNY','TWD','HKD','MOP','THB','VND','PHP','SGD','MYR','IDR','GBP','AUD','NZD','CAD','CHF','INR','AED','SAR','TRY','MXN','BRL','CZK','HUF','PLN','SEK','NOK','DKK','ZAR'] && p.method in ['cash','toss','travelwallet','card','other']
+    && p.foreignMinor is int && p.foreignMinor>0 && p.foreignMinor<=1000000000000
+    && p.rateMicros is int && p.rateMicros>0 && p.rateMicros<=1000000000000
+    && p.source in ['auto','manual'] && ((p.rateDate=='' && p.source=='manual') || dateOk(p.rateDate))
+    && (p.billedKrw==null || moneyOk(p.billedKrw))
+    && fxConverted(p)<1000000000000.5;
+  }
+  function fxShape(f,amount) {
+   return f is map && f.keys().hasAll(['payment','history']) && f.keys().hasOnly(['payment','history'])
+    && fxPaymentShape(f.payment) && f.history is list && f.history.size()<=8
+    && (f.payment.billedKrw!=null ? amount==f.payment.billedKrw
+      : (amount>fxConverted(f.payment)-0.5 && amount<=fxConverted(f.payment)+0.5));
+  }
+  function fxNew(d) { return !d.keys().hasAny(['fx']) || d.fx.history.size()==0; }
+  function fxChange(old,d) {
+   return !old.keys().hasAny(['fx']) ? fxNew(d) :
+    (d.keys().hasAny(['fx']) && (old.fx==d.fx ||
+      (old.fx.payment!=d.fx.payment && d.fx.history==old.fx.history.concat([old.fx.payment]))));
+  }
+  // Financial fields are validated on creation and on actual monetary changes.
+  // Unchanged fields inherit the validated persisted state; never skip authorization.
+  function expenseFxValid(d) { return !d.keys().hasAny(['fx']) || fxShape(d.fx,d.amount); }
+  function expenseFxUpdate(old,d) {
+   return !d.diff(old).affectedKeys().hasAny(['fx','amount']) || (fxChange(old,d) && expenseFxValid(d));
+  }
   function expenseShape(d) {
    return d.keys().hasAll(['stage','cat','place','amount','scheduleId','memo','authorMemberId'])
-    && d.keys().hasOnly(['stage','cat','place','amount','scheduleId','memo','authorMemberId','archived','spentDate','spentTime','address','phone','payer','lat','lng']) && archiveFields(d)
+    && d.keys().hasOnly(['stage','cat','place','amount','scheduleId','memo','authorMemberId','archived','spentDate','spentTime','address','phone','payer','lat','lng','fx']) && archiveFields(d)
     && textOk(d.stage,40) && textOk(d.cat,80) && textOk(d.place,160) && d.place.size()>0
     && moneyOk(d.amount) && (d.scheduleId == '' || idOk(d.scheduleId))
     && textOk(d.memo,2000) && idOk(d.authorMemberId)
@@ -446,16 +477,39 @@ service cloud.firestore {
     }
    }
    match /expenses/{expenseId} {
+    function memberExpenseLink(t,d) {
+     let sc=get(schedulePath(t,d.scheduleId)).data;
+     return d.get('archived',false)==false && d.scheduleId!='' && sc.get('archived',false)==false && sc.budget>=1 && d.cat==sc.budgetCategory;
+    }
+    function expenseMember(t,d) {
+     let m=get(memberPath()).data;
+     return m.active==true && m.uid==request.auth.uid && get(tripPath(t)).data.groupId in assignedGroups(m) && d.authorMemberId==m.memberId;
+    }
+    function canCreateExpense(t,d) {
+     return master() ? ((editableTrip(t) && d.get('archived',false)==false && fxNew(d) && (d.scheduleId=='' || linked(t,d))) ||
+       ((newEditableTrip(t)||restoreOpen(t)) && (d.scheduleId=='' || existsAfter(schedulePath(t,d.scheduleId))) && fxNew(d))) :
+       (google() && editableTrip(t) && fxNew(d) && expenseMember(t,d) && memberExpenseLink(t,d));
+    }
+    function canUpdateExpense(t,old,d) {
+     return editableTrip(t) && d.authorMemberId==old.authorMemberId &&
+       (master() ? (d.scheduleId=='' || linked(t,d)) :
+        (google() && expenseMember(t,d) && d.scheduleId==old.scheduleId && old.get('archived',false)==false && old.cat==d.cat && memberExpenseLink(t,d)));
+    }
     allow get,list: if tripAccess(tripId);
-    allow create: if editableTrip(tripId) && idOk(expenseId) && expenseShape(request.resource.data) && request.resource.data.get('archived',false)==false
-     && ((master() && (request.resource.data.scheduleId == '' || linked(tripId,request.resource.data))) || ownAllowedExpense(tripId,request.resource.data));
-    allow create: if master() && (newEditableTrip(tripId) || restoreOpen(tripId)) && idOk(expenseId) && expenseShape(request.resource.data)
-      && (request.resource.data.scheduleId=='' || existsAfter(schedulePath(tripId,request.resource.data.scheduleId)));
-    allow update: if editableTrip(tripId) && expenseShape(request.resource.data)
-     && request.resource.data.authorMemberId == resource.data.authorMemberId
-     && ((master() && (request.resource.data.scheduleId == '' || linked(tripId,request.resource.data)))
-      || (ownAllowedExpense(tripId,resource.data) && ownAllowedExpense(tripId,request.resource.data)
-       && request.resource.data.scheduleId == resource.data.scheduleId));
+    allow create: if idOk(expenseId) && canCreateExpense(tripId,request.resource.data) && expenseShape(request.resource.data) && expenseFxValid(request.resource.data);
+    // Mutually exclusive live/staged paths avoid evaluating live-trip rules
+    // against a nonexistent root, and avoid comparing historical maps twice.
+    function restoreFxAppend(old,d) {
+     return restoreOpen(tripId) && old.keys().hasAny(['fx'])
+       && d.keys().hasAll(['fx','amount'])
+       && d.diff(old).affectedKeys().hasOnly(['fx','amount'])
+       && d.fx.payment!=old.fx.payment
+       && d.fx.history==old.fx.history.concat([old.fx.payment])
+       && moneyOk(d.amount) && fxShape(d.fx,d.amount);
+    }
+    allow update: if exists(tripPath(tripId))
+      ? (canUpdateExpense(tripId,resource.data,request.resource.data) && expenseShape(request.resource.data) && expenseFxUpdate(resource.data,request.resource.data))
+      : restoreFxAppend(resource.data,request.resource.data);
     match /receipts/{slot} {
      allow get,list: if receiptAccess(expenseId);
      allow create: if restoreOpen(tripId) && exists(expensePath(expenseId)) && slot in ['1','2','3'] && restoredPhotoShape(request.resource.data);

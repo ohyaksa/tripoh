@@ -1,0 +1,12 @@
+# V47 accounting security — design review, 2026-12-12
+User requested code improvement and comparison with other apps.
+Evidence: prior failing Rules runs 48910642367 and 48916219390 reported 1000-expression limit; optimized 642a2a3 passed all 3 jobs in run 48916380567. Group prototype f3e5e75 passed 3 jobs in run 48916316257.
+Reference designs:
+- Firebase https://firebase.google.com/docs/firestore/security/rules-fields : document-level read access; separate private fields into distinct documents; diff/affectedKeys for changes.
+- Firebase https://firebase.google.com/docs/firestore/security/rules-conditions : rule access limits, atomic getAfter.
+- OpenSplit https://github.com/eigeninteractive/opensplit : exact currency balances, reference conversions, offline-first (public README).
+- SplitBills https://github.com/aaron-seq/SplitBills : derive balances from expense and settlement records (public README).
+- Evensplit https://github.com/0211IkeVenLouie/evensplit : integer minor-unit money and deterministic allocation (public README).
+These are reference patterns, not claims that these apps use Firestore or copied implementations.
+Applied: reuse persisted, validated historical snapshots and append-only equality; new import/restore validates historical entries, ordinary update validates new payment; further split base expense shape from financial checks and skip FX recomputation for unchanged FX/amount fields using affectedKeys. Authorization still applies on every edit, new unknown fields denied, money type/range checked, no history removal or modification. New emulator tests cover 8 revisions, 9th rejected, unchanged metadata edit, amount mismatch, tampering and unauthorized edit. Do not claim new checks passed until CI.
+Next architectural boundary: group settings, participants/treasurer, shared expenses, transfer ledger and private expenses separate by permission/lifecycle; no shared document hiding via UI; keep existing canonical KRW field for existing flows. Use deterministic integer accounting and derive balances from source rows, never infer transfers or old classifications. Consider independent revision documents only if needed after bounded history/restore tests; require atomic consistency, authorization, backup/restore, no direct untrusted bypass or paid server. Current 8-history cap remains; full max-depth restore and high-value rounding edge verification outstanding. Production rules and data unchanged.

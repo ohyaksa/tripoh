@@ -89,6 +89,31 @@ try{
   await assertFails(updateDoc(path(member,'v26-a','schedules','s1'),{budget:5000}));
   await assertFails(getDoc(path(member,'v26-b','schedules','other')));
   await assertSucceeds(setDoc(path(member,'v26-a','expenses','e1'),expense));
+  const fp={currency:'JPY',foreignMinor:5000,method:'card',rateMicros:9100000,source:'manual',rateDate:'',billedKrw:null};
+  const fxRef=path(member,'v26-a','expenses','fx-test');
+  await assertSucceeds(setDoc(fxRef,{...expense,amount:45500,fx:{payment:fp,history:[]}}));
+  await assertFails(updateDoc(fxRef,{amount:1}));
+  const fp2={...fp,rateMicros:9250000};
+  await assertFails(updateDoc(fxRef,{amount:46250,fx:{payment:fp2,history:[]}}));
+  await assertSucceeds(updateDoc(fxRef,{amount:46250,fx:{payment:fp2,history:[fp]}}));
+  await assertSucceeds(updateDoc(fxRef,{amount:46400,fx:{payment:{...fp2,billedKrw:46400},history:[fp,fp2]}}));
+  // Exercise the maximum supported revision depth, unchanged non-financial edits,
+  // history tampering and authorization; do not rerun an unchanged baseline.
+  let currentFx={payment:{...fp2,billedKrw:46400},history:[fp,fp2]};
+  for(let i=2;i<8;i++){
+   currentFx={payment:{...currentFx.payment,billedKrw:46400+i},history:[...currentFx.history,currentFx.payment]};
+   await assertSucceeds(updateDoc(fxRef,{amount:currentFx.payment.billedKrw,fx:currentFx}));
+  }
+  assert.equal(currentFx.history.length,8);
+  await assertSucceeds(updateDoc(fxRef,{memo:'메모만 수정'}));
+  await assertFails(updateDoc(fxRef,{amount:1}));
+  await assertFails(updateDoc(fxRef,{fx:{...currentFx,history:currentFx.history.slice(1)}}));
+  await assertFails(updateDoc(fxRef,{amount:47000,fx:{payment:{...currentFx.payment,billedKrw:47000},history:[...currentFx.history,currentFx.payment]}}));
+  await assertFails(updateDoc(path(outsider,'v26-a','expenses','fx-test'),{memo:'권한 없음'}));
+  assert.deepEqual((await getDoc(fxRef)).data().fx,currentFx);
+  await assertFails(setDoc(fxRef,{...expense,amount:46400}));
+  await assertFails(setDoc(path(member,'v26-a','expenses','fx-invalid'),{...expense,amount:45500,fx:{payment:{...fp,currency:'XXX'},history:[]}}));
+  await assertFails(setDoc(path(member,'v26-a','expenses','fx-history'),{...expense,amount:45500,fx:{payment:fp,history:[fp]}}));
   await assertSucceeds(updateDoc(path(member,'v26-a','expenses','e1'),{amount:1500}));
   await assertSucceeds(updateDoc(doc(master,'members',memberData.email),{groupId:groupB}));
   await assertFails(getDoc(path(member,'v26-a','expenses','e1')));await assertSucceeds(getDoc(path(member,'v26-b')));
@@ -348,6 +373,11 @@ try{
   await assertSucceeds(setDoc(p(master,source,'personalChecks','master','items','own1'),{title:'내 준비물',category:'',assignee:'master',done:false}));
   await assertSucceeds(setDoc(p(member,source,'personalChecks',memberData.memberId,'items','private1'),{title:'회원 개인 준비물',category:'',assignee:memberData.memberId,done:false}));
   await assertSucceeds(setDoc(p(master,source,'menus','s1'),{open:false}));
+  // Maximum supported foreign-payment history must survive a real full backup/restore.
+  const fxSource=p(master,source,'expenses','fx-restore'),fxPayment={currency:'JPY',foreignMinor:500,method:'card',rateMicros:9100000,source:'manual',rateDate:'',billedKrw:4550};
+  let restoreFx={payment:fxPayment,history:[]};
+  await assertSucceeds(setDoc(fxSource,{stage:'여행중',cat:'식당',place:'외화 복원 시험',amount:4550,scheduleId:'',memo:'',authorMemberId:'master',fx:restoreFx}));
+  for(let n=1;n<=8;n++){restoreFx={payment:{...restoreFx.payment,billedKrw:4550+n},history:[...restoreFx.history,restoreFx.payment]};await assertSucceeds(updateDoc(fxSource,{amount:4550+n,fx:restoreFx}));}
   await assertSucceeds(updateDoc(p(master,source,'schedules','s1'),{archived:true}));
   await assertSucceeds(updateDoc(p(master,source),{status:'여행완료'}));
   const backup=createBackupStore(options),archive=await backup.exportTrip(source,{full:true});
@@ -359,8 +389,11 @@ try{
   await assertFails(getDoc(doc(member,'restoreJobs',target)));await assertFails(getDoc(p(member,target,'schedules','s1')));
   await assertFails(setDoc(p(master,target),plan.root));
   await assertFails(setDoc(p(member,target,'schedules','injected'),{day:1}));
+  // Even the restore owner cannot inject unverified history in a single write.
+  await assertFails(setDoc(p(master,target,'expenses','injected-fx'),{stage:'여행중',cat:'식당',place:'변조 시험',amount:4558,scheduleId:'',memo:'',authorMemberId:'master',fx:restoreFx}));
   active=true;const restored=await store.restore(archive,groupA,target,'RESTORE_NEW_TRIP');assert.equal(restored.records,archive.records.length);
   assert.equal((await getDoc(job)).data().state,'done');assert.equal((await getDoc(p(master,target))).data().status,'여행완료');assert.equal((await getDoc(p(master,target,'schedules','s1'))).data().archived,true);
+  const copiedFx=(await getDoc(p(master,target,'expenses','fx-restore'))).data();assert.equal(copiedFx.amount,4558);assert.deepEqual(copiedFx.fx,restoreFx);await assertFails(updateDoc(p(master,target,'expenses','fx-restore'),{amount:1}));
   const oldPhoto=(await getDoc(p(master,source,'schedules','s1','photos','1'))).data(),newPhoto=(await getDoc(p(master,target,'schedules','s1','photos','1'))).data();assert.equal(newPhoto.savedAt.toMillis(),oldPhoto.savedAt.toMillis());assert.equal(newPhoto.image,oldPhoto.image);
   await assertSucceeds(getDoc(p(member,target,'schedules','s1')));await assertFails(getDoc(p(outsider,target,'schedules','s1')));await assertFails(getDocs(collection(member,'trips',target,'guestHistory')));
   const menu=createMenuStore(options);assert.equal(orderTotals((await menu.load(target,'s1')).items).qty,3);
