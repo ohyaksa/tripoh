@@ -17,7 +17,7 @@ const input=(root,label,value,step='any')=>{const l=add(root,'label',label),i=ad
 export function mountExpenseFx(root,{trip,existing=null,amountField,defaults,mode='auto',active=()=>root.isConnected,fetchRate=lookupRate}){
  const wrap=add(root,'details');wrap.className='expense-fx';add(wrap,'summary','외화 결제 및 환율');const prior=existing?.fx??null,p=prior?.payment;
  const checkLabel=add(wrap,'label'),enabled=add(checkLabel,'input');enabled.type='checkbox';enabled.checked=!!p;enabled.disabled=!!p;checkLabel.append(document.createTextNode(' 외화 원본을 함께 기록'));wrap.open=!!p;
- const controls=add(wrap,'div');const currency=select(controls,'결제 통화', [['','통화 선택'],...FX_CURRENCIES.map(c=>[c,c+' · '+currencies[c]])],p?.currency??destinationProfile(trip).currency);
+ const controls=add(wrap,'div');const currency=select(controls,'결제 통화', [['','통화 선택'],...FX_CURRENCIES.map(c=>[c,currencies[c]?c+' · '+currencies[c]:c])],p?.currency??destinationProfile(trip).currency);
  const method=select(controls,'결제수단',FX_METHODS.map(m=>[m,methodNames[m]]),p?.method??'other');
  const foreign=input(controls,'외화 결제 금액',p?numeric(p.foreignMinor/currencyScale(p.currency)):'');
  const source=select(controls,'환율 적용 방식',[['auto','자동 조회'],['manual','직접 지정']],p?.source??mode);

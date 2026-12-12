@@ -103,7 +103,7 @@ try{
  });
  const additionalBranding=await page.evaluate(async()=>{const urls=[document.querySelector('link[rel="apple-touch-icon"]').href,document.querySelector('.invite-brand-image').src];const sizes=await Promise.all(urls.map(src=>new Promise((resolve,reject)=>{const img=new Image();img.onload=()=>resolve([img.naturalWidth,img.naturalHeight]);img.onerror=reject;img.src=src;})));return {sizes,og:document.querySelector('meta[property="og:image"]').content};});
  assert.deepEqual(additionalBranding,{sizes:[[180,180],[1200,600]],og:'https://ohyaksa.github.io/tripoh/lite/icons/tripoh-invite.jpg'});
- const keys=await page.evaluate(async()=>{const c=await caches.open('tripoh-pwa-shell:/lite/:v47-fx1');return (await c.keys()).map(x=>new URL(x.url).pathname).sort();});
+ const keys=await page.evaluate(async()=>{const c=await caches.open('tripoh-pwa-shell:/lite/:v47-fx2');return (await c.keys()).map(x=>new URL(x.url).pathname).sort();});
  assert.deepEqual(keys,[...['/lite/icons/tripoh-180.png','/lite/icons/tripoh-maskable-512.png','/lite/icons/tripoh-invite.jpg','/lite/icons/tripoh-192.png','/lite/icons/tripoh-512.png','/lite/manifest.webmanifest','/lite/offline.html','/lite/src/offline-policy.mjs','/lite/src/offline-store.mjs','/lite/src/offline-view.mjs'],...["offline-expense-ui","offline-note-ui","offline-queue","travel-store","expense-fx","guide-notes","core","trip-watch","media-store","ui-icons"].map(n=>'/lite/src/'+n+'.mjs')].sort());
  // Playwright context offline does not reliably disable Service Worker fetches.
  // Simulate a real unreachable origin as well; no offline response is mocked.
@@ -137,7 +137,13 @@ try{
  outage=true;await context.setOffline(true);await reopened.reload();
  await reopened.getByRole('button',{name:'저장한 여행 자료 보기'}).click();
  await reopened.getByText('오프라인 지출 입력 · 기기 저장',{exact:true}).click();
- await reopened.getByLabel('오프라인 지출 금액').fill('5000');
+ await reopened.getByText('외화로 결제했어요',{exact:true}).click();
+ await reopened.getByLabel('오프라인 외화 원본 기록').check();
+ await reopened.getByLabel('오프라인 결제 통화').selectOption('JPY');
+ await reopened.getByLabel('오프라인 결제수단').selectOption('cash');
+ await reopened.getByLabel('오프라인 외화 금액').fill('500');
+ await reopened.getByLabel('오프라인 적용 환율 (원)').fill('1000');
+ assert.equal(await reopened.getByLabel('오프라인 지출 금액').inputValue(),'5000');
  await reopened.getByRole('button',{name:'지출 기기에 저장'}).click();
  await reopened.getByText('기기 저장 완료 · 미전송',{exact:true}).waitFor();
  await reopened.reload();await reopened.getByRole('button',{name:'저장한 여행 자료 보기'}).click();
@@ -165,7 +171,7 @@ try{
   const {mountExpenseAutoSync}=await import('./src/offline-auto-sync.mjs');
   const projectId='demo-tripoh-lite',uid='expense-user',scope={projectId,kind:'member',localId:uid,tripId:'expense-trip'};
   let writes=0,notes=0;
-  const api={session:async()=>({uid,role:'member'}),travel:{getTripAccess:async id=>({id,status:'여행중'}),syncNewExpense:async(t,p,id,u)=>{if(u!==uid||t!==scope.tripId||p.amount!==5000)throw Error('unexpected expense');writes++;return {status:'confirmed',recordId:id};}},guideNotes:{syncOfflineNote:async()=>{notes++;throw Error('automatic publication forbidden');}}};
+  const api={session:async()=>({uid,role:'member'}),travel:{getTripAccess:async id=>({id,status:'여행중'}),syncNewExpense:async(t,p,id,u)=>{if(u!==uid||t!==scope.tripId||p.amount!==5000||p.fx?.payment?.currency!=='JPY'||p.fx.payment.foreignMinor!==500||p.fx.payment.rateMicros!==10000000||p.fx.history.length!==0)throw Error('unexpected expense');writes++;return {status:'confirmed',recordId:id};}},guideNotes:{syncOfflineNote:async()=>{notes++;throw Error('automatic publication forbidden');}}};
   await new Promise((resolve,reject)=>{let ctl;const timeout=setTimeout(()=>{ctl?.stop();reject(Error('auto sync timeout'));},5000);ctl=mountExpenseAutoSync({api,projectId,uid,onFinished:()=>{clearTimeout(timeout);ctl.stop();resolve();}});});
   const rows=await q.listDrafts(scope);return {writes,notes,expense:rows.find(x=>x.kind==='expense-create').state,guide:rows.filter(x=>x.kind==='guide-note-edit').map(x=>x.state)};
  });

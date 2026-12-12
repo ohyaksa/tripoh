@@ -18,7 +18,7 @@ install.addEventListener('click',async()=>{
 guidance();
 async function readiness(){
  try{
-  const name='tripoh-pwa-shell:'+new URL('./',location.href).pathname+':v47-fx1';
+  const name='tripoh-pwa-shell:'+new URL('./',location.href).pathname+':v47-fx2';
   const url=new URL('./offline.html',location.href).href;
   const ready=!!navigator.serviceWorker.controller&&await caches.has(name)&&!!await caches.match(url,{cacheName:name});
   state.textContent=ready?'기본 오프라인 화면 준비 완료 · 여행별 자료 준비 필요':'기본 오프라인 화면 준비 중 · 여행별 자료 준비 필요';
