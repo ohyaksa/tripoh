@@ -29,8 +29,8 @@ export function createGroupAccountingStore({db,f,session,randomId}){
  const conf=t=>doc('trips',t,'accounting','settings');
  async function own(t){tripRef(t);const u=await session();if(!['master','member'].includes(u.role))fail('로그인 확인');const m=u.role==='master'?'master':u.memberId;if(!id(m))fail('회원 확인');return m;}
  const sortDeep=v=>Array.isArray(v)?v.map(sortDeep):v&&typeof v==='object'?Object.fromEntries(Object.keys(v).sort().map(k=>[k,sortDeep(v[k])])):v;
- async function append(t,collection,input,normalize){const actor=await own(t),recordId=randomId();if(!id(recordId))fail('기록 확인');const r=doc('trips',t,collection,recordId);
-  await db.runTransaction(f,async tx=>{const [c,e]=await Promise.all([tx.get(conf(t)),tx.get(r)]);if(!c.exists()||e.exists())fail('여행비 설정 또는 기록 확인');const config=c.data();const manager=actor==='master'||actor===config.treasurerId;const data=normalize(input,{config,actor,manager});tx.set(r,data);});return recordId;}
+ async function append(t,collection,input,normalize,operationId=null){const actor=await own(t),recordId=operationId??randomId();if(!id(recordId))fail('기록 확인');const r=doc('trips',t,collection,recordId);
+  await db.runTransaction(f,async tx=>{const [c,e]=await Promise.all([tx.get(conf(t)),tx.get(r)]);if(!c.exists())fail('여행비 설정 확인');const config=c.data();const manager=actor==='master'||actor===config.treasurerId;const data=normalize(input,{config,actor,manager});if(e.exists()){const old=e.data();const comparable=collection==='accountingExpenses'?{...old,approval:data.approval}:old;if(JSON.stringify(sortDeep(comparable))!==JSON.stringify(sortDeep(data)))fail('이미 사용한 기록 번호입니다. 저장 상태를 확인하세요.');return;}tx.set(r,data);});return recordId;}
  return {
   async loadConfig(t){await session();tripRef(t);const s=await db.getDocFromServer(conf(t));return s.exists()?s.data():null;},
   async saveDraft(t,input){const u=await session();if(u.role!=='master')fail('여행 관리자만 설정할 수 있습니다.');const tr=await db.getDocFromServer(tripRef(t));if(!tr.exists())fail('여행 확인');const trip=tr.data();const [g,rs]=await Promise.all([db.getDocFromServer(doc('groups',trip.groupId)),db.getDocsFromServer(col('members'))]);const next=configData(input,{trip,roster:rs.docs.map(x=>x.data()),masterParticipates:g.data()?.masterParticipates===true});
@@ -55,8 +55,8 @@ export function createGroupAccountingStore({db,f,session,randomId}){
   async voidRecordedFact(t,kind,sourceId,reason,expected){const actor=await own(t);if(!['expense','transfer'].includes(kind)||!id(sourceId)||!expected)fail('정정할 기록 확인');const source=doc('trips',t,kind==='expense'?'accountingExpenses':'accountingTransfers',sourceId),record=doc('trips',t,kind==='expense'?'accountingExpenseVoids':'accountingTransferVoids',sourceId);
    await db.runTransaction(f,async tx=>{const [c,e,r]=await Promise.all([tx.get(conf(t)),tx.get(source),tx.get(record)]);if(!c.exists()||!c.data().locked||!e.exists()||r.exists()||JSON.stringify(sortDeep(e.data()))!==JSON.stringify(sortDeep(expected)))fail('이미 정정했거나 기록이 변경되었습니다. 다시 확인하세요.');const cfg=c.data();if(!(actor==='master'||actor===cfg.treasurerId))fail('정산 담당자만 정정할 수 있습니다.');if(e.data().archived||kind==='expense'&&e.data().approval!=='confirmed')fail('확정된 기록만 정정할 수 있습니다.');tx.set(record,voidData({sourceId,reason,actor,date:inputDate()}));});
   },
-  async addShared(t,input){return append(t,'accountingExpenses',input,sharedExpenseData);},
-  async addTransfer(t,input){return append(t,'accountingTransfers',input,transferData);},
+  async addShared(t,input,operationId=null){return append(t,'accountingExpenses',input,sharedExpenseData,operationId);},
+  async addTransfer(t,input,operationId=null){return append(t,'accountingTransfers',input,transferData,operationId);},
   async reviewAdvance(t,recordId,approval){if(!id(recordId)||!['confirmed','rejected'].includes(approval))fail('확인 상태를 선택하세요.');const actor=await own(t),r=doc('trips',t,'accountingExpenses',recordId);
    await db.runTransaction(f,async tx=>{const [c,e]=await Promise.all([tx.get(conf(t)),tx.get(r)]);if(!c.exists()||!c.data().locked||!(actor==='master'||actor===c.data().treasurerId)||!e.exists()||e.data().approval!=='pending'||e.data().kind!=='advance'||e.data().archived)fail('확인할 지출을 다시 확인하세요.');tx.update(r,{approval});});
   },
