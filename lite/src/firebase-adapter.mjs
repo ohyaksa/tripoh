@@ -20,7 +20,7 @@ export async function connect(config){
   async function session(){
     const u=own(), email=canonicalEmail(u.email);const claims=(await u.getIdTokenResult()).claims;
     if(claims.firebase?.sign_in_provider!=='google.com')throw Error('Google 로그인만 허용');
-    try{const m=await from(ref('system','master'));if(m?.uid===u.uid)return {role:'master',email,uid:u.uid};}catch(e){if(e.code!=='permission-denied')throw e;}
+    try{const m=await from(ref('system','master'));if(m?.uid===u.uid)return {role:'master',email,uid:u.uid,accountingName:String(u.displayName??'').trim().slice(0,80)||'마스터'};}catch(e){if(e.code!=='permission-denied')throw e;}
     const mref=ref('members',email);
     const m=await db.runTransaction(f,async tx=>{const s=await tx.get(mref);if(!s.exists())return null;const v=s.data();if(!v.active||v.uid&&v.uid!==u.uid)return null;if(v.uid===null)tx.update(mref,{uid:u.uid});return {...v,uid:u.uid};});
     if(!m)throw Error('등록되지 않았거나 이용이 정지된 사용자입니다.');

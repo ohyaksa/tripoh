@@ -1,3 +1,4 @@
+import {expenseTags,transferTags,mountLedgerTags,renderCostGuide} from './group-ledger-colors.mjs';
 // Editor for an already activated accounting configuration. Never activates a trip.
 const add=(p,t,text)=>{const e=document.createElement(t);if(text!==undefined)e.textContent=text;p.append(e);return e;};
 const button=(p,t,fn)=>{const b=add(p,'button',t);b.type='button';b.onclick=fn;return b;};
@@ -14,7 +15,7 @@ export function mountGroupLedgerEditor(root,{api,trip,config,data,actor,master=f
  if(!manager&&!participant)return null;
  const section=add(root,'div');section.className='group-ledger-editor';
  const msg=add(section,'p');msg.setAttribute('role','status');const actions=add(section,'div');actions.className='action-row';
- const form=add(section,'div');let editing=false;
+ renderCostGuide(section);const form=add(section,'div');let editing=false;
  const names=[...config.participantIds,...(config.treasurerId&&!config.participantIds.includes(config.treasurerId)?[config.treasurerId]:[])].map(id=>[id,config.labels[id]??(id==='master'?'마스터':'정산 담당자')]);
  const name=id=>names.find(x=>x[0]===id)?.[1]??'미확인';
  const kinds=[['advance',EXP.advance],...(manager&&config.policy.fund?[['commonFund',EXP.commonFund]]:[]),...(manager&&config.policy.personalFund?[['personalFund',EXP.personalFund]]:[])];
@@ -27,11 +28,12 @@ export function mountGroupLedgerEditor(root,{api,trip,config,data,actor,master=f
  }
  function chooseExpense(p,previous=null,classification=false){
   const opts=classification?[...kinds,['exclude',EXP.exclude]]:kinds;
-  const k=select(p,'어떤 돈인가요?',opts,previous?.kind??'advance'),details=add(p,'div');let values;
+  const k=select(p,'어떤 돈인가요?',opts,previous?.kind??'advance'),details=add(p,'div'),preview=add(p,'div');preview.setAttribute('aria-live','polite');let values;
   function draw(){details.replaceChildren();const kind=k.value;let payer=null,beneficiary=null;
    if(kind==='advance'&&manager)payer=select(details,'누가 대신 냈나요?',names,previous?.payerId??(names.some(([id])=>id===actor)?actor:names[0]?.[0]));
    if(kind==='personalFund')beneficiary=select(details,'누구의 개인비용인가요?',names,previous?.beneficiaryId);
    values=()=>({kind,payerId:kind==='exclude'?'':kind==='advance'?(payer?.value??actor):config.treasurerId,beneficiaryId:beneficiary?.value??''});
+   const show=()=>{preview.replaceChildren();const v=values();mountLedgerTags(preview,expenseTags(v.kind,{...v,name}));};if(payer)payer.onchange=show;if(beneficiary)beneficiary.onchange=show;show();
   }k.onchange=draw;draw();return ()=>values();
  }
  if(!readOnly){
@@ -50,7 +52,7 @@ export function mountGroupLedgerEditor(root,{api,trip,config,data,actor,master=f
  }
  const legacy=add(section,'details');add(legacy,'summary','기존 지출 분류');const cMap=new Map((data.classifications??[]).map(c=>[c.sourceId,c]));
  for(const r of (data.legacyExpenses??[]).filter(x=>!x.archived)){
-  const c=cMap.get(r.id),a=add(legacy,'article');add(a,'strong',(r.place??'기존 지출')+' · '+won(r.amount));add(a,'small',c?EXP[c.kind]:'아직 분류하지 않음');
+  const c=cMap.get(r.id),a=add(legacy,'article');add(a,'strong',(r.place??'기존 지출')+' · '+won(r.amount));mountLedgerTags(a,expenseTags(c?.kind,{...c,name}));add(a,'small',c?EXP[c.kind]:'아직 분류하지 않음');
   if(c?.history?.length)add(a,'small','이전 분류 '+c.history.length+'회 보존');
   if(manager&&!readOnly)button(a,c?'분류 정정':'이 지출 분류',()=>open(c?'기존 분류 정정':'기존 지출 분류',p=>{
    add(p,'p',r.place+' · '+won(r.amount)+' (원본은 그대로 유지)');const meaning=chooseExpense(p,c,true),reason=c?field(p,'정정 이유','text'):null;
@@ -61,14 +63,14 @@ export function mountGroupLedgerEditor(root,{api,trip,config,data,actor,master=f
  function cancelFact(kind,r){open('잘못 입력한 기록 정정',p=>{add(p,'p',won(r.amount)+' · 원본은 보존하고 정산에서만 제외합니다.');add(p,'small','실제 반환·환불은 돈을 주고받은 기록으로 입력하세요.');const reason=field(p,'정정 이유','text');return ()=>reason.value;},reason=>api.voidRecordedFact(trip.id,kind,r.id,reason,original(r)));}
  const ledger=add(section,'details');add(ledger,'summary','공동비용 기록');
  for(const r of (data.expenses??[]).filter(x=>!x.archived)){
-  const a=add(ledger,'article'),v=expenseVoids.get(r.id);add(a,'strong',(EXP[r.kind]??'공동비용')+' · '+won(r.amount));add(a,'small',name(r.payerId)+' · '+r.date+(r.place?' · '+r.place:'')+(r.kind==='personalFund'?' · '+name(r.beneficiaryId):''));
+  const a=add(ledger,'article'),v=expenseVoids.get(r.id);mountLedgerTags(a,expenseTags(r.kind,{...r,name}));add(a,'strong',(EXP[r.kind]??'공동비용')+' · '+won(r.amount));add(a,'small',name(r.payerId)+' · '+r.date+(r.place?' · '+r.place:'')+(r.kind==='personalFund'?' · '+name(r.beneficiaryId):''));
   add(a,'small',v?'오입력 제외 · '+v.reason:r.approval==='pending'?'확인 대기':r.approval==='rejected'?'반려':'확인 완료');
   if(manager&&!readOnly&&!v&&r.approval==='pending')for(const [state,label] of [['confirmed','대납 확인'],['rejected','반려']])button(a,label,()=>work('shared',section,msg,async()=>{if(editing||!current())return;if(!confirm(label+'할까요?'))return;await api.reviewAdvance(trip.id,r.id,state);if(current())await reload();}));
   if(manager&&!readOnly&&!v&&r.approval==='confirmed')button(a,'오입력 정정',()=>cancelFact('expense',r));
  }
  const paid=add(section,'details');add(paid,'summary','실제 주고받은 돈 기록');
  for(const r of (data.transfers??[]).filter(x=>!x.archived)){
-  const a=add(paid,'article'),v=transferVoids.get(r.id);add(a,'strong',(TRANS[r.kind]??'입출금')+' · '+won(r.amount));add(a,'small',name(r.memberId)+(r.recipientId?' → '+name(r.recipientId):'')+' · '+r.date);if(v)add(a,'small','오입력 제외 · '+v.reason);if(manager&&!readOnly&&!v)button(a,'오입력 정정',()=>cancelFact('transfer',r));
+  const a=add(paid,'article'),v=transferVoids.get(r.id);mountLedgerTags(a,transferTags(r.kind,{...r,name}));add(a,'strong',(TRANS[r.kind]??'입출금')+' · '+won(r.amount));add(a,'small',name(r.memberId)+(r.recipientId?' → '+name(r.recipientId):'')+' · '+r.date);if(v)add(a,'small','오입력 제외 · '+v.reason);if(manager&&!readOnly&&!v)button(a,'오입력 정정',()=>cancelFact('transfer',r));
  }
  return section;
 }

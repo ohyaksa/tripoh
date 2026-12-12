@@ -5,12 +5,12 @@ const id=v=>typeof v==='string'&&/^[-_a-zA-Z0-9]{1,128}$/.test(v);
 const fail=m=>{throw Error(m);};
 const money=v=>{if(!Number.isSafeInteger(v)||v<0||v>1e12)fail('금액 확인');return v;};
 const text=(v,max)=>{const s=String(v??'').trim();if(s.length>max)fail('입력 길이 확인');return s;};
-export function configData(input,{trip,roster,masterParticipates=false}){
+export function configData(input,{trip,roster,masterParticipates=false,masterName='마스터'}){
  const policy=accountingPolicy(input.policy),ids=input.participantIds,treasurerId=input.treasurerId??'';
  if(!policy.shared||!Array.isArray(ids)||ids.length<1||ids.length>1000||ids.length!==trip.people||ids.some(x=>!id(x))||new Set(ids).size!==ids.length)fail('실제 참가자와 여행 인원을 확인하세요.');
  const map=new Map();
  for(const m of roster.filter(m=>m.active===true&&memberGroups(m).includes(trip.groupId))){if(!id(m.memberId)||map.has(m.memberId)||m.memberId==='master')fail('회원 식별 정보 확인');map.set(m.memberId,text(m.name,80));}
- if(masterParticipates)map.set('master','마스터');
+ if(masterParticipates)map.set('master',text(masterName,80)||'마스터');
  if(ids.some(x=>!map.get(x)))fail('이 여행의 활성 회원만 선택하세요. 초대 참가자 지원은 준비 중입니다.');
  if(policy.fund&&(!id(treasurerId)||(treasurerId!=='master'&&!ids.includes(treasurerId))))fail('총무를 지정하세요.');
  if(!policy.fund&&treasurerId!==''&&treasurerId!=='master'&&!ids.includes(treasurerId))fail('정산 담당자 확인');
@@ -33,14 +33,14 @@ export function createGroupAccountingStore({db,f,session,randomId}){
   await db.runTransaction(f,async tx=>{const [c,e]=await Promise.all([tx.get(conf(t)),tx.get(r)]);if(!c.exists())fail('여행비 설정 확인');const config=c.data();const manager=actor==='master'||actor===config.treasurerId;const data=normalize(input,{config,actor,manager});if(e.exists()){const old=e.data();const comparable=collection==='accountingExpenses'?{...old,approval:data.approval}:old;if(JSON.stringify(sortDeep(comparable))!==JSON.stringify(sortDeep(data)))fail('이미 사용한 기록 번호입니다. 저장 상태를 확인하세요.');return;}tx.set(r,data);});return recordId;}
  return {
   async loadConfig(t){await session();tripRef(t);const s=await db.getDocFromServer(conf(t));return s.exists()?s.data():null;},
-  async saveDraft(t,input){const u=await session();if(u.role!=='master')fail('여행 관리자만 설정할 수 있습니다.');const tr=await db.getDocFromServer(tripRef(t));if(!tr.exists())fail('여행 확인');const trip=tr.data();const [g,rs]=await Promise.all([db.getDocFromServer(doc('groups',trip.groupId)),db.getDocsFromServer(col('members'))]);const next=configData(input,{trip,roster:rs.docs.map(x=>x.data()),masterParticipates:g.data()?.masterParticipates===true});
+  async saveDraft(t,input){const u=await session();if(u.role!=='master')fail('여행 관리자만 설정할 수 있습니다.');const tr=await db.getDocFromServer(tripRef(t));if(!tr.exists())fail('여행 확인');const trip=tr.data();const [g,rs]=await Promise.all([db.getDocFromServer(doc('groups',trip.groupId)),db.getDocsFromServer(col('members'))]);const next=configData(input,{trip,roster:rs.docs.map(x=>x.data()),masterParticipates:g.data()?.masterParticipates===true,masterName:u.accountingName??u.name??'마스터'});
    await db.runTransaction(f,async tx=>{const [a,b]=await Promise.all([tx.get(tripRef(t)),tx.get(conf(t))]);if(!a.exists()||a.data().groupId!==trip.groupId||a.data().people!==trip.people||a.data().archived===true||a.data().status==='여행완료')fail('여행 정보가 변경되었습니다.');if(b.exists()&&b.data().locked)fail('이미 시작한 정산 설정은 변경할 수 없습니다.');tx.set(conf(t),next);});return next;},
   async clearDraft(t){const u=await session();if(u.role!=='master')fail('여행 관리자만 설정할 수 있습니다.');tripRef(t);await db.runTransaction(f,async tx=>{const r=conf(t),c=await tx.get(r);if(!c.exists())return;if(c.data().locked)fail('이미 시작한 정산 설정은 지울 수 없습니다.');tx.delete(r);});},
   async activate(t,input){
    const u=await session();if(u.role!=='master')fail('여행 관리자만 시작할 수 있습니다.');
    const tr=await db.getDocFromServer(tripRef(t));if(!tr.exists())fail('여행 확인');const trip=tr.data();
    const [g,rs]=await Promise.all([db.getDocFromServer(doc('groups',trip.groupId)),db.getDocsFromServer(col('members'))]);
-   const next=configData(input,{trip,roster:rs.docs.map(x=>x.data()),masterParticipates:g.data()?.masterParticipates===true});
+   const next=configData(input,{trip,roster:rs.docs.map(x=>x.data()),masterParticipates:g.data()?.masterParticipates===true,masterName:u.accountingName??u.name??'마스터'});
    await db.runTransaction(f,async tx=>{const [a,b]=await Promise.all([tx.get(tripRef(t)),tx.get(conf(t))]);if(!a.exists()||a.data().archived===true||a.data().status==='여행완료'||a.data().people!==trip.people||a.data().groupId!==trip.groupId||!b.exists()||b.data().locked||JSON.stringify(sortDeep(b.data()))!==JSON.stringify(sortDeep(next)))fail('저장된 여행비 설정을 다시 확인하세요.');tx.update(conf(t),{locked:true});});return {...next,locked:true};
   },
   async listShared(t){await own(t);const rows=await Promise.all(['accountingExpenses','accountingTransfers','expenses','accountingClassifications','accountingExpenseVoids','accountingTransferVoids'].map(k=>db.getDocsFromServer(col('trips',t,k))));const values=rows.map(s=>s.docs.map(x=>({...x.data(),id:x.id})));return {expenses:values[0],transfers:values[1],legacyExpenses:values[2],classifications:values[3].map(({id:recordId,...c})=>{if(recordId!==c.sourceId)fail('원본 지출 연결 확인');return c;}),expenseVoids:values[4],transferVoids:values[5]};},
