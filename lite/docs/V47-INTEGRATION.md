@@ -31,3 +31,6 @@ MASTER only can reopen a closed settlement with a nonempty reason (max 160 chara
 
 ## Schema 4 closure history archive candidate
 Schema 4 extends schema 3 with active closed marker and immutable reopened closure history. Checking state blocked; prior summary/hash, recordedBy, reason and exact Firestore timestamps retained. Current closure digest and amounts recomputed against archived source rows during export and restore inspection. Historical digests cannot be independently recomputed from later edited rows. Same group new-trip staged restore: history rank 8, current closure rank 9, root published last. Restore-only rules preserve timestamps and deny live edits. No full-file authenticity proof, no production changes. Emulator coverage includes tampered current summary denial and closed/history roundtrip. 
+
+## Closure UI candidate
+Connect check/start, confirm, cancel and MASTER reopen with explicit confirmations and reason. Prior closures lazily displayed with KST timestamps. Completed travel page mounts read-only accounting including reopen path; successful reopen refreshes trip. No group activation button yet. Closure operations are still development only; production approval required. Existing general expense UI and combined statistics remain follow-up. Browser fixture tests historical view, blank reason rejection and completed-trip reopen callback.
