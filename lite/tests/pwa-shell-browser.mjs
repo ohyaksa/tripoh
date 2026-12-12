@@ -160,12 +160,11 @@ try{
  await reopened.getByRole('button',{name:'메모 기기에 저장'}).click();
  await reopened.getByText('새 오프라인 메모',{exact:true}).waitFor();
  const created=await reopened.evaluate(async()=>{const q=await import('./src/offline-queue.mjs');return (await q.listDrafts({projectId:'demo-tripoh-lite',kind:'member',localId:'expense-user',tripId:'expense-trip'})).find(r=>r.recordId==='krDeparture-lounge')?.baseRev;});assert.equal(created,0);
- reopened.once('dialog',d=>d.accept());await reopened.getByRole('button',{name:'기기에 저장한 자료 삭제'}).click();
- await reopened.getByText('기기의 선택 여행 자료를 삭제했습니다.',{exact:true}).waitFor();
+ // The manual management path below removes the active snapshot; do not delete it twice.
  const counts=await reopened.evaluate(async()=>{const q=await import('./src/offline-queue.mjs');return [await q.countPendingForMember('demo-tripoh-lite','expense-user'),await q.countPendingForMember('demo-tripoh-lite','other-user')];});
  assert.deepEqual(counts,[3,0]);
  // Manual snapshot removal is generation/owner scoped and preserves pending outbox.
- const manual=await reopened.evaluate(async()=>{const s=await import('./src/offline-store.mjs'),q=await import('./src/offline-queue.mjs');const before=await s.readActiveOfflineSnapshot(Date.now()),args={generation:before.generation,projectId:'demo-tripoh-lite',uid:'expense-user'};
+ const manual=await reopened.evaluate(async()=>{const s=await import('./src/offline-store.mjs'),q=await import('./src/offline-queue.mjs');const before=await s.readActiveOfflineSnapshot(Date.now());if(!before.ok)throw Error('Expected active snapshot before manual removal: '+before.reason);const args={generation:before.generation,projectId:'demo-tripoh-lite',uid:'expense-user'};
  const meta=await s.inspectMemberOfflineStorage(args);const foreign=await s.inspectMemberOfflineStorage({...args,uid:'other-user'});let denied=false,stale=false;
  try{await s.removeMemberOfflineStorage({...args,uid:'other-user',tripId:meta.tripId,downloadedAt:meta.downloadedAt});}catch{denied=true;}
  try{await s.removeMemberOfflineStorage({...args,tripId:meta.tripId,downloadedAt:meta.downloadedAt-1});}catch{stale=true;}
