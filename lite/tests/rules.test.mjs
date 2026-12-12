@@ -89,6 +89,23 @@ try{
   await assertFails(updateDoc(path(member,'v26-a','schedules','s1'),{budget:5000}));
   await assertFails(getDoc(path(member,'v26-b','schedules','other')));
   await assertSucceeds(setDoc(path(member,'v26-a','expenses','e1'),expense));
+  // Isolated accounting config and owner-only private spending.
+  const privateRow={date:'2027-04-01',place:'개인 기념품',amount:5000,memo:'private-only',archived:false};
+  const privatePath=f=>path(f,'v26-a','privateExpenses',memberData.memberId,'items','p1');
+  await assertSucceeds(setDoc(privatePath(member),privateRow));
+  await assertSucceeds(getDoc(privatePath(member)));
+  for(const f of [master,outsider,guest,wrongUid]){await assertFails(getDoc(privatePath(f)));await assertFails(updateDoc(privatePath(f),{amount:1}));}
+  await assertFails(setDoc(privatePath(member),{...privateRow,kind:'advance'}));
+  await assertFails(setDoc(path(member,'v26-a','privateExpenses','master','items','forged'),privateRow));
+  const conf={schema:1,policy:{shared:true,fund:true,personalFund:false},participantIds:[memberData.memberId,'master','fixture-third'],labels:{[memberData.memberId]:'회원',master:'마스터','fixture-third':'가상 시험자'},treasurerId:'master',locked:false};
+  const cp=f=>path(f,'v26-a','accounting','settings');
+  await assertFails(setDoc(cp(member),conf));
+  await assertSucceeds(setDoc(cp(master),conf));
+  await assertSucceeds(getDoc(cp(member)));
+  await assertFails(getDoc(cp(outsider)));
+  await assertFails(updateDoc(cp(master),{locked:true}));
+  await assertFails(updateDoc(cp(master),{policy:{shared:true,fund:false,personalFund:true}}));
+
   await assertSucceeds(updateDoc(path(member,'v26-a','expenses','e1'),{amount:1500}));
   await assertSucceeds(updateDoc(doc(master,'members',memberData.email),{groupId:groupB}));
   await assertFails(getDoc(path(member,'v26-a','expenses','e1')));await assertSucceeds(getDoc(path(member,'v26-b')));

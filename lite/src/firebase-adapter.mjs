@@ -1,3 +1,4 @@
+import {createGroupAccountingStore} from './group-accounting-store.mjs';
 import {createGuideNotes} from './guide-notes.mjs';
 import {createCoreRestoreStore,createFullRestoreStore} from './restore-store.mjs';
 import {createBackupStore} from './backup-store.mjs';
@@ -35,6 +36,7 @@ export async function connect(config){
     media:createMediaStore({db,f,session}),
     extras:createTripExtras({db,f,session,randomId}),
     travel:createTravelStore({db,f,session,randomId}),
+    accounting:createGroupAccountingStore({db,f,session,randomId}),
     watch: cb=>auth.onAuthStateChanged(a,cb),
     login:()=>auth.signInWithPopup(a,new auth.GoogleAuthProvider()),logout:()=>auth.signOut(a),session,
     async groups(){const u=await session();if(u.role==='master')return (await db.getDocsFromServer(db.collection(f,'groups'))).docs.map(x=>({id:x.id,name:x.data().name,representativeMemberIds:representativeIds(x.data()),masterParticipates:x.data().masterParticipates===true}));const rows=await Promise.all(memberGroups(u).map(id=>db.getDocFromServer(ref('groups',id))));return rows.filter(x=>x.exists()).map(x=>({id:x.id,name:x.data().name,representativeMemberIds:representativeIds(x.data()),masterParticipates:x.data().masterParticipates===true}));},
