@@ -1,3 +1,4 @@
+import {createPrivateArchive} from './private-ledger-archive.mjs';
 import {fxMatchesAmount,reviseFx} from './expense-fx.mjs';
 import {projectGroupLedger} from './group-ledger-source.mjs';
 import {accountingPolicy} from './group-accounting-policy.mjs';
@@ -32,7 +33,9 @@ export function createGroupAccountingStore({db,f,session,randomId}){
  const sortDeep=v=>Array.isArray(v)?v.map(sortDeep):v&&typeof v==='object'?Object.fromEntries(Object.keys(v).sort().map(k=>[k,sortDeep(v[k])])):v;
  async function append(t,collection,input,normalize,operationId=null){const actor=await own(t),recordId=operationId??randomId();if(!id(recordId))fail('기록 확인');const r=doc('trips',t,collection,recordId);
   await db.runTransaction(f,async tx=>{const [c,e]=await Promise.all([tx.get(conf(t)),tx.get(r)]);if(!c.exists())fail('여행비 설정 확인');const config=c.data();const manager=actor==='master'||actor===config.treasurerId;const data=normalize(input,{config,actor,manager});if(e.exists()){const old=e.data();const comparable=collection==='accountingExpenses'?{...old,approval:data.approval}:old;if(JSON.stringify(sortDeep(comparable))!==JSON.stringify(sortDeep(data)))fail('이미 사용한 기록 번호입니다. 저장 상태를 확인하세요.');return;}tx.set(r,data);});return recordId;}
+ const privateArchive=createPrivateArchive({db,f,session,normalize:privateExpenseData});
  return {
+  privateArchive,
   async loadConfig(t){await session();tripRef(t);const s=await db.getDocFromServer(conf(t));return s.exists()?s.data():null;},
   async saveDraft(t,input){const u=await session();if(u.role!=='master')fail('여행 관리자만 설정할 수 있습니다.');const tr=await db.getDocFromServer(tripRef(t));if(!tr.exists())fail('여행 확인');const trip=tr.data();const [g,rs]=await Promise.all([db.getDocFromServer(doc('groups',trip.groupId)),db.getDocsFromServer(col('members'))]);const next=configData(input,{trip,roster:rs.docs.map(x=>x.data()),masterParticipates:g.data()?.masterParticipates===true,masterName:u.accountingName??u.name??'마스터'});
    await db.runTransaction(f,async tx=>{const [a,b]=await Promise.all([tx.get(tripRef(t)),tx.get(conf(t))]);if(!a.exists()||a.data().groupId!==trip.groupId||a.data().people!==trip.people||a.data().archived===true||a.data().status==='여행완료')fail('여행 정보가 변경되었습니다.');if(b.exists()&&b.data().locked)fail('이미 시작한 정산 설정은 변경할 수 없습니다.');tx.set(conf(t),next);});return next;},
