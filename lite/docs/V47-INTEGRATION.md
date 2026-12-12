@@ -22,3 +22,6 @@ Remove temporary 8-record restore ceiling (archive remains bounded 500 records /
 
 ## Settlement readiness indicator (read-only)
 Separate calculation readiness (no unclassified/unresolved/pending/estimated-card rows) from recorded cash and per-member balance closure. No finalization write or immutable snapshot yet; positive/negative cash or any nonzero individual net prevents ready-to-close. Actual transfer is never inferred from this display. New emulator test covers owner-only staged FX publish, denial for other identities, and identical retry. 
+
+## Final settlement freeze candidate (not exposed to users)
+A verified manager begins checking marker; live accounting sources and existing expense monetary writes are blocked by Rules, and group size cannot change. The app recomputes all source rows after freeze, requires zero cash and all member balances zero, no unclassified/pending/card estimates, and stores a deterministic SHA-256 digest and summary with server timestamps. Checking may be cancelled by initiating manager or MASTER; closed is immutable in this candidate. Rules enforce shape and freeze but cannot recompute totals/hash across all collections; client is the calculator. Backup fails closed if a closure exists until archive preservation and reopen policy are completed. No finalization or activation UI button; no operational state changes. 

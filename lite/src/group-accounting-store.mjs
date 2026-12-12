@@ -1,3 +1,4 @@
+import {finalizationSnapshot} from './group-finalization.mjs';
 import {createPrivateArchive} from './private-ledger-archive.mjs';
 import {fxMatchesAmount,reviseFx} from './expense-fx.mjs';
 import {projectGroupLedger} from './group-ledger-source.mjs';
@@ -28,7 +29,7 @@ export function privateExpenseData(input){
 export function createGroupAccountingStore({db,f,session,randomId}){
  const doc=(...p)=>db.doc(f,...p),col=(...p)=>db.collection(f,...p);
  const tripRef=t=>{if(!id(t))fail('여행 확인');return doc('trips',t);};
- const conf=t=>doc('trips',t,'accounting','settings');
+ const conf=t=>doc('trips',t,'accounting','settings'),closeRef=t=>doc('trips',t,'accounting','closure');
  async function own(t){tripRef(t);const u=await session();if(!['master','member'].includes(u.role))fail('로그인 확인');const m=u.role==='master'?'master':u.memberId;if(!id(m))fail('회원 확인');return m;}
  const sortDeep=v=>Array.isArray(v)?v.map(sortDeep):v&&typeof v==='object'?Object.fromEntries(Object.keys(v).sort().map(k=>[k,sortDeep(v[k])])):v;
  async function append(t,collection,input,normalize,operationId=null){const actor=await own(t),recordId=operationId??randomId();if(!id(recordId))fail('기록 확인');const r=doc('trips',t,collection,recordId);
@@ -36,6 +37,10 @@ export function createGroupAccountingStore({db,f,session,randomId}){
  const privateArchive=createPrivateArchive({db,f,session,normalize:privateExpenseData});
  return {
   privateArchive,
+  async loadClosure(t){await own(t);const r=await db.getDocFromServer(closeRef(t));return r.exists()?r.data():null;},
+  async beginFinalization(t){const actor=await own(t),token=randomId();if(!id(token))fail('정산 작업 번호 확인');await db.runTransaction(f,async tx=>{const [c,r]=await Promise.all([tx.get(conf(t)),tx.get(closeRef(t))]);if(!c.exists()||!c.data().locked||!(actor==='master'||actor===c.data().treasurerId)||r.exists())fail('이미 정산을 확인하고 있거나 정산 권한이 없습니다.');tx.set(closeRef(t),{state:'checking',token,recordedBy:actor,startedAt:db.serverTimestamp()});});return token;},
+  async cancelFinalization(t,token){const actor=await own(t);await db.runTransaction(f,async tx=>{const r=await tx.get(closeRef(t));if(!r.exists()||r.data().state!=='checking'||r.data().token!==token||!(actor==='master'||actor===r.data().recordedBy))fail('정산 확인 작업을 다시 확인하세요.');tx.delete(closeRef(t));});},
+  async confirmFinalization(t,token,confirmation){if(confirmation!=='CONFIRM_GROUP_SETTLEMENT')fail('최종 정산 명시 확인 필요');const actor=await own(t),marker=await this.loadClosure(t);if(!marker||marker.state!=='checking'||marker.token!==token||marker.recordedBy!==actor)fail('정산 확인 작업을 다시 확인하세요.');const config=await this.loadConfig(t),data=await this.listShared(t),snapshot=await finalizationSnapshot(config,data);if(await own(t)!==actor)fail('계정 변경');await db.runTransaction(f,async tx=>{const [c,r]=await Promise.all([tx.get(conf(t)),tx.get(closeRef(t))]);if(!c.exists()||JSON.stringify(sortDeep(c.data()))!==JSON.stringify(sortDeep(config))||!r.exists()||r.data().state!=='checking'||r.data().token!==token||r.data().recordedBy!==actor)fail('정산 확인 상태가 변경되었습니다.');tx.update(closeRef(t),{state:'closed',snapshot,closedAt:db.serverTimestamp()});});return snapshot;},
   async loadConfig(t){await session();tripRef(t);const s=await db.getDocFromServer(conf(t));return s.exists()?s.data():null;},
   async saveDraft(t,input){const u=await session();if(u.role!=='master')fail('여행 관리자만 설정할 수 있습니다.');const tr=await db.getDocFromServer(tripRef(t));if(!tr.exists())fail('여행 확인');const trip=tr.data();const [g,rs]=await Promise.all([db.getDocFromServer(doc('groups',trip.groupId)),db.getDocsFromServer(col('members'))]);const next=configData(input,{trip,roster:rs.docs.map(x=>x.data()),masterParticipates:g.data()?.masterParticipates===true,masterName:u.accountingName??u.name??'마스터'});
    await db.runTransaction(f,async tx=>{const [a,b]=await Promise.all([tx.get(tripRef(t)),tx.get(conf(t))]);if(!a.exists()||a.data().groupId!==trip.groupId||a.data().people!==trip.people||a.data().archived===true||a.data().status==='여행완료')fail('여행 정보가 변경되었습니다.');if(b.exists()&&b.data().locked)fail('이미 시작한 정산 설정은 변경할 수 없습니다.');tx.set(conf(t),next);});return next;},

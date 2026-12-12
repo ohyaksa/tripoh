@@ -307,7 +307,7 @@ service cloud.firestore {
   match /trips/{tripId} {
    allow get,list: if master() || (google() && groupMember(resource.data.groupId));
    allow create: if master() && idOk(tripId) && tripShape(request.resource.data) && tripEpoch(request.resource.data)==0 && ((!exists(restorePath(tripId)) && request.resource.data.get('archived',false)==false && request.resource.data.status!='여행완료') || restoreRoot(tripId,request.resource.data));
-   allow update: if master() && tripShape(request.resource.data) && request.resource.data.groupId == resource.data.groupId && validTripArchive(request.resource.data,resource.data) && validTripStatus(request.resource.data,resource.data);
+   allow update: if master() && tripShape(request.resource.data) && request.resource.data.groupId == resource.data.groupId && validTripArchive(request.resource.data,resource.data) && validTripStatus(request.resource.data,resource.data) && acTripChange(tripId,resource.data,request.resource.data);
    // Whole-trip removal and cross-group transfer intentionally denied until explicit safe cascade design.
    function ownsTripIdentity(t,m) {
     return (master() && m == 'master') || (google() && exists(tripPath(t)) && groupMember(get(tripPath(t)).data.groupId) && get(memberPath()).data.memberId == m);
@@ -334,6 +334,12 @@ service cloud.firestore {
     allow create: if exists(tripPath(tripId)) ? (master() && editableTrip(tripId) && accountingConfigShape(request.resource.data,get(tripPath(tripId)).data.people) && request.resource.data.locked==false) : (restoreOpen(tripId) && accountingConfigShape(request.resource.data,get(restorePath(tripId)).data.root.people));
     allow update: if master() && editableTrip(tripId) && resource.data.locked==false && accountingConfigShape(request.resource.data,get(tripPath(tripId)).data.people) && (request.resource.data.locked==false || request.resource.data.diff(resource.data).affectedKeys().hasOnly(['locked']));
    }
+   function acClosurePath(t) { return /databases/$(database)/documents/trips/$(t)/accounting/closure; }
+   function acLedgerOpen(t) { return !existsAfter(acClosurePath(t)); }
+   function acTripChange(t,old,d) {
+    return !existsAfter(acClosurePath(t)) || (d.people==old.people &&
+      (getAfter(acClosurePath(t)).data.state=='closed' || (d.status==old.status && d.get('archived',false)==old.get('archived',false))));
+   }
    function acConfig() { return get(/databases/$(database)/documents/trips/$(tripId)/accounting/settings).data; }
    // Resolve verified identity once. No repeated master/group membership evaluation per write.
    function acMemberActor() {
@@ -346,6 +352,32 @@ service cloud.firestore {
    function acParticipant(c,m) { return idOk(m) && (m in c.participantIds || m==c.treasurerId); }
    function acAccess(c,a) { return c.locked==true && a!='' && (a=='master' || acParticipant(c,a)); }
    function acManager(c,a) { return a=='master' || a==c.treasurerId; }
+   function acCloseSnapshot(s,c) {
+    return s is map && s.keys().hasAll(['sourceHash','common','fundPersonal','fundBalance','participantCount','recordCount'])
+      && s.keys().hasOnly(['sourceHash','common','fundPersonal','fundBalance','participantCount','recordCount'])
+      && s.sourceHash is string && s.sourceHash.matches('^[a-f0-9]{64}$')
+      && moneyOk(s.common) && moneyOk(s.fundPersonal) && s.fundBalance==0
+      && s.participantCount==c.participantIds.size() && s.recordCount is int && s.recordCount>=0;
+   }
+   match /accounting/closure {
+    allow get: if tripAccess(tripId);
+    function beginClose(d) {
+     let c=acConfig();let a=acActor();
+     return acAccess(c,a) && acManager(c,a) && editableTrip(tripId)
+       && d.keys().hasAll(['state','token','recordedBy','startedAt']) && d.keys().hasOnly(['state','token','recordedBy','startedAt'])
+       && d.state=='checking' && idOk(d.token) && d.recordedBy==a && d.startedAt==request.time;
+    }
+    function finishClose(old,d) {
+     let c=acConfig();let a=acActor();
+     return acAccess(c,a) && acManager(c,a) && editableTrip(tripId)
+       && old.state=='checking' && old.recordedBy==a && d.state=='closed'
+       && d.diff(old).affectedKeys().hasOnly(['state','snapshot','closedAt'])
+       && d.closedAt==request.time && acCloseSnapshot(d.snapshot,c);
+    }
+    allow create: if beginClose(request.resource.data);
+    allow update: if finishClose(resource.data,request.resource.data);
+    allow delete: if resource.data.state=='checking' && (master() || (acActor()!='' && acActor()==resource.data.recordedBy));
+   }
    function acExpenseShape(d,c,a,restoring) {
     return d.keys().hasAll(['kind','payerId','beneficiaryId','date','amount','place','memo','recordedBy','approval','archived'])
       && d.keys().hasOnly(['kind','payerId','beneficiaryId','date','amount','place','memo','recordedBy','approval','archived','fx'])
@@ -359,16 +391,16 @@ service cloud.firestore {
    }
    function acExpenseCreate(d) {
     let c=acConfig();let a=acActor();
-    return acAccess(c,a) && editableTrip(tripId) && acExpenseShape(d,c,a,false) && fxNew(d) && expenseFxValid(d);
+    return acAccess(c,a) && editableTrip(tripId) && acLedgerOpen(tripId) && acExpenseShape(d,c,a,false) && fxNew(d) && expenseFxValid(d);
    }
    function acReview(old,d) {
     let c=acConfig();let a=acActor();
-    return acAccess(c,a) && editableTrip(tripId) && acManager(c,a) && old.kind=='advance' && old.approval=='pending' && old.archived==false
+    return acAccess(c,a) && editableTrip(tripId) && acLedgerOpen(tripId) && acManager(c,a) && old.kind=='advance' && old.approval=='pending' && old.archived==false
        && d.diff(old).affectedKeys().hasOnly(['approval']) && d.approval in ['confirmed','rejected'];
    }
    function acReviseFx(recordId,old,d) {
     let c=acConfig();let a=acActor();
-    return acAccess(c,a) && editableTrip(tripId) && acManager(c,a) && old.approval=='confirmed' && old.archived==false
+    return acAccess(c,a) && editableTrip(tripId) && acLedgerOpen(tripId) && acManager(c,a) && old.approval=='confirmed' && old.archived==false
       && !exists(/databases/$(database)/documents/trips/$(tripId)/accountingExpenseVoids/$(recordId))
       && old.keys().hasAny(['fx']) && d.keys().hasAny(['fx'])
       && d.diff(old).affectedKeys().hasOnly(['amount','fx']) && moneyOk(d.amount) && d.amount>0
@@ -382,7 +414,7 @@ service cloud.firestore {
      && ((c.policy.fund && d.kind in ['contribution','refund','reimbursement','personalRepayment'] && d.recipientId=='')
        || (!c.policy.fund && d.kind=='direct' && acParticipant(c,d.recipientId) && d.recipientId!=d.memberId));
    }
-   function acTransferCreate(d) { let c=acConfig();let a=acActor();return acAccess(c,a) && editableTrip(tripId) && acTransferShape(d,c,a); }
+   function acTransferCreate(d) { let c=acConfig();let a=acActor();return acAccess(c,a) && editableTrip(tripId) && acLedgerOpen(tripId) && acTransferShape(d,c,a); }
    function acClassificationMeaning(c,d) {
     return ((d.kind=='exclude' && d.payerId=='' && d.beneficiaryId=='')
         || (d.kind=='advance' && acParticipant(c,d.payerId) && d.beneficiaryId=='')
@@ -393,7 +425,7 @@ service cloud.firestore {
    function acClassificationCreate(sourceId,d) {
     let c=acConfig();let a=acActor();
     let source=get(/databases/$(database)/documents/trips/$(tripId)/expenses/$(sourceId)).data;
-    return acAccess(c,a) && editableTrip(tripId) && acManager(c,a)
+    return acAccess(c,a) && editableTrip(tripId) && acLedgerOpen(tripId) && acManager(c,a)
       && d.keys().hasAll(['sourceId','kind','payerId','beneficiaryId']) && d.keys().hasOnly(['sourceId','kind','payerId','beneficiaryId'])
       && d.sourceId==sourceId && source.get('archived',false)==false && acClassificationMeaning(c,d);
    }
@@ -401,7 +433,7 @@ service cloud.firestore {
     let c=acConfig();let a=acActor();
     let source=get(/databases/$(database)/documents/trips/$(tripId)/expenses/$(sourceId)).data;
     let h=d.history;let last=h[h.size()-1];
-    return acAccess(c,a) && editableTrip(tripId) && acManager(c,a) && source.get('archived',false)==false
+    return acAccess(c,a) && editableTrip(tripId) && acLedgerOpen(tripId) && acManager(c,a) && source.get('archived',false)==false
       && d.keys().hasAll(['sourceId','kind','payerId','beneficiaryId','history']) && d.keys().hasOnly(['sourceId','kind','payerId','beneficiaryId','history'])
       && d.sourceId==sourceId && d.sourceId==old.sourceId && acClassificationMeaning(c,d)
       && (d.kind!=old.kind || d.payerId!=old.payerId || d.beneficiaryId!=old.beneficiaryId)
@@ -415,7 +447,7 @@ service cloud.firestore {
    function acVoidCreate(sourceId,d,collectionName) {
     let c=acConfig();let a=acActor();
     let source=get(/databases/$(database)/documents/trips/$(tripId)/$(collectionName)/$(sourceId)).data;
-    return acAccess(c,a) && editableTrip(tripId) && acManager(c,a)
+    return acAccess(c,a) && editableTrip(tripId) && acLedgerOpen(tripId) && acManager(c,a)
       && d.keys().hasAll(['sourceId','reason','recordedBy','date']) && d.keys().hasOnly(['sourceId','reason','recordedBy','date'])
       && d.sourceId==sourceId && d.recordedBy==a && textOk(d.reason,160) && d.reason.size()>0 && dateOk(d.date)
       && source.archived==false && (collectionName=='accountingTransfers'||source.approval=='confirmed');
@@ -703,7 +735,7 @@ service cloud.firestore {
         (google() && expenseMember(t,d) && d.scheduleId==old.scheduleId && old.get('archived',false)==false && old.cat==d.cat && memberExpenseLink(t,d)));
     }
     allow get,list: if tripAccess(tripId);
-    allow create: if idOk(expenseId) && canCreateExpense(tripId,request.resource.data) && expenseShape(request.resource.data) && expenseFxValid(request.resource.data);
+    allow create: if idOk(expenseId) && acLedgerOpen(tripId) && canCreateExpense(tripId,request.resource.data) && expenseShape(request.resource.data) && expenseFxValid(request.resource.data);
     // Mutually exclusive live/staged paths avoid evaluating live-trip rules
     // against a nonexistent root, and avoid comparing historical maps twice.
     function restoreFxAppend(old,d) {
@@ -715,7 +747,7 @@ service cloud.firestore {
        && moneyOk(d.amount) && fxShape(d.fx,d.amount);
     }
     allow update: if exists(tripPath(tripId))
-      ? (canUpdateExpense(tripId,resource.data,request.resource.data) && expenseShape(request.resource.data) && expenseFxUpdate(resource.data,request.resource.data))
+      ? (acLedgerOpen(tripId) && canUpdateExpense(tripId,resource.data,request.resource.data) && expenseShape(request.resource.data) && expenseFxUpdate(resource.data,request.resource.data))
       : restoreFxAppend(resource.data,request.resource.data);
     match /receipts/{slot} {
      allow get,list: if receiptAccess(expenseId);
