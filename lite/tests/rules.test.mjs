@@ -1,3 +1,4 @@
+import {createGroupAccountingStore} from '../src/group-accounting-store.mjs';
 import {createPrivateArchive} from '../src/private-ledger-archive.mjs';
 import {privateExpenseData} from '../src/group-accounting-store.mjs';
 // Execute only against the local Firestore Emulator. No production credentials.
@@ -512,5 +513,37 @@ try{
   const options={active:()=>true};const out=await store.restore(t,a,'RESTORE_OWN_MISSING_ONLY',options);assert.equal(out.restored,1);assert.deepEqual((await getDoc(live(member))).data(),record);assert.equal((await getDoc(stage(member))).exists(),false);
   for(const f of [master,outsider,wrongUid,guest]){await assertFails(getDoc(live(f)));await assertFails(getDoc(stage(f)));}
   assert.equal((await store.restore(t,a,'RESTORE_OWN_MISSING_ONLY')).identical,1);
+ });
+ await test('V47 settlement freeze excludes concurrent ledger writes, permits own private records and immutable closure',async()=>{
+  const t='v47-closure-test',m=memberData.memberId,p=(f,...a)=>doc(f,'trips',t,...a);
+  const trip={groupId:groupA,name:'정산 확정 시험',region:'지역',scope:'domestic',area:'',country:'',start:'2027-04-01',end:'2027-04-02',people:2,status:'계획중'};
+  await assertSucceeds(setDoc(p(master),trip));
+  const cfg={schema:1,policy:{shared:true,fund:true,personalFund:true},participantIds:['master',m],labels:{master:'마스터',[m]:'회원'},treasurerId:'master',locked:false};
+  await assertSucceeds(setDoc(p(master,'accounting','settings'),cfg));await assertSucceeds(updateDoc(p(master,'accounting','settings'),{locked:true}));
+  const store=createGroupAccountingStore({db:firestore,f:master,session:async()=>({role:'master',uid:'master-uid'}),randomId:()=> 'check-1'});
+  const contribution={kind:'contribution',memberId:m,recipientId:'',date:'2027-04-01',amount:5000,recordedBy:'master',archived:false};
+  const old={stage:'여행중',cat:'식당',place:'식사',amount:10000,scheduleId:'',memo:'',authorMemberId:'master'};
+  await assertSucceeds(setDoc(p(master,'expenses','old'),old));
+  await assertSucceeds(setDoc(p(master,'accountingClassifications','old'),{sourceId:'old',kind:'commonFund',payerId:'master',beneficiaryId:''}));
+  await assertSucceeds(setDoc(p(master,'accountingTransfers','m'),contribution));
+  const token=await store.beginFinalization(t);
+  await assertFails(setDoc(p(master,'accountingTransfers','x'),{...contribution,memberId:'master'}));
+  await assertFails(updateDoc(p(master,'expenses','old'),{amount:1}));
+  await assertFails(setDoc(p(master,'expenses','new'),old));
+  await assertFails(updateDoc(p(master),{people:3}));
+  await assertFails(updateDoc(p(master),{status:'여행완료'}));
+  await assertSucceeds(setDoc(p(member,'privateExpenses',m,'items','mine'),{date:'2027-04-01',place:'내 커피',amount:1000,memo:'',archived:false}));
+  await assert.rejects(()=>store.confirmFinalization(t,token,'CONFIRM_GROUP_SETTLEMENT'),/남아/);
+  await assertFails(deleteDoc(p(member,'accounting','closure')));
+  await store.cancelFinalization(t,token);
+  await assertSucceeds(setDoc(p(master,'accountingTransfers','x'),{...contribution,memberId:'master'}));
+  await store.beginFinalization(t);
+  const snap=await store.confirmFinalization(t,token,'CONFIRM_GROUP_SETTLEMENT');assert.equal(snap.common,10000);assert.equal(snap.fundBalance,0);
+  const closed=(await getDoc(p(member,'accounting','closure'))).data();assert.equal(closed.state,'closed');assert.deepEqual(closed.snapshot,snap);
+  await assertFails(deleteDoc(p(master,'accounting','closure')));await assertFails(updateDoc(p(master,'accounting','closure'),{state:'checking'}));
+  await assertFails(updateDoc(p(master,'expenses','old'),{amount:1}));
+  await assertFails(setDoc(p(master,'accountingTransfers','late'),contribution));
+  await assertSucceeds(updateDoc(p(master),{status:'여행완료'}));
+  await assert.rejects(()=>createBackupStore({db:firestore,f:master,session:async()=>({role:'master',uid:'master-uid'})}).exportTrip(t,{full:true}),/정산 확인/);
  });
 }finally{await env.cleanup();}
