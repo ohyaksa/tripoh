@@ -33,7 +33,7 @@ export const DEFINITIONS=Object.freeze([
  def('tripSort','여행 목록 정렬','upcoming',[['upcoming','진행 중·다가오는 여행 우선'],['recent','최근 날짜순']],'일정 및 화면 이동',true),
  def('wakeLock','여행 중 화면 꺼짐 방지','off',onoff,'알림 및 여행 편의',true),
  def('fx','여행 환율 기준','auto',[['auto','자동 조회'],['manual','사용자 지정']],'가계부 및 비용',true),
- def('offlineStorage','오프라인 저장공간 관리','manual',[['manual','직접 관리']],'저장 및 백업'),
+ def('offlineStorage','오프라인 저장공간 관리','manual',[['manual','직접 관리']],'저장 및 백업',true),
  def('alert','다음 일정 알림 (앱 실행 중)','30',[['off','사용 안 함'],['10','10분 전'],['30','30분 전'],['60','60분 전']],'알림 및 여행 편의',true),
  def('koreaClock','한국 시각 함께 표시','show',showhide,'알림 및 여행 편의',true),
  def('humor','여행 중 재미있는 한마디','on',onoff,'화면 및 디자인',true),

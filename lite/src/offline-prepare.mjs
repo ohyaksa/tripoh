@@ -1,5 +1,5 @@
 // V45.3: Server-verified preparation, local IndexedDB only.
-import {beginOfflineDeviceSession,prepareActiveOfflineSnapshot,forgetActiveOfflineSnapshot,pendingOfflineSelection,renewActiveOfflineSnapshot} from './offline-store.mjs?online=v46-8';
+import {beginOfflineDeviceSession,prepareActiveOfflineSnapshot,forgetActiveOfflineSnapshot,pendingOfflineSelection,renewActiveOfflineSnapshot,inspectMemberOfflineStorage,removeMemberOfflineStorage} from './offline-store.mjs?online=v46-8';
 const validId=v=>typeof v==='string'&&/^[A-Za-z0-9_-]{1,128}$/.test(v);
 const check=(ok,message)=>{if(!ok)throw Error(message);};
 const denied=message=>Object.assign(Error(message),{offlineDenied:true});
@@ -32,6 +32,8 @@ export function createOfflinePreparation({api,projectId}){
  }
  return {
   enabled,reset,
+  async storageInfo(uid,active=()=>true){check(enabled&&generation&&validId(uid),'기기 저장 범위 확인');const n=epoch,g=generation;const u=await api.session();check(u.uid===uid&&n===epoch&&g===generation&&active(),'사용자 변경');const result=await inspectMemberOfflineStorage({generation:g,projectId,uid});check(n===epoch&&g===generation&&active(),'사용자 변경');return result;},
+  async removeSavedTravel(uid,expected,active=()=>true){check(enabled&&generation&&validId(uid)&&!busy,'기기 저장 상태 확인');const n=epoch,g=generation;busy=true;try{const u=await api.session();check(u.uid===uid&&n===epoch&&g===generation&&active(),'사용자 변경');return await removeMemberOfflineStorage({generation:g,projectId,uid,tripId:expected.tripId,downloadedAt:expected.downloadedAt});}finally{busy=false;}},
   async signedOut(){if(!generation)return;const n=epoch;const p=await pendingOfflineSelection(generation);if(n===epoch&&p?.scope.kind==='member')await reset();},
   async resumeMember(uid,active=()=>true){
    if(!enabled||!generation||!validId(uid))return {ok:false};

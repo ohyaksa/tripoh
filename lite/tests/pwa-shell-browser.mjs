@@ -103,7 +103,7 @@ try{
  });
  const additionalBranding=await page.evaluate(async()=>{const urls=[document.querySelector('link[rel="apple-touch-icon"]').href,document.querySelector('.invite-brand-image').src];const sizes=await Promise.all(urls.map(src=>new Promise((resolve,reject)=>{const img=new Image();img.onload=()=>resolve([img.naturalWidth,img.naturalHeight]);img.onerror=reject;img.src=src;})));return {sizes,og:document.querySelector('meta[property="og:image"]').content};});
  assert.deepEqual(additionalBranding,{sizes:[[180,180],[1200,600]],og:'https://ohyaksa.github.io/tripoh/lite/icons/tripoh-invite.jpg'});
- const keys=await page.evaluate(async()=>{const c=await caches.open('tripoh-pwa-shell:/lite/:v47-fx2');return (await c.keys()).map(x=>new URL(x.url).pathname).sort();});
+ const keys=await page.evaluate(async()=>{const c=await caches.open('tripoh-pwa-shell:/lite/:v47-fx3');return (await c.keys()).map(x=>new URL(x.url).pathname).sort();});
  assert.deepEqual(keys,[...['/lite/icons/tripoh-180.png','/lite/icons/tripoh-maskable-512.png','/lite/icons/tripoh-invite.jpg','/lite/icons/tripoh-192.png','/lite/icons/tripoh-512.png','/lite/manifest.webmanifest','/lite/offline.html','/lite/src/offline-policy.mjs','/lite/src/offline-store.mjs','/lite/src/offline-view.mjs'],...["offline-expense-ui","offline-note-ui","offline-queue","travel-store","expense-fx","guide-notes","core","trip-watch","media-store","ui-icons"].map(n=>'/lite/src/'+n+'.mjs')].sort());
  // Playwright context offline does not reliably disable Service Worker fetches.
  // Simulate a real unreachable origin as well; no offline response is mocked.
@@ -164,6 +164,14 @@ try{
  await reopened.getByText('기기의 선택 여행 자료를 삭제했습니다.',{exact:true}).waitFor();
  const counts=await reopened.evaluate(async()=>{const q=await import('./src/offline-queue.mjs');return [await q.countPendingForMember('demo-tripoh-lite','expense-user'),await q.countPendingForMember('demo-tripoh-lite','other-user')];});
  assert.deepEqual(counts,[3,0]);
+ // Manual snapshot removal is generation/owner scoped and preserves pending outbox.
+ const manual=await reopened.evaluate(async()=>{const s=await import('./src/offline-store.mjs'),q=await import('./src/offline-queue.mjs');const before=await s.readActiveOfflineSnapshot(Date.now()),args={generation:before.generation,projectId:'demo-tripoh-lite',uid:'expense-user'};
+ const meta=await s.inspectMemberOfflineStorage(args);const foreign=await s.inspectMemberOfflineStorage({...args,uid:'other-user'});let denied=false,stale=false;
+ try{await s.removeMemberOfflineStorage({...args,uid:'other-user',tripId:meta.tripId,downloadedAt:meta.downloadedAt});}catch{denied=true;}
+ try{await s.removeMemberOfflineStorage({...args,tripId:meta.tripId,downloadedAt:meta.downloadedAt-1});}catch{stale=true;}
+ await s.removeMemberOfflineStorage({...args,tripId:meta.tripId,downloadedAt:meta.downloadedAt});
+ return {name:meta.name,foreign,denied,stale,reason:(await s.readActiveOfflineSnapshot(Date.now())).reason,pending:await q.countPendingForMember(args.projectId,args.uid)};});
+ assert.deepEqual(manual,{name:'지출 시험 여행',foreign:null,denied:true,stale:true,reason:'no-selection',pending:3});
  // A-policy foreground integration: real IndexedDB, synthetic API, no production writes.
  outage=false;await context.setOffline(false);await reopened.goto(url+'index.html');
  const autoResult=await reopened.evaluate(async()=>{
