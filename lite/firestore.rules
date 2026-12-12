@@ -487,11 +487,36 @@ service cloud.firestore {
       && dateOk(d.date) && textOk(d.place,160) && d.place.size()>0 && moneyOk(d.amount)
       && textOk(d.memo,1000) && d.archived is bool;
    }
+   function privateWritable(m,i) {
+    return editableTrip(tripId) && ownsTripIdentity(tripId,m)
+      && (m!='master' || masterParticipates(tripId)) && idOk(i);
+   }
+   function privateStagePath(m,i) { return /databases/$(database)/documents/trips/$(tripId)/privateExpenseRestore/$(m)/items/$(i); }
+   function privateLivePath(m,i) { return /databases/$(database)/documents/trips/$(tripId)/privateExpenses/$(m)/items/$(i); }
+   function privateStageShape(d) {
+    return d.keys().hasAll(['hash','record']) && d.keys().hasOnly(['hash','record'])
+      && d.hash is string && d.hash.matches('^[a-f0-9]{64}$')
+      && privateExpenseShape(d.record) && d.record.keys().hasAny(['fx']) && expenseFxValid(d.record);
+   }
+   function privatePublish(m,i,d) {
+    let p=privateStagePath(m,i);
+    return exists(p) && get(p).data.record==d && !existsAfter(p);
+   }
+   match /privateExpenseRestore/{memberId}/items/{itemId} {
+    allow get,list: if tripAccess(tripId) && ownsTripIdentity(tripId,memberId);
+    allow create: if privateWritable(memberId,itemId) && !exists(privateLivePath(memberId,itemId))
+      && privateStageShape(request.resource.data) && fxNew(request.resource.data.record);
+    allow update: if privateWritable(memberId,itemId) && !exists(privateLivePath(memberId,itemId))
+      && privateStageShape(request.resource.data) && request.resource.data.hash==resource.data.hash
+      && request.resource.data.record.diff(resource.data.record).affectedKeys().hasOnly(['amount','fx'])
+      && fxChange(resource.data.record,request.resource.data.record);
+    allow delete: if privateWritable(memberId,itemId) && !exists(privateLivePath(memberId,itemId))
+      && existsAfter(privateLivePath(memberId,itemId)) && getAfter(privateLivePath(memberId,itemId)).data==resource.data.record;
+   }
    match /privateExpenses/{memberId}/items/{itemId} {
     allow get,list: if tripAccess(tripId) && ownsTripIdentity(tripId,memberId);
-    function canWritePrivate() { return editableTrip(tripId) && tripAccess(tripId) && ownsTripIdentity(tripId,memberId)
-      && (memberId!='master' || masterParticipates(tripId)) && idOk(itemId) && privateExpenseShape(request.resource.data); }
-    allow create: if canWritePrivate() && fxNew(request.resource.data) && expenseFxValid(request.resource.data);
+    function canWritePrivate() { return privateWritable(memberId,itemId) && privateExpenseShape(request.resource.data); }
+    allow create: if canWritePrivate() && (fxNew(request.resource.data) ? expenseFxValid(request.resource.data) : privatePublish(memberId,itemId,request.resource.data));
     allow update: if canWritePrivate() && expenseFxUpdate(resource.data,request.resource.data);
    }
    function noticeShape(d) {

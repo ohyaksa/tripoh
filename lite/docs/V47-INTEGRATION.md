@@ -16,3 +16,6 @@ Full restore planner accepts validated schema 3 only in the same group, with kno
 
 ## Private archive initial candidate
 Owner UID/member ID and same original trip bound JSON, strict normalization, owner-only collection reads, explicit confirmation, no overwrite, no copy to another trip. Initial missing-only atomic restore capped at 8 new records; historical FX with missing records fails closed until dedicated staged restoration design. No new security rules or production writes. Private archive contains UID and personal details; local file is not encrypted. Existing owner-only Rules still apply. UI and tests pending validation. 
+
+## Owner-only staged private restore candidate
+Remove temporary 8-record restore ceiling (archive remains bounded 500 records / 4 MiB). Per-record atomic publication, not whole-file atomic. Foreign histories validated one prefix at a time in owner-only privateExpenseRestore, keyed by original record ID and hash; live row published and staging deleted in one transaction. No partial foreign row visible. Existing non-identical live records are never overwritten. Resume same file; previously completed records treated as identical. Different stage hash blocks; no staging discard UI yet. Same original trip/UID only; cross-trip mapping remains separate decision. No actual user data writes. 
