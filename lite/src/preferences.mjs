@@ -12,7 +12,7 @@ export const DEFINITIONS=Object.freeze([
  def('entryDay','여행 선택 시 표시할 일정','today',[['today','오늘 일정'],['all','전체 일정'],['first','첫날 일정']],'일정 및 화면 이동',true),
  def('density','일정 카드 정보량','standard',[['brief','간략'],['standard','표준'],['detail','상세']],'화면 및 디자인',true),
  def('font','글자 크기','normal',[['small','작게'],['normal','보통'],['large','크게'],['xlarge','매우 크게']],'화면 및 디자인',true),
- def('theme','화면 테마','light',[['light','밝은 화면'],['dark','어두운 화면'],['system','기기 설정']],'화면 및 디자인'),
+ def('theme','화면 테마','light',[['light','밝은 화면'],['dark','어두운 화면'],['system','기기 설정']],'화면 및 디자인',true),
  def('photo','일정 카드 사진 표시','expanded',[['always','항상 표시'],['expanded','펼쳤을 때'],['hide','표시 안 함']],'화면 및 디자인',true),
  def('map','일정 화면 지도','always',[['always','항상 표시'],['collapsed','접어서 표시'],['hide','숨기기']],'지도 및 이동',true),
  def('navigation','기본 길찾기 앱','auto',[['auto','지역별 자동'],['kakao','카카오맵'],['naver','네이버 지도'],['google','Google Maps']],'지도 및 이동',true),

@@ -36,6 +36,12 @@ let browser;try{browser=await chromium.launch({headless:true});const page=await 
  assert.equal(await page.locator('.period-map').count(),1);assert.equal(await page.locator('[data-view=schedule]>details').first().getAttribute('open')!==null,true);
  await page.locator('.focus-back').getByRole('button',{name:'설정',exact:true}).click();
  await settings.getByText('화면 및 디자인',{exact:true}).click();
+ await settings.getByLabel('화면 테마',{exact:true}).selectOption('dark');
+ assert.equal(await page.locator('html').getAttribute('data-tripoh-theme'),'dark');
+ assert.equal(await page.locator('body').evaluate(e=>getComputedStyle(e).backgroundColor),'rgb(16, 24, 32)');
+ assert.equal(await settings.evaluate(e=>getComputedStyle(e).backgroundColor),'rgb(23, 35, 47)');
+ await settings.getByLabel('화면 테마',{exact:true}).selectOption('system');await page.emulateMedia({colorScheme:'dark'});assert.equal(await page.locator('body').evaluate(e=>getComputedStyle(e).backgroundColor),'rgb(16, 24, 32)');await page.emulateMedia({colorScheme:'light'});assert.equal(await page.locator('body').evaluate(e=>getComputedStyle(e).backgroundColor),'rgb(242, 245, 248)');
+ await settings.getByLabel('화면 테마',{exact:true}).selectOption('light');
  await settings.getByLabel('글자 크기',{exact:true}).selectOption('large');
  assert.equal(await page.locator('html').getAttribute('data-tripoh-font'),'large');
  await settings.getByLabel('글자 크기',{exact:true}).selectOption('normal');

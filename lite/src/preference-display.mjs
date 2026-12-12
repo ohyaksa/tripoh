@@ -1,7 +1,7 @@
 import {readPreferences} from './preferences.mjs';
 import {daysBetween,displayStatus} from './travel-home.mjs';
 export function applyDisplayPreferences(prefs=readPreferences(),root=document.documentElement){
- root.dataset.tripohFont=prefs.font;root.dataset.tripohDensity=prefs.density;
+ root.dataset.tripohFont=prefs.font;root.dataset.tripohDensity=prefs.density;root.dataset.tripohTheme=['light','dark','system'].includes(prefs.theme)?prefs.theme:'light';
 }
 export function scheduleCostLabel(s,expenses,mode){
  if(mode==='hide')return '';const actual=expenses.filter(e=>e.archived!==true&&e.scheduleId===s.id);
