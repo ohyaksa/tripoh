@@ -312,6 +312,132 @@ service cloud.firestore {
    function ownsTripIdentity(t,m) {
     return (master() && m == 'master') || (google() && exists(tripPath(t)) && groupMember(get(tripPath(t)).data.groupId) && get(memberPath()).data.memberId == m);
    }
+   // Group accounting candidate: independent config and strictly owner-only private records.
+   function accountingConfigShape(d) {
+    let p=d.policy;
+    return d.keys().hasAll(['schema','policy','participantIds','labels','treasurerId','locked'])
+      && d.keys().hasOnly(['schema','policy','participantIds','labels','treasurerId','locked'])
+      && d.schema==1 && p is map && p.keys().hasAll(['shared','fund','personalFund'])
+      && p.keys().hasOnly(['shared','fund','personalFund']) && p.shared==true && p.fund is bool && p.personalFund is bool
+      && (!p.personalFund || p.fund) && d.participantIds is list && d.participantIds.size()>=1
+      && d.participantIds.size()<=1000 && d.participantIds.size()==get(tripPath(tripId)).data.people
+      && d.participantIds.toSet().size()==d.participantIds.size()
+      && d.labels is map && d.labels.keys().toSet()==d.participantIds.toSet()
+      && d.locked is bool
+      && (p.fund ? (d.treasurerId=='master' || d.treasurerId in d.participantIds)
+        : (d.treasurerId=='' || d.treasurerId=='master' || d.treasurerId in d.participantIds));
+   }
+   match /accounting/settings {
+    allow get: if tripAccess(tripId);
+    allow delete: if master() && editableTrip(tripId) && resource.data.locked==false;
+    // Only draft settings in this isolated stage. Activation is reserved for integrated accounting.
+    allow create: if master() && editableTrip(tripId) && accountingConfigShape(request.resource.data) && request.resource.data.locked==false;
+    allow update: if master() && editableTrip(tripId) && resource.data.locked==false && accountingConfigShape(request.resource.data) && (request.resource.data.locked==false || request.resource.data.diff(resource.data).affectedKeys().hasOnly(['locked']));
+   }
+   function acConfig() { return get(/databases/$(database)/documents/trips/$(tripId)/accounting/settings).data; }
+   function acActor() { return master() ? 'master' : get(memberPath()).data.memberId; }
+   function acParticipant(c,m) { return idOk(m) && (m in c.participantIds || m==c.treasurerId); }
+   function acAccess(c) { return tripAccess(tripId) && c.locked==true && (master() || acParticipant(c,acActor())); }
+   function acManager(c,a) { return a=='master' || a==c.treasurerId; }
+   function acExpenseShape(d,c,a) {
+    return d.keys().hasAll(['kind','payerId','beneficiaryId','date','amount','place','memo','recordedBy','approval','archived'])
+      && d.keys().hasOnly(['kind','payerId','beneficiaryId','date','amount','place','memo','recordedBy','approval','archived'])
+      && d.recordedBy==a && d.archived==false && moneyOk(d.amount) && d.amount>0 && dateOk(d.date)
+      && textOk(d.place,160) && textOk(d.memo,1000)
+      && ((d.kind=='advance' && acParticipant(c,d.payerId) && d.beneficiaryId=='' && d.place.size()>0)
+        || (c.policy.fund && d.payerId==c.treasurerId && idOk(d.payerId)
+          && ((d.kind=='commonFund' && d.beneficiaryId=='' && d.place.size()>0)
+           || (d.kind=='personalFund' && c.policy.personalFund && acParticipant(c,d.beneficiaryId) && d.place=='' && d.memo==''))))
+      && (acManager(c,a) ? d.approval=='confirmed' : (d.kind=='advance' && d.payerId==a && d.approval=='pending'));
+   }
+   function acExpenseCreate(d) {
+    let c=acConfig();let a=acActor();
+    return acAccess(c) && editableTrip(tripId) && acExpenseShape(d,c,a);
+   }
+   function acReview(old,d) {
+    let c=acConfig();let a=acActor();
+    return acAccess(c) && editableTrip(tripId) && acManager(c,a) && old.kind=='advance' && old.approval=='pending' && old.archived==false
+       && d.diff(old).affectedKeys().hasOnly(['approval']) && d.approval in ['confirmed','rejected'];
+   }
+   function acTransferCreate(d) {
+    let c=acConfig();let a=acActor();
+    return acAccess(c) && editableTrip(tripId) && acManager(c,a)
+     && d.keys().hasAll(['kind','memberId','recipientId','date','amount','recordedBy','archived'])
+     && d.keys().hasOnly(['kind','memberId','recipientId','date','amount','recordedBy','archived'])
+     && acParticipant(c,d.memberId) && d.recordedBy==a && d.archived==false && dateOk(d.date) && moneyOk(d.amount) && d.amount>0
+     && ((c.policy.fund && d.kind in ['contribution','refund','reimbursement','personalRepayment'] && d.recipientId=='')
+       || (!c.policy.fund && d.kind=='direct' && acParticipant(c,d.recipientId) && d.recipientId!=d.memberId));
+   }
+   function acClassificationMeaning(c,d) {
+    return ((d.kind=='exclude' && d.payerId=='' && d.beneficiaryId=='')
+        || (d.kind=='advance' && acParticipant(c,d.payerId) && d.beneficiaryId=='')
+        || (c.policy.fund && d.payerId==c.treasurerId && idOk(d.payerId)
+          && ((d.kind=='commonFund' && d.beneficiaryId=='')
+            || (d.kind=='personalFund' && c.policy.personalFund && acParticipant(c,d.beneficiaryId)))));
+   }
+   function acClassificationCreate(sourceId,d) {
+    let c=acConfig();let a=acActor();
+    let source=get(/databases/$(database)/documents/trips/$(tripId)/expenses/$(sourceId)).data;
+    return acAccess(c) && editableTrip(tripId) && acManager(c,a)
+      && d.keys().hasAll(['sourceId','kind','payerId','beneficiaryId']) && d.keys().hasOnly(['sourceId','kind','payerId','beneficiaryId'])
+      && d.sourceId==sourceId && source.get('archived',false)==false && acClassificationMeaning(c,d);
+   }
+   function acClassificationCorrection(sourceId,old,d) {
+    let c=acConfig();let a=acActor();
+    let source=get(/databases/$(database)/documents/trips/$(tripId)/expenses/$(sourceId)).data;
+    let h=d.history;let last=h[h.size()-1];
+    return acAccess(c) && editableTrip(tripId) && acManager(c,a) && source.get('archived',false)==false
+      && d.keys().hasAll(['sourceId','kind','payerId','beneficiaryId','history']) && d.keys().hasOnly(['sourceId','kind','payerId','beneficiaryId','history'])
+      && d.sourceId==sourceId && d.sourceId==old.sourceId && acClassificationMeaning(c,d)
+      && (d.kind!=old.kind || d.payerId!=old.payerId || d.beneficiaryId!=old.beneficiaryId)
+      && h is list && h.size()<=8 && h.size()==old.get('history',[]).size()+1
+      && last.keys().hasAll(['kind','payerId','beneficiaryId','reason','recordedBy','date'])
+      && last.keys().hasOnly(['kind','payerId','beneficiaryId','reason','recordedBy','date'])
+      && last.kind==old.kind && last.payerId==old.payerId && last.beneficiaryId==old.beneficiaryId
+      && last.recordedBy==a && textOk(last.reason,160) && last.reason.size()>0 && dateOk(last.date)
+      && h==old.get('history',[]).concat([last]);
+   }
+   function acVoidCreate(sourceId,d,collectionName) {
+    let c=acConfig();let a=acActor();
+    let source=get(/databases/$(database)/documents/trips/$(tripId)/$(collectionName)/$(sourceId)).data;
+    return acAccess(c) && editableTrip(tripId) && acManager(c,a)
+      && d.keys().hasAll(['sourceId','reason','recordedBy','date']) && d.keys().hasOnly(['sourceId','reason','recordedBy','date'])
+      && d.sourceId==sourceId && d.recordedBy==a && textOk(d.reason,160) && d.reason.size()>0 && dateOk(d.date)
+      && source.archived==false && (collectionName=='accountingTransfers'||source.approval=='confirmed');
+   }
+   match /accountingExpenseVoids/{sourceId} {
+    allow get,list: if acAccess(acConfig());
+    allow create: if google() && idOk(sourceId) && acVoidCreate(sourceId,request.resource.data,'accountingExpenses');
+   }
+   match /accountingTransferVoids/{sourceId} {
+    allow get,list: if acAccess(acConfig());
+    allow create: if google() && idOk(sourceId) && acVoidCreate(sourceId,request.resource.data,'accountingTransfers');
+   }
+   match /accountingClassifications/{sourceId} {
+    allow get,list: if acAccess(acConfig());
+    allow create: if google() && idOk(sourceId) && acClassificationCreate(sourceId,request.resource.data);
+    allow update: if google() && acClassificationCorrection(sourceId,resource.data,request.resource.data);
+    // No hard deletion. Previous classification facts must remain in order.
+   }
+   match /accountingExpenses/{recordId} {
+    allow get,list: if acAccess(acConfig());
+    allow create: if google() && idOk(recordId) && acExpenseCreate(request.resource.data);
+    allow update: if google() && acReview(resource.data,request.resource.data);
+   }
+   match /accountingTransfers/{recordId} {
+    allow get,list: if acAccess(acConfig());
+    allow create: if google() && idOk(recordId) && acTransferCreate(request.resource.data);
+   }
+   function privateExpenseShape(d) {
+    return d.keys().hasAll(['date','place','amount','memo','archived']) && d.keys().hasOnly(['date','place','amount','memo','archived'])
+      && dateOk(d.date) && textOk(d.place,160) && d.place.size()>0 && moneyOk(d.amount)
+      && textOk(d.memo,1000) && d.archived is bool;
+   }
+   match /privateExpenses/{memberId}/items/{itemId} {
+    allow get,list: if tripAccess(tripId) && ownsTripIdentity(tripId,memberId);
+    allow create,update: if editableTrip(tripId) && tripAccess(tripId) && ownsTripIdentity(tripId,memberId)
+      && (memberId!='master' || masterParticipates(tripId)) && idOk(itemId) && privateExpenseShape(request.resource.data);
+   }
    function noticeShape(d) {
     return d.keys().hasAll(['title','body','date']) && d.keys().hasOnly(['title','body','date'])
       && textOk(d.title,30) && d.title.size()>0 && textOk(d.body,300) && dateOk(d.date);

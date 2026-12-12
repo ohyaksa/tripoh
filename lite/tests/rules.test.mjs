@@ -114,6 +114,57 @@ try{
   await assertFails(setDoc(fxRef,{...expense,amount:46400}));
   await assertFails(setDoc(path(member,'v26-a','expenses','fx-invalid'),{...expense,amount:45500,fx:{payment:{...fp,currency:'XXX'},history:[]}}));
   await assertFails(setDoc(path(member,'v26-a','expenses','fx-history'),{...expense,amount:45500,fx:{payment:fp,history:[fp]}}));
+  {
+  // Isolated accounting config and owner-only private spending.
+  const privateRow={date:'2027-04-01',place:'개인 기념품',amount:5000,memo:'private-only',archived:false};
+  const privatePath=f=>path(f,'v26-a','privateExpenses',memberData.memberId,'items','p1');
+  await assertSucceeds(setDoc(privatePath(member),privateRow));
+  await assertSucceeds(getDoc(privatePath(member)));
+  for(const f of [master,outsider,guest,wrongUid]){await assertFails(getDoc(privatePath(f)));await assertFails(updateDoc(privatePath(f),{amount:1}));}
+  await assertFails(setDoc(privatePath(member),{...privateRow,kind:'advance'}));
+  await assertFails(setDoc(path(member,'v26-a','privateExpenses','master','items','forged'),privateRow));
+  const conf={schema:1,policy:{shared:true,fund:true,personalFund:false},participantIds:[memberData.memberId,'master','fixture-third'],labels:{[memberData.memberId]:'회원',master:'마스터','fixture-third':'가상 시험자'},treasurerId:'master',locked:false};
+  const cp=f=>path(f,'v26-a','accounting','settings');
+  await assertFails(setDoc(cp(member),conf));
+  await assertSucceeds(setDoc(cp(master),conf));
+  await assertSucceeds(getDoc(cp(member)));
+  await assertFails(getDoc(cp(outsider)));
+  await assertFails(updateDoc(cp(master),{policy:{shared:true,fund:false,personalFund:true}}));
+  const exp=f=>path(f,'v26-a','accountingExpenses','claim1'),transfer=f=>path(f,'v26-a','accountingTransfers','t1');
+  const claim={kind:'advance',payerId:memberData.memberId,beneficiaryId:'',date:'2027-04-01',amount:3000,place:'공동 식사',memo:'',recordedBy:memberData.memberId,approval:'pending',archived:false};
+  const paid={kind:'contribution',memberId:memberData.memberId,recipientId:'',date:'2027-04-01',amount:10000,recordedBy:'master',archived:false};
+  await assertFails(setDoc(exp(member),claim));
+  await assertSucceeds(updateDoc(cp(master),{locked:true}));
+  await assertFails(updateDoc(cp(master),{locked:false}));
+  await assertFails(updateDoc(cp(master),{treasurerId:memberData.memberId}));
+  await assertSucceeds(setDoc(exp(member),claim));
+  await assertFails(updateDoc(exp(member),{approval:'confirmed'}));
+  await assertFails(updateDoc(exp(master),{approval:'confirmed',amount:1}));
+  await assertSucceeds(updateDoc(exp(master),{approval:'confirmed'}));
+  await assertFails(updateDoc(exp(master),{amount:1}));
+  await assertFails(getDoc(exp(outsider)));await assertFails(getDoc(exp(guest)));
+  await assertFails(setDoc(transfer(member),{...paid,recordedBy:memberData.memberId}));
+  await assertSucceeds(setDoc(transfer(master),paid));
+  await assertSucceeds(getDoc(transfer(member)));
+  await assertFails(updateDoc(transfer(master),{amount:1}));
+  const cls=f=>path(f,'v26-a','accountingClassifications','e1'),classification={sourceId:'e1',kind:'advance',payerId:memberData.memberId,beneficiaryId:''};
+  await assertFails(setDoc(cls(member),classification));
+  await assertFails(setDoc(cls(master),{...classification,amount:1200}));
+  await assertFails(setDoc(cls(master),{...classification,payerId:'unknown'}));
+  await assertFails(setDoc(path(master,'v26-a','accountingClassifications','missing'),{...classification,sourceId:'missing'}));
+  await assertSucceeds(setDoc(cls(master),classification));await assertSucceeds(getDoc(cls(member)));await assertFails(getDoc(cls(outsider)));
+  await assertFails(updateDoc(cls(master),{kind:'exclude',payerId:''}));
+  const correction={...classification,kind:'exclude',payerId:'',history:[{kind:'advance',payerId:memberData.memberId,beneficiaryId:'',reason:'잘못 분류',recordedBy:'master',date:'2027-04-01'}]};
+  await assertFails(setDoc(cls(member),correction));await assertFails(setDoc(cls(master),{...correction,history:[]}));
+  await assertSucceeds(setDoc(cls(master),correction));
+  await assertFails(setDoc(cls(master),{...classification,history:[]}));
+  const ev=f=>path(f,'v26-a','accountingExpenseVoids','claim1'),tv=f=>path(f,'v26-a','accountingTransferVoids','t1'),voidRow={sourceId:'claim1',reason:'중복 입력',recordedBy:'master',date:'2027-04-01'};
+  await assertFails(setDoc(ev(member),{...voidRow,recordedBy:memberData.memberId}));await assertSucceeds(setDoc(ev(master),voidRow));await assertFails(updateDoc(ev(master),{reason:'변조'}));await assertFails(getDoc(ev(outsider)));
+  await assertSucceeds(setDoc(tv(master),{...voidRow,sourceId:'t1'}));await assertFails(setDoc(path(master,'v26-a','accountingTransferVoids','missing'),{...voidRow,sourceId:'missing'}));
+  assert.equal((await getDoc(exp(master))).data().amount,3000);assert.equal((await getDoc(transfer(master))).data().amount,10000);
+  assert.equal((await getDoc(path(master,'v26-a','expenses','e1'))).data().amount,1200);
+
+  }
   await assertSucceeds(updateDoc(path(member,'v26-a','expenses','e1'),{amount:1500}));
   await assertSucceeds(updateDoc(doc(master,'members',memberData.email),{groupId:groupB}));
   await assertFails(getDoc(path(member,'v26-a','expenses','e1')));await assertSucceeds(getDoc(path(member,'v26-b')));
