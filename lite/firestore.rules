@@ -313,14 +313,14 @@ service cloud.firestore {
     return (master() && m == 'master') || (google() && exists(tripPath(t)) && groupMember(get(tripPath(t)).data.groupId) && get(memberPath()).data.memberId == m);
    }
    // Group accounting candidate: independent config and strictly owner-only private records.
-   function accountingConfigShape(d) {
+   function accountingConfigShape(d,people) {
     let p=d.policy;
     return d.keys().hasAll(['schema','policy','participantIds','labels','treasurerId','locked'])
       && d.keys().hasOnly(['schema','policy','participantIds','labels','treasurerId','locked'])
       && d.schema==1 && p is map && p.keys().hasAll(['shared','fund','personalFund'])
       && p.keys().hasOnly(['shared','fund','personalFund']) && p.shared==true && p.fund is bool && p.personalFund is bool
       && (!p.personalFund || p.fund) && d.participantIds is list && d.participantIds.size()>=1
-      && d.participantIds.size()<=1000 && d.participantIds.size()==get(tripPath(tripId)).data.people
+      && d.participantIds.size()<=1000 && d.participantIds.size()==people
       && d.participantIds.toSet().size()==d.participantIds.size()
       && d.labels is map && d.labels.keys().toSet()==d.participantIds.toSet()
       && d.locked is bool
@@ -330,9 +330,9 @@ service cloud.firestore {
    match /accounting/settings {
     allow get: if tripAccess(tripId);
     allow delete: if master() && editableTrip(tripId) && resource.data.locked==false;
-    // Only draft settings in this isolated stage. Activation is reserved for integrated accounting.
-    allow create: if master() && editableTrip(tripId) && accountingConfigShape(request.resource.data) && request.resource.data.locked==false;
-    allow update: if master() && editableTrip(tripId) && resource.data.locked==false && accountingConfigShape(request.resource.data) && (request.resource.data.locked==false || request.resource.data.diff(resource.data).affectedKeys().hasOnly(['locked']));
+    // Restored settings are hidden until the new root is published.
+    allow create: if exists(tripPath(tripId)) ? (master() && editableTrip(tripId) && accountingConfigShape(request.resource.data,get(tripPath(tripId)).data.people) && request.resource.data.locked==false) : (restoreOpen(tripId) && accountingConfigShape(request.resource.data,get(restorePath(tripId)).data.root.people));
+    allow update: if master() && editableTrip(tripId) && resource.data.locked==false && accountingConfigShape(request.resource.data,get(tripPath(tripId)).data.people) && (request.resource.data.locked==false || request.resource.data.diff(resource.data).affectedKeys().hasOnly(['locked']));
    }
    function acConfig() { return get(/databases/$(database)/documents/trips/$(tripId)/accounting/settings).data; }
    // Resolve verified identity once. No repeated master/group membership evaluation per write.
@@ -346,7 +346,7 @@ service cloud.firestore {
    function acParticipant(c,m) { return idOk(m) && (m in c.participantIds || m==c.treasurerId); }
    function acAccess(c,a) { return c.locked==true && a!='' && (a=='master' || acParticipant(c,a)); }
    function acManager(c,a) { return a=='master' || a==c.treasurerId; }
-   function acExpenseShape(d,c,a) {
+   function acExpenseShape(d,c,a,restoring) {
     return d.keys().hasAll(['kind','payerId','beneficiaryId','date','amount','place','memo','recordedBy','approval','archived'])
       && d.keys().hasOnly(['kind','payerId','beneficiaryId','date','amount','place','memo','recordedBy','approval','archived','fx'])
       && d.recordedBy==a && d.archived==false && moneyOk(d.amount) && d.amount>0 && dateOk(d.date)
@@ -355,11 +355,11 @@ service cloud.firestore {
         || (c.policy.fund && d.payerId==c.treasurerId && idOk(d.payerId)
           && ((d.kind=='commonFund' && d.beneficiaryId=='' && d.place.size()>0)
            || (d.kind=='personalFund' && c.policy.personalFund && acParticipant(c,d.beneficiaryId) && d.place=='' && d.memo==''))))
-      && (acManager(c,a) ? d.approval=='confirmed' : (d.kind=='advance' && d.payerId==a && d.approval=='pending'));
+      && (acManager(c,a) ? d.approval=='confirmed' : (d.kind=='advance' && d.payerId==a && acParticipant(c,a) && (restoring ? d.approval in ['pending','confirmed','rejected'] : d.approval=='pending')));
    }
    function acExpenseCreate(d) {
     let c=acConfig();let a=acActor();
-    return acAccess(c,a) && editableTrip(tripId) && acExpenseShape(d,c,a) && fxNew(d) && expenseFxValid(d);
+    return acAccess(c,a) && editableTrip(tripId) && acExpenseShape(d,c,a,false) && fxNew(d) && expenseFxValid(d);
    }
    function acReview(old,d) {
     let c=acConfig();let a=acActor();
@@ -374,15 +374,15 @@ service cloud.firestore {
       && d.diff(old).affectedKeys().hasOnly(['amount','fx']) && moneyOk(d.amount) && d.amount>0
       && fxChange(old,d) && expenseFxValid(d);
    }
-   function acTransferCreate(d) {
-    let c=acConfig();let a=acActor();
-    return acAccess(c,a) && editableTrip(tripId) && acManager(c,a)
+   function acTransferShape(d,c,a) {
+    return acManager(c,a)
      && d.keys().hasAll(['kind','memberId','recipientId','date','amount','recordedBy','archived'])
      && d.keys().hasOnly(['kind','memberId','recipientId','date','amount','recordedBy','archived'])
      && acParticipant(c,d.memberId) && d.recordedBy==a && d.archived==false && dateOk(d.date) && moneyOk(d.amount) && d.amount>0
      && ((c.policy.fund && d.kind in ['contribution','refund','reimbursement','personalRepayment'] && d.recipientId=='')
        || (!c.policy.fund && d.kind=='direct' && acParticipant(c,d.recipientId) && d.recipientId!=d.memberId));
    }
+   function acTransferCreate(d) { let c=acConfig();let a=acActor();return acAccess(c,a) && editableTrip(tripId) && acTransferShape(d,c,a); }
    function acClassificationMeaning(c,d) {
     return ((d.kind=='exclude' && d.payerId=='' && d.beneficiaryId=='')
         || (d.kind=='advance' && acParticipant(c,d.payerId) && d.beneficiaryId=='')
@@ -420,28 +420,67 @@ service cloud.firestore {
       && d.sourceId==sourceId && d.recordedBy==a && textOk(d.reason,160) && d.reason.size()>0 && dateOk(d.date)
       && source.archived==false && (collectionName=='accountingTransfers'||source.approval=='confirmed');
    }
+   // New-trip restore paths are master/restore-job-only. Histories replay one prefix at a time.
+   function acRestoreExpense(d) {
+    let c=acConfig();
+    return restoreOpen(tripId) && c.locked==true && idOk(d.recordedBy) && acExpenseShape(d,c,d.recordedBy,true) && fxNew(d) && expenseFxValid(d);
+   }
+   function acRestoreFx(old,d) {
+    return restoreOpen(tripId) && old.approval=='confirmed' && old.archived==false
+      && old.keys().hasAny(['fx']) && d.keys().hasAny(['fx']) && d.diff(old).affectedKeys().hasOnly(['amount','fx'])
+      && moneyOk(d.amount) && d.amount>0 && fxChange(old,d) && expenseFxValid(d);
+   }
+   function acRestoreTransfer(d) {
+    let c=acConfig();return restoreOpen(tripId) && c.locked==true && idOk(d.recordedBy) && acTransferShape(d,c,d.recordedBy);
+   }
+   function acRestoreClassification(sourceId,d) {
+    let c=acConfig();
+    return restoreOpen(tripId) && c.locked==true && exists(/databases/$(database)/documents/trips/$(tripId)/expenses/$(sourceId))
+      && d.keys().hasAll(['sourceId','kind','payerId','beneficiaryId']) && d.keys().hasOnly(['sourceId','kind','payerId','beneficiaryId'])
+      && d.sourceId==sourceId && acClassificationMeaning(c,d);
+   }
+   function acRestoreClassificationAppend(sourceId,old,d) {
+    let c=acConfig();let h=d.history;let last=h[h.size()-1];
+    return restoreOpen(tripId) && c.locked==true && exists(/databases/$(database)/documents/trips/$(tripId)/expenses/$(sourceId))
+      && d.keys().hasAll(['sourceId','kind','payerId','beneficiaryId','history']) && d.keys().hasOnly(['sourceId','kind','payerId','beneficiaryId','history'])
+      && d.sourceId==sourceId && d.sourceId==old.sourceId && acClassificationMeaning(c,d)
+      && (d.kind!=old.kind || d.payerId!=old.payerId || d.beneficiaryId!=old.beneficiaryId)
+      && h is list && h.size()<=8 && h.size()==old.get('history',[]).size()+1
+      && last.keys().hasAll(['kind','payerId','beneficiaryId','reason','recordedBy','date'])
+      && last.keys().hasOnly(['kind','payerId','beneficiaryId','reason','recordedBy','date'])
+      && last.kind==old.kind && last.payerId==old.payerId && last.beneficiaryId==old.beneficiaryId
+      && acManager(c,last.recordedBy) && textOk(last.reason,160) && last.reason.size()>0 && dateOk(last.date)
+      && h==old.get('history',[]).concat([last]);
+   }
+   function acRestoreVoid(sourceId,d,collectionName) {
+    let c=acConfig();let source=get(/databases/$(database)/documents/trips/$(tripId)/$(collectionName)/$(sourceId)).data;
+    return restoreOpen(tripId) && c.locked==true && acManager(c,d.recordedBy)
+      && d.keys().hasAll(['sourceId','reason','recordedBy','date']) && d.keys().hasOnly(['sourceId','reason','recordedBy','date'])
+      && d.sourceId==sourceId && textOk(d.reason,160) && d.reason.size()>0 && dateOk(d.date)
+      && source.archived==false && (collectionName=='accountingTransfers'||source.approval=='confirmed');
+   }
    match /accountingExpenseVoids/{sourceId} {
     allow get,list: if acAccess(acConfig(),acActor());
-    allow create: if google() && idOk(sourceId) && acVoidCreate(sourceId,request.resource.data,'accountingExpenses');
+    allow create: if google() && idOk(sourceId) && (exists(tripPath(tripId)) ? acVoidCreate(sourceId,request.resource.data,'accountingExpenses') : acRestoreVoid(sourceId,request.resource.data,'accountingExpenses'));
    }
    match /accountingTransferVoids/{sourceId} {
     allow get,list: if acAccess(acConfig(),acActor());
-    allow create: if google() && idOk(sourceId) && acVoidCreate(sourceId,request.resource.data,'accountingTransfers');
+    allow create: if google() && idOk(sourceId) && (exists(tripPath(tripId)) ? acVoidCreate(sourceId,request.resource.data,'accountingTransfers') : acRestoreVoid(sourceId,request.resource.data,'accountingTransfers'));
    }
    match /accountingClassifications/{sourceId} {
     allow get,list: if acAccess(acConfig(),acActor());
-    allow create: if google() && idOk(sourceId) && acClassificationCreate(sourceId,request.resource.data);
-    allow update: if google() && acClassificationCorrection(sourceId,resource.data,request.resource.data);
+    allow create: if google() && idOk(sourceId) && (exists(tripPath(tripId)) ? acClassificationCreate(sourceId,request.resource.data) : acRestoreClassification(sourceId,request.resource.data));
+    allow update: if google() && (exists(tripPath(tripId)) ? acClassificationCorrection(sourceId,resource.data,request.resource.data) : acRestoreClassificationAppend(sourceId,resource.data,request.resource.data));
     // No hard deletion. Previous classification facts must remain in order.
    }
    match /accountingExpenses/{recordId} {
     allow get,list: if acAccess(acConfig(),acActor());
-    allow create: if google() && idOk(recordId) && acExpenseCreate(request.resource.data);
-    allow update: if google() && (request.resource.data.diff(resource.data).affectedKeys().hasOnly(['approval']) ? acReview(resource.data,request.resource.data) : acReviseFx(recordId,resource.data,request.resource.data));
+    allow create: if google() && idOk(recordId) && (exists(tripPath(tripId)) ? acExpenseCreate(request.resource.data) : acRestoreExpense(request.resource.data));
+    allow update: if google() && (exists(tripPath(tripId)) ? (request.resource.data.diff(resource.data).affectedKeys().hasOnly(['approval']) ? acReview(resource.data,request.resource.data) : acReviseFx(recordId,resource.data,request.resource.data)) : acRestoreFx(resource.data,request.resource.data));
    }
    match /accountingTransfers/{recordId} {
     allow get,list: if acAccess(acConfig(),acActor());
-    allow create: if google() && idOk(recordId) && acTransferCreate(request.resource.data);
+    allow create: if google() && idOk(recordId) && (exists(tripPath(tripId)) ? acTransferCreate(request.resource.data) : acRestoreTransfer(request.resource.data));
    }
    function privateExpenseShape(d) {
     return d.keys().hasAll(['date','place','amount','memo','archived']) && d.keys().hasOnly(['date','place','amount','memo','archived','fx'])

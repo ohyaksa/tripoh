@@ -14,7 +14,7 @@ export function validateArchive(v){
  for(const r of v.records)if(r.path.length>2&&r.path[2]!=='personalChecks'&&!paths.has(r.path.slice(0,-2).join('/')))throw Error('상위 기록 누락');
  const group=v.schema===3?inspectGroupArchive(v.records):null;if(v.schema===3&&!group)throw Error('공동정산 백업 설정 누락');
  if(new TextEncoder().encode(JSON.stringify(v)).length>MAX_BYTES)throw Error('백업 용량 제한 초과');
- return {records:v.records.length,tripId:v.tripId,restorable:false,...(group?{group,restoreBlocked:'공동정산 복원은 아직 지원하지 않습니다.'}:{}),counts:Object.fromEntries([...new Set(v.records.map(r=>r.path.at(-2)))].map(k=>[k,v.records.filter(r=>r.path.at(-2)===k).length]))};
+ return {records:v.records.length,tripId:v.tripId,restorable:false,...(group?{group,restoreMode:'새 여행으로 전체 단계별 복원만 지원'}:{}),counts:Object.fromEntries([...new Set(v.records.map(r=>r.path.at(-2)))].map(k=>[k,v.records.filter(r=>r.path.at(-2)===k).length]))};
 }
 export function createBackupStore({db,f,session}){
  return {async exportTrip(t,{active=()=>true,full=false}={}){
