@@ -122,6 +122,12 @@ try{
   await assertSucceeds(getDoc(privatePath(member)));
   for(const f of [master,outsider,guest,wrongUid]){await assertFails(getDoc(privatePath(f)));await assertFails(updateDoc(privatePath(f),{amount:1}));}
   await assertFails(setDoc(privatePath(member),{...privateRow,kind:'advance'}));
+  const privateFx={...privateRow,amount:45500,fx:{payment:fp,history:[]}};
+  await assertSucceeds(setDoc(privatePath(member),privateFx));
+  await assertFails(updateDoc(privatePath(member),{amount:1}));
+  await assertSucceeds(updateDoc(privatePath(member),{amount:46250,fx:{payment:fp2,history:[fp]}}));
+  await assertFails(getDoc(privatePath(master)));
+  await assertFails(setDoc(privatePath(member),privateRow));
   await assertFails(setDoc(path(member,'v26-a','privateExpenses','master','items','forged'),privateRow));
   const conf={schema:1,policy:{shared:true,fund:true,personalFund:false},participantIds:[memberData.memberId,'master','fixture-third'],labels:{[memberData.memberId]:'회원',master:'마스터','fixture-third':'가상 시험자'},treasurerId:'master',locked:false};
   const cp=f=>path(f,'v26-a','accounting','settings');
@@ -147,6 +153,15 @@ try{
   await assertSucceeds(setDoc(transfer(master),paid));
   await assertSucceeds(getDoc(transfer(member)));
   await assertFails(updateDoc(transfer(master),{amount:1}));
+  const groupFx=f=>path(f,'v26-a','accountingExpenses','fx-claim'),foreignClaim={...claim,amount:45500,fx:{payment:fp,history:[]}};
+  await assertFails(setDoc(groupFx(member),{...foreignClaim,amount:1}));
+  await assertSucceeds(setDoc(groupFx(member),foreignClaim));
+  await assertFails(updateDoc(groupFx(master),{amount:46250,fx:{payment:fp2,history:[fp]}}));
+  await assertSucceeds(updateDoc(groupFx(master),{approval:'confirmed'}));
+  await assertFails(updateDoc(groupFx(member),{amount:46250,fx:{payment:fp2,history:[fp]}}));
+  await assertFails(updateDoc(groupFx(master),{amount:46250,fx:{payment:fp2,history:[]}}));
+  await assertSucceeds(updateDoc(groupFx(master),{amount:46250,fx:{payment:fp2,history:[fp]}}));
+  assert.equal((await getDoc(groupFx(master))).data().amount,46250);
   const cls=f=>path(f,'v26-a','accountingClassifications','e1'),classification={sourceId:'e1',kind:'advance',payerId:memberData.memberId,beneficiaryId:''};
   await assertFails(setDoc(cls(member),classification));
   await assertFails(setDoc(cls(master),{...classification,amount:1200}));
