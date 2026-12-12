@@ -298,6 +298,7 @@ service cloud.firestore {
    }
    match /accounting/settings {
     allow get: if tripAccess(tripId);
+    allow delete: if master() && editableTrip(tripId) && resource.data.locked==false;
     // Only draft settings in this isolated stage. Activation is reserved for integrated accounting.
     allow create: if master() && editableTrip(tripId) && accountingConfigShape(request.resource.data) && request.resource.data.locked==false;
     allow update: if master() && editableTrip(tripId) && resource.data.locked==false && accountingConfigShape(request.resource.data) && (request.resource.data.locked==false || request.resource.data.diff(resource.data).affectedKeys().hasOnly(['locked']));

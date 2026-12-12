@@ -34,6 +34,7 @@ export function createGroupAccountingStore({db,f,session,randomId}){
   async loadConfig(t){await session();tripRef(t);const s=await db.getDocFromServer(conf(t));return s.exists()?s.data():null;},
   async saveDraft(t,input){const u=await session();if(u.role!=='master')fail('여행 관리자만 설정할 수 있습니다.');const tr=await db.getDocFromServer(tripRef(t));if(!tr.exists())fail('여행 확인');const trip=tr.data();const [g,rs]=await Promise.all([db.getDocFromServer(doc('groups',trip.groupId)),db.getDocsFromServer(col('members'))]);const next=configData(input,{trip,roster:rs.docs.map(x=>x.data()),masterParticipates:g.data()?.masterParticipates===true});
    await db.runTransaction(f,async tx=>{const [a,b]=await Promise.all([tx.get(tripRef(t)),tx.get(conf(t))]);if(!a.exists()||a.data().groupId!==trip.groupId||a.data().people!==trip.people||a.data().archived===true||a.data().status==='여행완료')fail('여행 정보가 변경되었습니다.');if(b.exists()&&b.data().locked)fail('이미 시작한 정산 설정은 변경할 수 없습니다.');tx.set(conf(t),next);});return next;},
+  async clearDraft(t){const u=await session();if(u.role!=='master')fail('여행 관리자만 설정할 수 있습니다.');tripRef(t);await db.runTransaction(f,async tx=>{const r=conf(t),c=await tx.get(r);if(!c.exists())return;if(c.data().locked)fail('이미 시작한 정산 설정은 지울 수 없습니다.');tx.delete(r);});},
   async activate(t,input){
    const u=await session();if(u.role!=='master')fail('여행 관리자만 시작할 수 있습니다.');
    const tr=await db.getDocFromServer(tripRef(t));if(!tr.exists())fail('여행 확인');const trip=tr.data();
