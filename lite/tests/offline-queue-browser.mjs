@@ -42,5 +42,31 @@ try{
   return {initial:initial.map(x=>x.state),retry,ack,final:(await q.listDrafts(scope)).map(x=>x.state)};
  });
  assert.deepEqual(final,{initial:['sending','queued'],retry:true,ack:true,final:['confirmed','queued']});
+ const preflight=await reopened.evaluate(async()=>{
+  const q=await import('/src/offline-queue.mjs');
+  const {mountClosureControls}=await import('/src/group-closure-ui.mjs');
+  const scope={projectId:'demo-tripoh-lite',kind:'member',localId:'uid1',tripId:'trip1'};
+  const input={kind:'expense-create',payload:{stage:'travel',cat:'식비',place:'fixture',amount:1000,scheduleId:'s1'}};
+  await q.enqueueDraft(scope,input,{now:110,opId:'pending'});
+  await q.enqueueDraft({...scope,tripId:'other'},input,{now:110,opId:'otherTrip'});
+  await q.enqueueDraft({...scope,localId:'other'},input,{now:110,opId:'otherUser'});
+  const counts=[await q.countPendingTripExpenses(scope)];
+  let began=0,confirmed=0,prompts=0;
+  const oldConfirm=window.confirm;window.confirm=()=>{prompts++;return true;};
+  const root=document.createElement('div');document.body.append(root);
+  const opts={api:{loadClosure:async()=>null,listClosureHistory:async()=>[],beginFinalization:async()=>{began++;},confirmFinalization:async()=>{confirmed++;}},trip:{id:scope.tripId},config:{treasurerId:'master'},readiness:{readyToClose:true},actor:'master',master:true,readOnly:false,active:()=>true,dirty:()=>false,work:async(k,s,m,fn)=>{try{await fn();}catch(e){m.textContent=e.message;}},reload:async()=>{},offlineScope:scope};
+  mountClosureControls(root,opts);
+  const button=()=>[...root.querySelectorAll('button')].find(b=>b.textContent==='정산 확인 시작');
+  await button().onclick();const blocked=began===0&&prompts===0&&root.textContent.includes('미확인 지출 1건');
+  root.replaceChildren();mountClosureControls(root,{...opts,closure:{state:'checking',token:'c',recordedBy:'master'}});
+  const confirmButton=()=>[...root.querySelectorAll('button')].find(b=>b.textContent==='최종 정산 확정');
+  await confirmButton().onclick();const finalBlocked=confirmed===0&&prompts===0;
+  await q.transitionDraft(scope,'pending','discarded',{expectedState:'queued',now:111});
+  counts.push(await q.countPendingTripExpenses(scope));await confirmButton().onclick();
+  root.replaceChildren();mountClosureControls(root,opts);await button().onclick();
+  const warn=root.textContent.includes('자동 확인할 수 없습니다');window.confirm=oldConfirm;
+  return {counts,blocked,finalBlocked,began,confirmed,prompts,warn};
+ });
+ assert.deepEqual(preflight,{counts:[1,0],blocked:true,finalBlocked:true,began:1,confirmed:1,prompts:2,warn:true});
  await context.close();console.log('PASS: offline outbox durable reload, scope, atomic claims and uncertain ACK state');
 }finally{await browser?.close();await new Promise(r=>server.close(r));}
