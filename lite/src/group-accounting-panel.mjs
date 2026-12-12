@@ -1,5 +1,5 @@
 import {mountAccountingQuestions} from './group-accounting-ui.mjs';
-import {groupSettlement} from './group-settlement.mjs';
+import {projectGroupLedger} from './group-ledger-source.mjs';
 const add=(p,t,text)=>{const e=document.createElement(t);if(text!==undefined)e.textContent=text;p.append(e);return e;};
 const won=v=>Number(v).toLocaleString('ko-KR')+'원';
 const btn=(p,t,fn)=>{const b=add(p,'button',t);b.type='button';b.onclick=fn;return b;};
@@ -41,7 +41,7 @@ export function mountGroupAccountingPanel(root,{api,trip,member,roster=[],master
  // Shared ledger is read-only until legacy-source linking, FX and correction contracts are complete.
  const shared=add(host,'details');add(shared,'summary','함께 쓴 여행비');const sharedBody=add(shared,'div');let sharedLoaded=false;
  shared.ontoggle=async()=>{if(!shared.open||sharedLoaded||!alive())return;sharedLoaded=true;sharedBody.textContent='정산 자료 확인 중';try{const c=await api.loadConfig(trip.id);if(!alive())return;sharedBody.replaceChildren();if(!c?.locked){add(sharedBody,'p','공동정산은 아직 시작하지 않았습니다. 기존 가계부를 이용하세요.');return;}
-  const data=await api.listShared(trip.id);if(!alive())return;const x=groupSettlement({participants:c.participantIds,treasurerId:c.treasurerId,expenses:data.expenses,transfers:data.transfers});add(sharedBody,'p','함께 쓴 돈 '+won(x.common));if(c.policy.fund)add(sharedBody,'p','남은 여행비 '+won(x.fundBalance));for(const r of x.balances){const name=c.labels[r.memberId]??(r.memberId==='master'?'마스터':'정산 담당자');add(sharedBody,'p',name+' · '+(r.net>0?won(r.net)+' 돌려받기':r.net<0?won(-r.net)+' 더 내기':'정산할 금액 없음'));}if(x.pending.length)add(sharedBody,'small','확인할 대납 신청 '+x.pending.length+'건');add(sharedBody,'small','조회 전용 · 실제 송금이나 정산 완료를 의미하지 않습니다.');
+  const data=await api.listShared(trip.id);if(!alive())return;const projection=projectGroupLedger({config:c,legacyExpenses:data.legacyExpenses,classifications:data.classifications,sharedExpenses:data.expenses,transfers:data.transfers}),x=projection.result;add(sharedBody,'p','함께 쓴 돈 '+won(x.common));if(projection.unclassifiedCount)add(sharedBody,'p','아직 분류하지 않은 기존 지출 '+projection.unclassifiedCount+'건 · 정산 금액은 잠정값입니다.');if(c.policy.fund)add(sharedBody,'p','남은 여행비 '+won(x.fundBalance));for(const r of x.balances){const name=c.labels[r.memberId]??(r.memberId==='master'?'마스터':'정산 담당자');add(sharedBody,'p',name+' · '+(r.net>0?won(r.net)+' 돌려받기':r.net<0?won(-r.net)+' 더 내기':'정산할 금액 없음'));}if(x.pending.length)add(sharedBody,'small','확인할 대납 신청 '+x.pending.length+'건');add(sharedBody,'small','조회 전용 · 실제 송금이나 정산 완료를 의미하지 않습니다.');
  }catch(e){if(alive()){sharedLoaded=false;sharedBody.textContent=e.message;}}};
  if(!master||masterParticipates){
   const d=add(host,'details');add(d,'summary','나만의 가계부');add(d,'small','내가 따로 쓴 돈은 나만 볼 수 있어요. 공동 여행비에는 포함되지 않습니다.');

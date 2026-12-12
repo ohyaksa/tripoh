@@ -1,3 +1,4 @@
+import {projectGroupLedger} from './group-ledger-source.mjs';
 import {accountingPolicy} from './group-accounting-policy.mjs';
 import {memberGroups} from './core.mjs';
 const id=v=>typeof v==='string'&&/^[-_a-zA-Z0-9]{1,128}$/.test(v);
@@ -42,7 +43,12 @@ export function createGroupAccountingStore({db,f,session,randomId}){
    const next=configData(input,{trip,roster:rs.docs.map(x=>x.data()),masterParticipates:g.data()?.masterParticipates===true});
    await db.runTransaction(f,async tx=>{const [a,b]=await Promise.all([tx.get(tripRef(t)),tx.get(conf(t))]);if(!a.exists()||a.data().archived===true||a.data().status==='여행완료'||a.data().people!==trip.people||a.data().groupId!==trip.groupId||!b.exists()||b.data().locked||JSON.stringify(sortDeep(b.data()))!==JSON.stringify(sortDeep(next)))fail('저장된 여행비 설정을 다시 확인하세요.');tx.update(conf(t),{locked:true});});return {...next,locked:true};
   },
-  async listShared(t){await own(t);const rows=await Promise.all(['accountingExpenses','accountingTransfers'].map(k=>db.getDocsFromServer(col('trips',t,k))));return {expenses:rows[0].docs.map(x=>({...x.data(),id:x.id})),transfers:rows[1].docs.map(x=>({...x.data(),id:x.id}))};},
+  async listShared(t){await own(t);const rows=await Promise.all(['accountingExpenses','accountingTransfers','expenses','accountingClassifications'].map(k=>db.getDocsFromServer(col('trips',t,k))));const values=rows.map(s=>s.docs.map(x=>({...x.data(),id:x.id})));return {expenses:values[0],transfers:values[1],legacyExpenses:values[2],classifications:values[3].map(({id:recordId,...c})=>{if(recordId!==c.sourceId)fail('원본 지출 연결 확인');return c;})};},
+  async classifyLegacy(t,sourceId,input,expectedAmount){const actor=await own(t);if(!id(sourceId)||!Number.isSafeInteger(expectedAmount))fail('원본 지출을 확인하세요.');const source=doc('trips',t,'expenses',sourceId),record=doc('trips',t,'accountingClassifications',sourceId);
+   await db.runTransaction(f,async tx=>{const [c,e,r]=await Promise.all([tx.get(conf(t)),tx.get(source),tx.get(record)]);if(!c.exists()||!c.data().locked||!e.exists()||e.data().archived===true||e.data().amount!==expectedAmount||r.exists())fail('이미 분류했거나 원본 지출이 변경되었습니다. 다시 확인하세요.');
+    const cfg=c.data();if(!(actor==='master'||actor===cfg.treasurerId))fail('정산 담당자만 분류할 수 있습니다.');
+    const value=legacyClassificationData(input,{config:cfg,source:{...e.data(),id:sourceId}});tx.set(record,value);});return sourceId;
+  },
   async addShared(t,input){return append(t,'accountingExpenses',input,sharedExpenseData);},
   async addTransfer(t,input){return append(t,'accountingTransfers',input,transferData);},
   async reviewAdvance(t,recordId,approval){if(!id(recordId)||!['confirmed','rejected'].includes(approval))fail('확인 상태를 선택하세요.');const actor=await own(t),r=doc('trips',t,'accountingExpenses',recordId);
@@ -76,4 +82,12 @@ export function transferData(input,{config,actor,manager=false}){
  const amount=money(input.amount);if(amount===0)fail('금액을 입력하세요.');
  const date=String(input.date??'');if(!/^\d{4}-\d{2}-\d{2}$/.test(date)||!Number.isFinite(Date.parse(date+'T00:00:00Z'))||new Date(date+'T00:00:00Z').toISOString().slice(0,10)!==date)fail('날짜 확인');
  return {kind,memberId,recipientId,amount,date,recordedBy:actor,archived:false};
+}
+
+export function legacyClassificationData(input,{config,source}){
+ if(!config?.locked||!id(source?.id)||source.archived===true)fail('분류할 원본 지출 확인');
+ const value={sourceId:source.id,kind:input.kind,payerId:input.payerId??'',beneficiaryId:input.beneficiaryId??''};
+ // Use the same validation and source amount as settlement; do not accept a second amount or FX.
+ projectGroupLedger({config,legacyExpenses:[source],classifications:[value]});
+ return value;
 }

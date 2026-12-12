@@ -337,6 +337,23 @@ service cloud.firestore {
      && ((c.policy.fund && d.kind in ['contribution','refund','reimbursement','personalRepayment'] && d.recipientId=='')
        || (!c.policy.fund && d.kind=='direct' && acParticipant(c,d.recipientId) && d.recipientId!=d.memberId));
    }
+   function acClassificationCreate(sourceId,d) {
+    let c=acConfig();let a=acActor();
+    let source=get(/databases/$(database)/documents/trips/$(tripId)/expenses/$(sourceId)).data;
+    return acAccess(c) && editableTrip(tripId) && acManager(c,a)
+      && d.keys().hasAll(['sourceId','kind','payerId','beneficiaryId']) && d.keys().hasOnly(['sourceId','kind','payerId','beneficiaryId'])
+      && d.sourceId==sourceId && source.get('archived',false)==false
+      && ((d.kind=='exclude' && d.payerId=='' && d.beneficiaryId=='')
+        || (d.kind=='advance' && acParticipant(c,d.payerId) && d.beneficiaryId=='')
+        || (c.policy.fund && d.payerId==c.treasurerId && idOk(d.payerId)
+          && ((d.kind=='commonFund' && d.beneficiaryId=='')
+            || (d.kind=='personalFund' && c.policy.personalFund && acParticipant(c,d.beneficiaryId)))));
+   }
+   match /accountingClassifications/{sourceId} {
+    allow get,list: if acAccess(acConfig());
+    allow create: if google() && idOk(sourceId) && acClassificationCreate(sourceId,request.resource.data);
+    // No change/delete until an audited classification correction contract is integrated.
+   }
    match /accountingExpenses/{recordId} {
     allow get,list: if acAccess(acConfig());
     allow create: if google() && idOk(recordId) && acExpenseCreate(request.resource.data);

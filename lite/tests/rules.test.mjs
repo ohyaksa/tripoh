@@ -121,6 +121,14 @@ try{
   await assertSucceeds(setDoc(transfer(master),paid));
   await assertSucceeds(getDoc(transfer(member)));
   await assertFails(updateDoc(transfer(master),{amount:1}));
+  const cls=f=>path(f,'v26-a','accountingClassifications','e1'),classification={sourceId:'e1',kind:'advance',payerId:memberData.memberId,beneficiaryId:''};
+  await assertFails(setDoc(cls(member),classification));
+  await assertFails(setDoc(cls(master),{...classification,amount:1200}));
+  await assertFails(setDoc(cls(master),{...classification,payerId:'unknown'}));
+  await assertFails(setDoc(path(master,'v26-a','accountingClassifications','missing'),{...classification,sourceId:'missing'}));
+  await assertSucceeds(setDoc(cls(master),classification));await assertSucceeds(getDoc(cls(member)));await assertFails(getDoc(cls(outsider)));
+  await assertFails(updateDoc(cls(master),{kind:'exclude',payerId:''}));
+  assert.equal((await getDoc(path(master,'v26-a','expenses','e1'))).data().amount,1200);
 
   await assertSucceeds(updateDoc(path(member,'v26-a','expenses','e1'),{amount:1500}));
   await assertSucceeds(updateDoc(doc(master,'members',memberData.email),{groupId:groupB}));
