@@ -1,3 +1,4 @@
+import {settlementKrw} from './expense-fx.mjs';
 import {validGuideKey,guideNoteData} from './guide-notes.mjs';
 import {inMemberGroup} from './core.mjs';
 // V33: bounded atomic core restore only. No silent loss, no identity guessing, no overwrite.
@@ -8,7 +9,7 @@ import {validImage} from './media-store.mjs';
 import {menuItem,quantity} from './menu-store.mjs';
 export const MAX_RESTORE_RECORDS=8;
 const id=x=>typeof x==='string'&&/^[A-Za-z0-9_-]{1,128}$/.test(x);
-const same=(a,b)=>Object.keys(a).length===Object.keys(b).length&&Object.keys(a).every(k=>JSON.stringify(a[k])===JSON.stringify(b[k]));
+const same=(a,b)=>exact(a,b);
 const strict=(raw,normalized,kind)=>{if(!same(raw,normalized))throw Error('원본 필드 또는 값의 추가 확인 필요: '+kind);return normalized;};
 const withArchive=(raw,d)=>{if(Object.hasOwn(raw,'archived')){if(typeof raw.archived!=='boolean')throw Error('보관 상태 확인');d.archived=raw.archived;}return d;};
 const str=(v,n,required=false)=>{if(typeof v!=='string'||v.length>n||(required&&!v.trim()))throw Error('문자열 확인');return v;};
@@ -52,6 +53,8 @@ export function createCoreRestoreStore({db,f,session,randomId}){
  return {inspect,async restore(archive,groupId,targetTripId,confirmation){
   if(confirmation!=='RESTORE_NEW_TRIP')throw Error('새 여행 복구 명시 확인 필요');
   const user=await master(),plan=await inspect(archive,groupId,targetTripId);const current=await master();if(user.uid!==current.uid)throw Error('계정 변경');
+  // Historic FX must use staged replay to respect Firestore's evaluation limit.
+  if(plan.writes.some(w=>w.path[2]==='expenses'&&w.data.fx?.history?.length))return createFullRestoreStore({db,f,session,randomId}).restore(archive,groupId,targetTripId,confirmation);
   await db.runTransaction(f,async tx=>{const refs=plan.writes.map(w=>db.doc(f,...w.path));const existing=await Promise.all(refs.map(r=>tx.get(r)));if(existing.some(x=>x.exists()))throw Error('대상 경로가 이미 존재합니다. 덮어쓰지 않습니다.');for(const [i,r] of refs.entries())tx.set(r,plan.writes[i].data);});
   return {tripId:plan.targetTripId,records:plan.records};
  }};
@@ -103,7 +106,21 @@ export function createFullRestoreStore({db,f,session,randomId}){
   await ensure();const already=await db.runTransaction(f,async tx=>{const [a,b]=await Promise.all([tx.get(job),tx.get(root)]);if(a.exists()){const v=a.data();if(!exact({...v,state:'open'},marker))throw Error('기존 복원 작업과 파일·계정 불일치');if(v.state==='done'&&b.exists()&&exact(b.data(),p.root))return true;if(v.state!=='open'||b.exists())throw Error('복원 상태 확인 필요');return false;}if(b.exists())throw Error('대상 여행이 이미 존재합니다.');tx.set(job,marker);return false;});
   if(already)return {tripId:targetTripId,records:p.records,resumed:true};
   let done=0;
-  for(let i=0;i<p.writes.length;){await ensure();const rank=p.writes[i].rank,chunk=[];while(i<p.writes.length&&p.writes[i].rank===rank&&chunk.length<MAX_STAGE_BATCH)chunk.push(p.writes[i++]);await db.runTransaction(f,async tx=>{const [stage,existing,...rows]=await Promise.all([tx.get(job),tx.get(root),...chunk.map(w=>tx.get(ref(...w.path)))]);if(!stage.exists()||!exact(stage.data(),marker)||existing.exists())throw Error('복원 작업 상태가 변경되었습니다.');for(let j=0;j<chunk.length;j++){const w=chunk[j],row=rows[j];if(row.exists()){if(!exact(fromDb(row.data()),w.data))throw Error('대상 경로에 다른 자료가 있습니다. 덮어쓰지 않습니다.');}else tx.set(ref(...w.path),toDb(db,w.data));}});done+=chunk.length;onProgress({done,total:p.records,stage:'writing'});}
+  const isFxHistory=w=>w.path[2]==='expenses'&&w.path.length===4&&w.data.fx?.history?.length>0;
+  // Reconstruct exactly the known history prefixes. A different preexisting row is never overwritten.
+  async function replayFx(w){
+   const payments=[...w.data.fx.history,w.data.fx.payment],prefixes=payments.map((payment,index)=>({...w.data,amount:settlementKrw(payment),fx:{payment,history:payments.slice(0,index)}})),r=ref(...w.path);
+   if(!exact(prefixes.at(-1),w.data))throw Error('외화 원본 금액 불일치');
+   for(;;){await ensure();const complete=await db.runTransaction(f,async tx=>{
+    const [stage,existing,row]=await Promise.all([tx.get(job),tx.get(root),tx.get(r)]);
+    if(!stage.exists()||!exact(stage.data(),marker)||existing.exists())throw Error('복원 작업 상태가 변경되었습니다.');
+    if(!row.exists()){tx.set(r,toDb(db,prefixes[0]));return false;}
+    const at=prefixes.findIndex(v=>exact(fromDb(row.data()),v));if(at<0)throw Error('대상 외화 이력이 다릅니다. 덮어쓰지 않습니다.');
+    if(at===prefixes.length-1)return true;
+    const next=prefixes[at+1];tx.update(r,{amount:next.amount,fx:next.fx});return false;
+   });if(complete)return;}
+  }
+  for(let i=0;i<p.writes.length;){await ensure();if(isFxHistory(p.writes[i])){await replayFx(p.writes[i++]);done++;onProgress({done,total:p.records,stage:'writing'});continue;}const rank=p.writes[i].rank,chunk=[];while(i<p.writes.length&&p.writes[i].rank===rank&&chunk.length<MAX_STAGE_BATCH&&!isFxHistory(p.writes[i]))chunk.push(p.writes[i++]);await db.runTransaction(f,async tx=>{const [stage,existing,...rows]=await Promise.all([tx.get(job),tx.get(root),...chunk.map(w=>tx.get(ref(...w.path)))]);if(!stage.exists()||!exact(stage.data(),marker)||existing.exists())throw Error('복원 작업 상태가 변경되었습니다.');for(let j=0;j<chunk.length;j++){const w=chunk[j],row=rows[j];if(row.exists()){if(!exact(fromDb(row.data()),w.data))throw Error('대상 경로에 다른 자료가 있습니다. 덮어쓰지 않습니다.');}else tx.set(ref(...w.path),toDb(db,w.data));}});done+=chunk.length;onProgress({done,total:p.records,stage:'writing'});}
   await ensure();await db.runTransaction(f,async tx=>{const [a,b]=await Promise.all([tx.get(job),tx.get(root)]);if(!a.exists()||!exact(a.data(),marker)||b.exists())throw Error('복원 공개 전 상태 확인');tx.set(root,p.root);tx.update(job,{state:'done'});});onProgress({done:p.records,total:p.records,stage:'done'});return {tripId:targetTripId,records:p.records};
  }return {inspect,restore};
 }

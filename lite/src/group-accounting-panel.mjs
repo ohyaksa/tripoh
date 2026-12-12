@@ -1,0 +1,66 @@
+import {mountExpenseFx,expenseDisplay,appendExpenseFxDetails,createDeviceRateDefaults} from './expense-fx-ui.mjs';
+import {expenseTags,mountLedgerTags,participantTone,renderCostGuide} from './group-ledger-colors.mjs';
+import {mountGroupLedgerEditor} from './group-ledger-editor.mjs';
+import {mountAccountingQuestions} from './group-accounting-ui.mjs';
+import {projectGroupLedger} from './group-ledger-source.mjs';
+const add=(p,t,text)=>{const e=document.createElement(t);if(text!==undefined)e.textContent=text;p.append(e);return e;};
+const won=v=>Number(v).toLocaleString('ko-KR')+'원';
+const btn=(p,t,fn)=>{const b=add(p,'button',t);b.type='button';b.onclick=fn;return b;};
+const today=()=>{const d=new Date();return [d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-');};
+const field=(p,label,type,value='')=>{const l=add(p,'label',label),e=add(l,'input');e.type=type;e.value=value;e.setAttribute('aria-label',label);return e;};
+const choose=(p,label,items,value)=>{const l=add(p,'label',label),e=add(l,'select');e.setAttribute('aria-label',label);for(const [id,name] of items){const o=add(e,'option',name);o.value=id;}e.value=value;return e;};
+const PREF='tripoh-private-spending-v1';
+function preference(){try{return localStorage.getItem(PREF)==='on';}catch{return false;}}
+function setPreference(on){try{localStorage.setItem(PREF,on?'on':'off');return true;}catch{return false;}}
+export function mountGroupAccountingPanel(root,{api,trip,member,roster=[],masterParticipates=false,active=()=>true,readOnly=false,fxMode='auto'}){
+ if(!api)return null;
+ const host=add(root,'div');host.className='group-accounting-panel';renderCostGuide(host);
+ const alive=()=>active()&&host.isConnected;
+ const master=member.role==='master',actor=master?'master':member.memberId,ownName=member.accountingName||member.name||(master?'마스터':'본인');
+ const rateDefaults=createDeviceRateDefaults(member.uid);let dirty=new Set(),busy=new Set();
+ function mark(k,d){d?dirty.add(k):dirty.delete(k);host.dataset.accountingDirty=String(dirty.size>0);}
+ async function work(k,scope,msg,fn){if(!alive()||busy.size)return;busy.add(k);host.dataset.accountingBusy='true';const controls=[...scope.querySelectorAll('button,input,select,textarea')],prior=controls.map(c=>c.disabled);controls.forEach(c=>c.disabled=true);try{await fn();}catch(e){if(alive())msg.textContent=e?.message??'저장 결과를 확인하세요.';}finally{busy.delete(k);host.dataset.accountingBusy='false';controls.forEach((c,i)=>c.disabled=prior[i]);}}
+ if(master){
+  const d=add(host,'details');add(d,'summary','우리 여행의 가계부 설정');const area=add(d,'div'),msg=add(d,'p');msg.setAttribute('role','status');
+  let loaded=false;
+  async function load(){if(loaded||!alive())return;loaded=true;msg.textContent='설정 확인 중';try{const c=await api.loadConfig(trip.id);if(!alive())return;msg.textContent='';area.replaceChildren();
+   if(c?.locked||readOnly){add(area,'p',c?.locked?'공동정산을 시작한 여행입니다. 참가자와 방식은 보존합니다.':'완료된 여행 · 설정 조회만 가능합니다.');if(c)add(area,'small',c.participantIds.map(id=>c.labels[id]??id).join(' · '));return;}
+   let policy=c?.policy??{shared:false,fund:false,personalFund:false};
+   let selected=new Set(c?.participantIds??[]),treasurer=c?.treasurerId??'';
+   const questionRoot=add(area,'div'),more=add(area,'div');btn(area,'설정 취소',()=>{if(busy.size)return;mark('config',false);loaded=false;void load();});
+   const names=roster.map(m=>[m.memberId,m.name]);if(masterParticipates)names.unshift(['master',ownName]);
+   function draw(){more.replaceChildren();if(!policy.shared){add(more,'small','기존 가계부를 그대로 사용합니다.');if(c)btn(more,'준비한 공동정산 설정 지우기',()=>work('config',area,msg,async()=>{if(!confirm('저장한 정산 준비 설정만 지울까요? 지출 기록은 그대로 유지합니다.'))return;await api.clearDraft(trip.id);if(!alive())return;mark('config',false);loaded=false;await load();msg.textContent='준비 설정을 지웠습니다.';}));return;}
+    add(more,'strong','함께 여행할 사람을 선택하세요.');const count=add(more,'small');const updateCount=()=>count.textContent=selected.size+'명 선택 / 여행 인원 '+trip.people+'명';updateCount();
+    for(const [id,name] of names){const l=add(more,'label'),box=add(l,'input');box.type='checkbox';box.checked=selected.has(id);box.setAttribute('aria-label',name+' 참가');l.append(document.createTextNode(' '+name));box.onchange=()=>{box.checked?selected.add(id):selected.delete(id);mark('config',true);updateCount();drawTreasurer();};}
+    const troot=add(more,'div');
+    function drawTreasurer(){troot.replaceChildren();const choices=[['','선택 안 함'],['master','마스터 (관리 담당)'],...names.filter(([id])=>id!=='master'&&selected.has(id))];if(!choices.some(([id])=>id===treasurer))treasurer='';const t=choose(troot,policy.fund?'회비를 관리할 총무':'정산 확인 담당자 (선택)',choices,treasurer);t.onchange=()=>{treasurer=t.value;mark('config',true);};}drawTreasurer();
+    add(more,'small','지금은 준비 설정만 저장합니다. 기존 가계부와 중복되지 않도록 공동정산 시작은 아직 연결하지 않았습니다.');
+    btn(more,'여행비 설정 저장',()=>work('config',area,msg,async()=>{await api.saveDraft(trip.id,{policy,participantIds:[...selected],treasurerId:treasurer});if(!alive())return;mark('config',false);loaded=false;await load();if(alive())msg.textContent='준비 설정 저장 완료 · 공동정산은 아직 시작하지 않았습니다.';}));
+   }
+   mountAccountingQuestions(questionRoot,{value:policy,includePersonal:false,onChange:v=>{policy=v;mark('config',true);draw();}});draw();
+  }catch(e){if(alive()){loaded=false;msg.textContent=e.message;btn(area,'다시 확인',load);}}}
+  d.ontoggle=()=>{if(d.open)void load();};
+ }
+ // Shared editor only mounts for a locked config. Activation remains intentionally unavailable.
+ const shared=add(host,'details');add(shared,'summary','함께 쓴 여행비');const sharedBody=add(shared,'div');let sharedLoaded=false;
+ async function loadShared(){if(!shared.open||sharedLoaded||!alive())return;sharedLoaded=true;sharedBody.textContent='정산 자료 확인 중';try{const c=await api.loadConfig(trip.id);if(!alive())return;sharedBody.replaceChildren();if(!c?.locked){add(sharedBody,'p','공동정산은 아직 시작하지 않았습니다. 기존 가계부를 이용하세요.');return;}
+  const data=await api.listShared(trip.id);if(!alive())return;const projection=projectGroupLedger({config:c,legacyExpenses:data.legacyExpenses,classifications:data.classifications,sharedExpenses:data.expenses,transfers:data.transfers,expenseVoids:data.expenseVoids,transferVoids:data.transferVoids}),x=projection.result;add(sharedBody,'p','함께 쓴 돈 '+won(x.common));if(projection.voidedExpenseIds.length+projection.voidedTransferIds.length)add(sharedBody,'small','오입력으로 제외한 기록 '+(projection.voidedExpenseIds.length+projection.voidedTransferIds.length)+'건 · 원본 보존');if(projection.unclassifiedCount)add(sharedBody,'p','아직 분류하지 않은 기존 지출 '+projection.unclassifiedCount+'건 · 정산 금액은 잠정값입니다.');if(c.policy.fund){mountLedgerTags(sharedBody,[{tone:'common',label:'공금'}]);add(sharedBody,'p','남은 여행비 '+won(x.fundBalance));}for(const r of x.balances){const name=c.labels[r.memberId]??(r.memberId==='master'?'마스터':'정산 담당자');const row=add(sharedBody,'div');row.className='ledger-balance-row';mountLedgerTags(row,[{tone:participantTone(r.memberId),label:name}]);add(row,'span',r.net>0?won(r.net)+' 돌려받기':r.net<0?won(-r.net)+' 더 내기':'정산할 금액 없음');}if(x.pending.length)add(sharedBody,'small','확인할 대납 신청 '+x.pending.length+'건');add(sharedBody,'small','계산 결과 · 실제 송금이나 정산 완료를 의미하지 않습니다.');mountGroupLedgerEditor(sharedBody,{api,trip,config:c,data,actor,master,readOnly,active:alive,work,mark,rateDefaults,fxMode,reload:async()=>{sharedLoaded=false;await loadShared();}});
+ }catch(e){if(alive()){sharedLoaded=false;sharedBody.textContent=e.message;btn(sharedBody,'다시 확인',loadShared);}}}
+ shared.ontoggle=()=>{if(shared.open)void loadShared();};
+ if(!master||masterParticipates){
+  const d=add(host,'details');add(d,'summary','나만의 가계부');add(d,'small','내가 따로 쓴 돈은 나만 볼 수 있어요. 공동 여행비에는 포함되지 않습니다.');
+  const l=add(d,'label'),enable=add(l,'input');enable.type='checkbox';enable.checked=preference();enable.setAttribute('aria-label','내 개인지출 기록');enable.disabled=readOnly;l.append(document.createTextNode(' 내가 따로 쓴 돈도 기록할래요'));
+  const msg=add(d,'p');msg.setAttribute('role','status');const rows=add(d,'div'),editor=add(d,'div');let cached=null,editing=null;
+  async function load(){const data=await api.listPrivate(trip.id);if(!alive())return;cached=data;drawRows();}
+  function drawRows(){rows.replaceChildren();if(!cached)return;const live=cached.filter(r=>!r.archived).sort((a,b)=>b.date.localeCompare(a.date));mountLedgerTags(rows,expenseTags('personal',{ownerId:actor,name:()=>ownName}));add(rows,'strong','내가 따로 쓴 돈 '+won(live.reduce((s,r)=>s+r.amount,0)));if(!live.length)add(rows,'small','아직 기록이 없습니다.');for(const r of live){const a=add(rows,'article');mountLedgerTags(a,expenseTags('personal',{ownerId:actor,name:()=>ownName}));add(a,'strong',r.place+' · '+expenseDisplay(r));appendExpenseFxDetails(a,r);add(a,'small',r.date);if(r.memo)add(a,'p',r.memo);if(!readOnly&&enable.checked)btn(a,'수정',()=>open(r));}
+   if(!readOnly&&enable.checked)btn(rows,'나만 쓴 돈 입력',()=>open(null));
+  }
+  function open(r){if(editing!==null||dirty.has('private'))return;editing=r?.id??'new';mark('private',true);editor.replaceChildren();const f=add(editor,'div'),date=field(f,'사용 날짜','date',r?.date??today()),place=field(f,'어디에 썼나요?','text',r?.place??''),amount=field(f,'내가 쓴 금액 (원)','number',r?.amount??'');amount.min='0';amount.step='1';amount.inputMode='numeric';const memo=field(f,'메모 (선택)','text',r?.memo??'');const fxControl=mountExpenseFx(f,{trip,existing:r,amountField:amount,defaults:rateDefaults,mode:fxMode,active:alive});
+   btn(f,'개인지출 저장',()=>work('private',d,msg,async()=>{if(amount.value==='')throw Error('금액을 입력하세요.');const v=fxControl.prepare();await api.savePrivate(trip.id,{date:date.value,place:place.value,amount:v?.amount??Number(amount.value),memo:memo.value,...(v?{fx:v.fx}:{})},r?.id??null);await fxControl.afterSave(v);if(!alive())return;editing=null;mark('private',false);editor.replaceChildren();msg.textContent='내 기록 저장 완료';try{await load();}catch{msg.textContent='저장 완료 · 목록은 다시 열어 확인하세요.';cached=null;}}));
+   btn(f,'취소',()=>{editing=null;mark('private',false);editor.replaceChildren();});
+  }
+  enable.onchange=()=>{if(editing!==null){enable.checked=!enable.checked;msg.textContent='입력 중인 기록을 먼저 저장하거나 취소하세요.';return;}if(!setPreference(enable.checked)){enable.checked=!enable.checked;msg.textContent='기기 설정을 저장하지 못했습니다.';}drawRows();};
+  d.ontoggle=()=>{if(d.open&&cached===null&&!busy.size)void work('read',d,msg,load);};
+ }
+ return host;
+}
