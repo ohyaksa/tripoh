@@ -1,3 +1,5 @@
+import {createPrivateArchive} from '../src/private-ledger-archive.mjs';
+import {privateExpenseData} from '../src/group-accounting-store.mjs';
 // Execute only against the local Firestore Emulator. No production credentials.
 import {initializeTestEnvironment,assertSucceeds,assertFails} from '@firebase/rules-unit-testing';
 import {doc,getDoc,getDocs,collection,setDoc,updateDoc,deleteDoc,query,where,serverTimestamp,writeBatch} from 'firebase/firestore';
@@ -500,5 +502,15 @@ try{
   await assertFails(getDoc(p(outsider,target,'accountingExpenses','fx')));
   assert.equal((await getDoc(p(master,source,'accountingExpenses','fx'))).data().amount,4600);
   assert.equal((await store.restore(archive,groupA,target,'RESTORE_NEW_TRIP')).resumed,true);
+ });
+ await test('V47 owner-only private staged restore publishes entire FX history, denies other identities',async()=>{
+  const t='v47-archive-source',m=memberData.memberId,session=async()=>({role:'member',uid:'member-uid',memberId:m}),store=createPrivateArchive({db:firestore,f:member,session,normalize:privateExpenseData});
+  const payment={currency:'JPY',foreignMinor:500,method:'card',rateMicros:9100000,source:'manual',rateDate:'',billedKrw:null},fx={payment:{...payment,billedKrw:4600},history:[payment]},record={date:'2027-04-01',place:'내 커피',amount:4600,memo:'개인',archived:false,fx};
+  const a={format:'tripoh-private-ledger',schema:1,ownerUid:'member-uid',ownerId:m,tripId:t,exportedAt:'2027-04-01T00:00:00Z',records:[{id:'fx-restored',data:record}]};
+  const live=f=>doc(f,'trips',t,'privateExpenses',m,'items','fx-restored'),stage=f=>doc(f,'trips',t,'privateExpenseRestore',m,'items','fx-restored');
+  await assertFails(setDoc(live(member),record));await assertFails(setDoc(stage(member),{hash:'a'.repeat(64),record}));await assertFails(setDoc(stage(master),{hash:'a'.repeat(64),record:{...record,amount:4550,fx:{payment,history:[]}}}));
+  const options={active:()=>true};const out=await store.restore(t,a,'RESTORE_OWN_MISSING_ONLY',options);assert.equal(out.restored,1);assert.deepEqual((await getDoc(live(member))).data(),record);assert.equal((await getDoc(stage(member))).exists(),false);
+  for(const f of [master,outsider,wrongUid,guest]){await assertFails(getDoc(live(f)));await assertFails(getDoc(stage(f)));}
+  assert.equal((await store.restore(t,a,'RESTORE_OWN_MISSING_ONLY')).identical,1);
  });
 }finally{await env.cleanup();}

@@ -19,3 +19,6 @@ Owner UID/member ID and same original trip bound JSON, strict normalization, own
 
 ## Owner-only staged private restore candidate
 Remove temporary 8-record restore ceiling (archive remains bounded 500 records / 4 MiB). Per-record atomic publication, not whole-file atomic. Foreign histories validated one prefix at a time in owner-only privateExpenseRestore, keyed by original record ID and hash; live row published and staging deleted in one transaction. No partial foreign row visible. Existing non-identical live records are never overwritten. Resume same file; previously completed records treated as identical. Different stage hash blocks; no staging discard UI yet. Same original trip/UID only; cross-trip mapping remains separate decision. No actual user data writes. 
+
+## Settlement readiness indicator (read-only)
+Separate calculation readiness (no unclassified/unresolved/pending/estimated-card rows) from recorded cash and per-member balance closure. No finalization write or immutable snapshot yet; positive/negative cash or any nonzero individual net prevents ready-to-close. Actual transfer is never inferred from this display. New emulator test covers owner-only staged FX publish, denial for other identities, and identical retry. 
