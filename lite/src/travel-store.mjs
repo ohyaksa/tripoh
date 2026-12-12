@@ -91,6 +91,10 @@ export function createTravelStore({db,f,session,randomId}){
      if(!sameExpense(old.data(),d))throw syncError('기존 작업 ID의 서버 자료가 다릅니다.','conflict');
      return; // previous commit already present; never overwrite or create another ID
     }
+    // The same transaction observes the closure before any write; Rules also guard legacy expense writes.
+    // Existing identical receipts above remain confirmable even during a freeze.
+    const closure=await tx.get(doc('trips',t,'accounting','closure'));
+    if(closure.exists())throw syncError('정산 확인 또는 확정 중입니다. 기기에 보관하고 재개방 후 전송하세요.','settlement-hold');
     if(trip.data().status==='여행완료')throw syncError('완료된 여행은 수정할 수 없습니다.','failed-precondition');
     if(u.role!=='master'&&!d.scheduleId)throw syncError('본인 연결 일정 지출만 입력 가능','permission-denied');
     if(d.scheduleId){

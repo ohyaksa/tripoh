@@ -15,6 +15,8 @@ export function mountOfflineSyncPanel(root,{api,scope,active=()=>true}){
   for(const r of drafts){
    const a=add(out,'article'),isNote=r.kind==='guide-note-edit';
    add(a,'p',(isNote?noteTitle(r.recordId)+' · 메모 · 사진 '+r.payload.photos.length+'장':r.payload.place+' · '+r.payload.amount.toLocaleString('ko-KR')+'원')+' · '+(labels[r.state]??r.state));
+   if(!isNote&&r.holdReason==='settlement-hold')add(a,'p','정산 확인·확정 중이라 전송하지 않았습니다. 기록은 기기에 남아 있으며 정산이 다시 열리면 전송할 수 있습니다.');
+   if(!isNote)add(a,'small','기존 여행 가계부의 원본 지출입니다. 공동정산 사용 시 담당자가 별도로 분류합니다. 개인 전용 가계부는 아닙니다.');
    if(isNote){const details=add(a,'details');add(details,'summary','내가 작성한 메모 보기');add(details,'p',r.payload.memo);for(const p of r.payload.photos){const im=add(details,'img');im.src=p.image;im.alt='기기에 보관한 메모 사진';im.style.maxWidth='100%';}
     if(r.state==='conflict'){
      add(a,'p','앗! 다른 기기에서 먼저 수정했네요. 같은 수첩에 글을 쓰면 내용이 겹칠 수 있습니다. 내 메모는 보관 중입니다.');
@@ -45,7 +47,7 @@ export function mountOfflineSyncPanel(root,{api,scope,active=()=>true}){
     if(busy||!active()||!d.isConnected)return;
     if(r.state==='queued'&&!confirm(isNote?'이 메모와 사진을 여행 기록에 저장할까요? 초대 참가자에게도 보일 수 있습니다. 개인 정보가 없는지 확인해 주세요.':'이 지출을 여행 기록에 저장할까요?'))return;
     busy=true;b.disabled=true;status.textContent='서버 확인 중…';
-    try{const v=await (isNote?(r.state==='queued'?sync.sendGuideNote(scope,r.opId,{allowPublish:true}):sync.reconcileGuideNote(scope,r.opId)):(r.state==='queued'?sync.sendExpense(scope,r.opId):sync.reconcileExpense(scope,r.opId)));if(active()){status.textContent=labels[v.state]??v.state;await draw();}}
+    try{const v=await (isNote?(r.state==='queued'?sync.sendGuideNote(scope,r.opId,{allowPublish:true}):sync.reconcileGuideNote(scope,r.opId)):(r.state==='queued'?sync.sendExpense(scope,r.opId):sync.reconcileExpense(scope,r.opId)));if(active()){status.textContent=v.holdReason==='settlement-hold'?'정산 확인·확정 중 · 기기 보관':labels[v.state]??v.state;await draw();}}
     catch(e){if(active())status.textContent=e.message;}
     finally{busy=false;b.disabled=false;}
    };

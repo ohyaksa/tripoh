@@ -10,7 +10,7 @@ export async function mountOfflineExpense(root,value,{active=()=>true}={}){
  const rows=value.payload.schedules.filter(s=>s.id&&s.budget>=1&&s.budgetCategory);
  if(!rows.length)return;
  const d=add(root,'details');add(d,'summary','오프라인 지출 입력 · 기기 저장');
- add(d,'p','연결 일정의 신규 지출만 입력할 수 있습니다. 기기에 저장하면 같은 계정으로 온라인 이용할 때 자동으로 여행 기록에 추가됩니다.');
+ add(d,'p','연결 일정의 신규 지출을 기존 여행 가계부에 기록합니다 (개인 전용 아님). 같은 계정으로 온라인 이용 시 전송하며, 정산 확인·확정 중이면 기기에 보관합니다. 공동정산 사용 시 담당자가 별도로 분류합니다.');
  const f=add(d,'form'),select=add(f,'select');select.setAttribute('aria-label','오프라인 연결 일정');
  for(const s of rows){const o=add(select,'option',s.day+'일차 · '+s.place+' · '+s.budgetCategory);o.value=s.id;}
  const amount=add(f,'input');amount.type='number';amount.min='0';amount.max='1000000000000';amount.step='1';amount.required=true;amount.inputMode='numeric';amount.setAttribute('aria-label','오프라인 지출 금액');
