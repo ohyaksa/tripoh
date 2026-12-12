@@ -338,8 +338,11 @@ service cloud.firestore {
    function acClosureHistoryPath(t,k) { return /databases/$(database)/documents/trips/$(t)/accountingClosureHistory/$(k); }
    function acLedgerOpen(t) { return !exists(acClosurePath(t)) && !existsAfter(acClosurePath(t)); }
    function acTripChange(t,old,d) {
-    return (!exists(acClosurePath(t)) && !existsAfter(acClosurePath(t))) || (d.people==old.people &&
-      (!existsAfter(acClosurePath(t)) || getAfter(acClosurePath(t)).data.state=='closed' || (d.status==old.status && d.get('archived',false)==old.get('archived',false))));
+    let cfg=/databases/$(database)/documents/trips/$(t)/accounting/settings;
+    // Protect participant cardinality even before closure; existing legacy trips remain editable.
+    return (d.people==old.people || ((!exists(cfg) || get(cfg).data.locked==false) && (!existsAfter(cfg) || getAfter(cfg).data.locked==false)))
+      && ((!exists(acClosurePath(t)) && !existsAfter(acClosurePath(t))) || (d.people==old.people &&
+      (!existsAfter(acClosurePath(t)) || getAfter(acClosurePath(t)).data.state=='closed' || (d.status==old.status && d.get('archived',false)==old.get('archived',false)))));
    }
    function acConfig() { return get(/databases/$(database)/documents/trips/$(tripId)/accounting/settings).data; }
    // Resolve verified identity once. No repeated master/group membership evaluation per write.

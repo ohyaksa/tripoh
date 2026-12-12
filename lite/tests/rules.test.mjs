@@ -145,6 +145,8 @@ try{
   await assertFails(setDoc(exp(member),claim));
   await assertSucceeds(updateDoc(cp(master),{locked:true}));
   await assertFails(updateDoc(cp(master),{locked:false}));
+  await assertFails(updateDoc(path(master,'v26-a'),{people:4}));
+  await assertSucceeds(updateDoc(path(master,'v26-a'),{name:'가상 여행'}));
   await assertFails(updateDoc(cp(master),{treasurerId:memberData.memberId}));
   await assertSucceeds(setDoc(exp(member),claim));
   await assertFails(updateDoc(exp(member),{approval:'confirmed'}));
