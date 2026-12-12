@@ -544,7 +544,7 @@ try{
   await assertFails(updateDoc(p(master,'expenses','old'),{amount:1}));
   await assertFails(setDoc(p(master,'accountingTransfers','late'),contribution));
   await assertSucceeds(updateDoc(p(master),{status:'여행완료'}));
-  await assert.rejects(()=>createBackupStore({db:firestore,f:master,session:async()=>({role:'master',uid:'master-uid'})}).exportTrip(t,{full:true}),/정산 확인/);
+  const a=await createBackupStore({db:firestore,f:master,session:async()=>({role:'master',uid:'master-uid'})}).exportTrip(t,{full:true});assert.equal(a.schema,4);assert.ok(a.records.some(r=>r.path[3]==='closure'));
  });
  await test('V47 approved B: MASTER-only reopen atomically preserves prior closure, completed trip and new cycle',async()=>{
   const t='v47-closure-test',p=(f,...a)=>doc(f,'trips',t,...a),token='check-1';
@@ -570,5 +570,14 @@ try{
   const next=await store.beginFinalization(t),snapshot=await store.confirmFinalization(t,next,'CONFIRM_GROUP_SETTLEMENT');assert.equal(snapshot.common,12000);assert.notEqual(snapshot.sourceHash,prior.snapshot.sourceHash);
   assert.deepEqual((await getDoc(history(master))).data(),saved);
   assert.equal((await store.listClosureHistory(t)).length,1);
+  const opts={db:firestore,f:master,session:async()=>({role:'master',uid:'master-uid'}),randomId:()=> 'v47-closure-copy'},backup=createBackupStore(opts),archive=await backup.exportTrip(t,{full:true}),restore=createFullRestoreStore(opts),target='v47-closure-copy';
+  assert.equal(archive.schema,4);const active=(await getDoc(p(master,'accounting','closure'))).data();
+  const tampered={...archive,records:archive.records.map(r=>r.path[2]==='accounting'&&r.path[3]==='closure'?{...r,data:{...r.data,snapshot:{...r.data.snapshot,common:1}}}:r)};
+  await assert.rejects(()=>restore.inspect(tampered,groupA,target),/일치하지/);
+  await restore.restore(archive,groupA,target,'RESTORE_NEW_TRIP');
+  const q=(f,...a)=>doc(f,'trips',target,...a);assert.deepEqual((await getDoc(q(master,'accounting','closure'))).data(),active);
+  assert.deepEqual((await getDoc(q(master,'accountingClosureHistory',token))).data(),saved);
+  await assertFails(updateDoc(q(master,'expenses','old'),{amount:1}));await assertFails(deleteDoc(q(master,'accountingClosureHistory',token)));
+  assert.equal((await backup.exportTrip(target,{full:true})).schema,4);
  });
 }finally{await env.cleanup();}

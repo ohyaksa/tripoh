@@ -1,3 +1,4 @@
+import {finalizationSnapshot} from './group-finalization.mjs';
 import {accountingPolicy} from './group-accounting-policy.mjs';
 import {sharedExpenseData,transferData,voidData} from './group-accounting-store.mjs';
 import {projectGroupLedger} from './group-ledger-source.mjs';
@@ -12,10 +13,30 @@ const check=(v,m)=>{if(!v)throw Error(m);};
 const exact=(a,b,m)=>check(canonical(a)===canonical(b),m);
 const date=v=>typeof v==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(v)&&Number.isFinite(Date.parse(v+'T00:00:00Z'))&&new Date(v+'T00:00:00Z').toISOString().slice(0,10)===v;
 export function isGroupArchivePath(p){return p.length===4&&(p[2]==='accounting'&&p[3]==='settings'||GROUP_ARCHIVE_COLLECTIONS.includes(p[2]));}
+export function isClosureArchivePath(p){return p.length===4&&(p[2]==='accounting'&&p[3]==='closure'||p[2]==='accountingClosureHistory');}
+export function closureTime(v){check(plain(v)&&Object.keys(v).every(k=>['seconds','nanoseconds','type'].includes(k))&&Number.isSafeInteger(v.seconds)&&v.seconds>=-62135596800&&v.seconds<=253402300799&&Number.isInteger(v.nanoseconds)&&v.nanoseconds>=0&&v.nanoseconds<1e9,'정산 기록 시각 확인');return {seconds:v.seconds,nanoseconds:v.nanoseconds};}
+const compareTime=(a,b)=>a.seconds-b.seconds||a.nanoseconds-b.nanoseconds;
+export function normalizedClosure(d){return {...d,startedAt:closureTime(d.startedAt),closedAt:closureTime(d.closedAt)};}
+export function normalizedClosureHistory(d){return {...d,closure:normalizedClosure(d.closure),reopenedAt:closureTime(d.reopenedAt)};}
+function checkClosure(d,c){check(keys(d,['state','token','recordedBy','startedAt','snapshot','closedAt'])&&d.state==='closed'&&id(d.token)&&(d.recordedBy==='master'||d.recordedBy===c.treasurerId),'확정 기록 형식 확인');const s=d.snapshot;check(keys(s,['sourceHash','common','fundPersonal','fundBalance','participantCount','recordCount'])&&typeof s.sourceHash==='string'&&/^[a-f0-9]{64}$/.test(s.sourceHash)&&[s.common,s.fundPersonal].every(n=>Number.isSafeInteger(n)&&n>=0&&n<=1e12)&&s.fundBalance===0&&s.participantCount===c.participantIds.length&&Number.isSafeInteger(s.recordCount)&&s.recordCount>=0,'확정 결과 확인');check(compareTime(closureTime(d.startedAt),closureTime(d.closedAt))<=0,'확정 시각 순서 확인');}
+export function inspectClosureArchive(records,c){
+ const entries=records.filter(r=>isClosureArchivePath(r.path));if(!entries.length)return null;
+ check(c?.locked,'확정 기록의 공동 장부 설정 누락');const seen=new Set(),history=[];let current=null;
+ for(const r of entries){const d=r.data;if(r.path[2]==='accounting'){checkClosure(d,c);current=normalizedClosure(d);}else{check(keys(d,['closure','reason','reopenedBy','reopenedAt'])&&d.reopenedBy==='master'&&typeof d.reason==='string'&&d.reason.trim()&&d.reason.length<=160,'재개방 사유 확인');checkClosure(d.closure,c);check(d.closure.token===r.path[3],'확정 이력 ID 확인');const h=normalizedClosureHistory(d);check(compareTime(h.closure.closedAt,h.reopenedAt)<=0,'재개방 시각 확인');history.push(h);}
+ const token=r.path[2]==='accounting'?d.token:d.closure.token;check(!seen.has(token),'확정 작업 번호 중복');seen.add(token);}
+ history.sort((a,b)=>compareTime(a.closure.startedAt,b.closure.startedAt));for(let i=1;i<history.length;i++)check(compareTime(history[i-1].reopenedAt,history[i].closure.startedAt)<=0,'확정 이력 순서 확인');if(current&&history.length)check(compareTime(history.at(-1).reopenedAt,current.startedAt)<=0,'현재 확정 이력 순서 확인');
+ return {current,history};
+}
+export async function verifyArchivedClosure(records){
+ const c=records.find(r=>r.path[2]==='accounting'&&r.path[3]==='settings')?.data,closure=inspectClosureArchive(records,c);if(!closure?.current)return;
+ const rows=k=>records.filter(r=>r.path.length===4&&r.path[2]===k).map(r=>({...r.data,id:r.path[3]}));
+ const data={legacyExpenses:rows('expenses'),classifications:rows('accountingClassifications').map(({id,...d})=>d),expenses:rows('accountingExpenses'),transfers:rows('accountingTransfers'),expenseVoids:rows('accountingExpenseVoids'),transferVoids:rows('accountingTransferVoids')};
+ exact(await finalizationSnapshot(c,data),closure.current.snapshot,'현재 확정 결과와 백업 원본이 일치하지 않습니다.');
+}
 export function inspectGroupArchive(records,{memberIds=null}={}){
  const root=records.find(r=>r.path.length===2)?.data;
  const cfg=records.find(r=>r.path.length===4&&r.path[2]==='accounting'&&r.path[3]==='settings')?.data;
- const groupRows=records.filter(r=>isGroupArchivePath(r.path));
+ const groupRows=records.filter(r=>isGroupArchivePath(r.path)||isClosureArchivePath(r.path));
  if(!groupRows.length)return null;
  check(cfg&&root,'공동정산 설정 또는 여행 원본 누락');
  check(keys(cfg,['schema','policy','participantIds','labels','treasurerId','locked'])&&cfg.schema===1&&typeof cfg.locked==='boolean','공동정산 설정 형식 확인');
@@ -50,5 +71,5 @@ export function inspectGroupArchive(records,{memberIds=null}={}){
  function voids(rows,source,expense){const map=new Map(source.map(x=>[x.id,x]));return rows.map(r=>{const {id:recordId,...v}=r,original=map.get(recordId);check(v.sourceId===recordId&&original&&original.archived===false&&(!expense||original.approval==='confirmed')&&manager(v.recordedBy)&&date(v.date),'오입력 정정 원본 확인');exact(v,voidData({sourceId:v.sourceId,reason:v.reason,actor:v.recordedBy,date:v.date}),'오입력 정정 필드 확인');return v;});}
  const expenseVoids=voids(ev,shared,true),transferVoids=voids(tv,transfers,false);
  const projection=cfg.locked?projectGroupLedger({config:cfg,legacyExpenses:legacy,classifications:labels,sharedExpenses:shared,transfers,expenseVoids,transferVoids}):null;
- return {records:groupRows.length,locked:cfg.locked,participants:ids.length,counts:{expenses:shared.length,transfers:transfers.length,classifications:labels.length,expenseVoids:ev.length,transferVoids:tv.length},unclassified:projection?.unclassifiedCount??null,canFinalize:projection?.result.canFinalize??false};
+ const closure=inspectClosureArchive(records,cfg);return {records:groupRows.length,locked:cfg.locked,...(closure?{closure:{closed:!!closure.current,historyCount:closure.history.length}}:{}),participants:ids.length,counts:{expenses:shared.length,transfers:transfers.length,classifications:labels.length,expenseVoids:ev.length,transferVoids:tv.length},unclassified:projection?.unclassifiedCount??null,canFinalize:projection?.result.canFinalize??false};
 }

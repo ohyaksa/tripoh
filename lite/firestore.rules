@@ -360,6 +360,13 @@ service cloud.firestore {
       && moneyOk(s.common) && moneyOk(s.fundPersonal) && s.fundBalance==0
       && s.participantCount==c.participantIds.size() && s.recordCount is int && s.recordCount>=0;
    }
+   function restoredClosureShape(d,c) {
+    return c.locked==true && d.keys().hasAll(['state','token','recordedBy','startedAt','snapshot','closedAt'])
+      && d.keys().hasOnly(['state','token','recordedBy','startedAt','snapshot','closedAt'])
+      && d.state=='closed' && idOk(d.token) && acManager(c,d.recordedBy)
+      && d.startedAt is timestamp && d.closedAt is timestamp && d.startedAt<=d.closedAt
+      && acCloseSnapshot(d.snapshot,c);
+   }
    match /accounting/closure {
     allow get: if tripAccess(tripId);
     function beginClose(d) {
@@ -375,7 +382,7 @@ service cloud.firestore {
        && d.diff(old).affectedKeys().hasOnly(['state','snapshot','closedAt'])
        && d.closedAt==request.time && acCloseSnapshot(d.snapshot,c);
     }
-    allow create: if beginClose(request.resource.data);
+    allow create: if exists(tripPath(tripId)) ? beginClose(request.resource.data) : (restoreOpen(tripId) && restoredClosureShape(request.resource.data,acConfig()) && !exists(acClosureHistoryPath(tripId,request.resource.data.token)));
     allow update: if finishClose(resource.data,request.resource.data);
     function reopenClosed(old) {
      let h=acClosureHistoryPath(tripId,old.token);
@@ -397,7 +404,12 @@ service cloud.firestore {
        && d.closure==c && textOk(d.reason,160) && d.reason.matches('.*[^ ].*')
        && d.reopenedBy=='master' && d.reopenedAt==request.time;
     }
-    allow create: if reopenHistory(request.resource.data);
+    function restoreHistory(d) {
+     return restoreOpen(tripId) && idOk(token) && d.keys().hasAll(['closure','reason','reopenedBy','reopenedAt']) && d.keys().hasOnly(['closure','reason','reopenedBy','reopenedAt'])
+       && d.closure.token==token && restoredClosureShape(d.closure,acConfig()) && textOk(d.reason,160) && d.reason.matches('.*[^ ].*')
+       && d.reopenedBy=='master' && d.reopenedAt is timestamp && d.reopenedAt>=d.closure.closedAt && !exists(acClosurePath(tripId));
+    }
+    allow create: if exists(tripPath(tripId)) ? reopenHistory(request.resource.data) : restoreHistory(request.resource.data);
     // Immutable archived closure; no client update or delete.
    }
    function acExpenseShape(d,c,a,restoring) {
