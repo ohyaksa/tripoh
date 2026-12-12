@@ -97,6 +97,20 @@ try{
   await assertFails(updateDoc(fxRef,{amount:46250,fx:{payment:fp2,history:[]}}));
   await assertSucceeds(updateDoc(fxRef,{amount:46250,fx:{payment:fp2,history:[fp]}}));
   await assertSucceeds(updateDoc(fxRef,{amount:46400,fx:{payment:{...fp2,billedKrw:46400},history:[fp,fp2]}}));
+  // Exercise the maximum supported revision depth, unchanged non-financial edits,
+  // history tampering and authorization; do not rerun an unchanged baseline.
+  let currentFx={payment:{...fp2,billedKrw:46400},history:[fp,fp2]};
+  for(let i=2;i<8;i++){
+   currentFx={payment:{...currentFx.payment,billedKrw:46400+i},history:[...currentFx.history,currentFx.payment]};
+   await assertSucceeds(updateDoc(fxRef,{amount:currentFx.payment.billedKrw,fx:currentFx}));
+  }
+  assert.equal(currentFx.history.length,8);
+  await assertSucceeds(updateDoc(fxRef,{memo:'메모만 수정'}));
+  await assertFails(updateDoc(fxRef,{amount:1}));
+  await assertFails(updateDoc(fxRef,{fx:{...currentFx,history:currentFx.history.slice(1)}}));
+  await assertFails(updateDoc(fxRef,{amount:47000,fx:{payment:{...currentFx.payment,billedKrw:47000},history:[...currentFx.history,currentFx.payment]}}));
+  await assertFails(updateDoc(path(outsider,'v26-a','expenses','fx-test'),{memo:'권한 없음'}));
+  assert.deepEqual((await getDoc(fxRef)).data().fx,currentFx);
   await assertFails(setDoc(fxRef,{...expense,amount:46400}));
   await assertFails(setDoc(path(member,'v26-a','expenses','fx-invalid'),{...expense,amount:45500,fx:{payment:{...fp,currency:'XXX'},history:[]}}));
   await assertFails(setDoc(path(member,'v26-a','expenses','fx-history'),{...expense,amount:45500,fx:{payment:fp,history:[fp]}}));

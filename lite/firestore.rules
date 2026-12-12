@@ -274,11 +274,17 @@ service cloud.firestore {
     (d.keys().hasAny(['fx']) && (old.fx==d.fx ||
       (old.fx.payment!=d.fx.payment && d.fx.history==old.fx.history.concat([old.fx.payment]))));
   }
+  // Financial fields are validated on creation and on actual monetary changes.
+  // Unchanged fields inherit the validated persisted state; never skip authorization.
+  function expenseFxValid(d) { return !d.keys().hasAny(['fx']) || fxShape(d.fx,d.amount); }
+  function expenseFxUpdate(old,d) {
+   return !d.diff(old).affectedKeys().hasAny(['fx','amount']) || (fxChange(old,d) && expenseFxValid(d));
+  }
   function expenseShape(d) {
    return d.keys().hasAll(['stage','cat','place','amount','scheduleId','memo','authorMemberId'])
     && d.keys().hasOnly(['stage','cat','place','amount','scheduleId','memo','authorMemberId','archived','spentDate','spentTime','address','phone','payer','lat','lng','fx']) && archiveFields(d)
     && textOk(d.stage,40) && textOk(d.cat,80) && textOk(d.place,160) && d.place.size()>0
-    && moneyOk(d.amount) && (!d.keys().hasAny(['fx']) || fxShape(d.fx,d.amount)) && (d.scheduleId == '' || idOk(d.scheduleId))
+    && moneyOk(d.amount) && (d.scheduleId == '' || idOk(d.scheduleId))
     && textOk(d.memo,2000) && idOk(d.authorMemberId)
     && textOk(d.get('address',''),300) && textOk(d.get('phone',''),60) && textOk(d.get('payer',''),80)
     && ((d.get('lat',null)==null && d.get('lng',null)==null) || (d.lat is number && d.lng is number && d.lat>=-90 && d.lat<=90 && d.lng>=-180 && d.lng<=180))
@@ -499,8 +505,8 @@ service cloud.firestore {
         (google() && expenseMember(t,d) && d.scheduleId==old.scheduleId && old.get('archived',false)==false && old.cat==d.cat && memberExpenseLink(t,d)));
     }
     allow get,list: if tripAccess(tripId);
-    allow create: if idOk(expenseId) && canCreateExpense(tripId,request.resource.data) && expenseShape(request.resource.data);
-    allow update: if canUpdateExpense(tripId,resource.data,request.resource.data) && fxChange(resource.data,request.resource.data) && expenseShape(request.resource.data);
+    allow create: if idOk(expenseId) && canCreateExpense(tripId,request.resource.data) && expenseShape(request.resource.data) && expenseFxValid(request.resource.data);
+    allow update: if canUpdateExpense(tripId,resource.data,request.resource.data) && expenseShape(request.resource.data) && expenseFxUpdate(resource.data,request.resource.data);
     match /receipts/{slot} {
      allow get,list: if receiptAccess(expenseId);
      allow create: if restoreOpen(tripId) && exists(expensePath(expenseId)) && slot in ['1','2','3'] && restoredPhotoShape(request.resource.data);
