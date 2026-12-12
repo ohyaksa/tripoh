@@ -389,9 +389,11 @@ try{
   await assertFails(getDoc(doc(member,'restoreJobs',target)));await assertFails(getDoc(p(member,target,'schedules','s1')));
   await assertFails(setDoc(p(master,target),plan.root));
   await assertFails(setDoc(p(member,target,'schedules','injected'),{day:1}));
+  // Even the restore owner cannot inject unverified history in a single write.
+  await assertFails(setDoc(p(master,target,'expenses','injected-fx'),{stage:'여행중',cat:'식당',place:'변조 시험',amount:4558,scheduleId:'',memo:'',authorMemberId:'master',fx:restoreFx}));
   active=true;const restored=await store.restore(archive,groupA,target,'RESTORE_NEW_TRIP');assert.equal(restored.records,archive.records.length);
   assert.equal((await getDoc(job)).data().state,'done');assert.equal((await getDoc(p(master,target))).data().status,'여행완료');assert.equal((await getDoc(p(master,target,'schedules','s1'))).data().archived,true);
-  const copiedFx=(await getDoc(p(master,target,'expenses','fx-restore'))).data();assert.equal(copiedFx.amount,4558);assert.deepEqual(copiedFx.fx,restoreFx);
+  const copiedFx=(await getDoc(p(master,target,'expenses','fx-restore'))).data();assert.equal(copiedFx.amount,4558);assert.deepEqual(copiedFx.fx,restoreFx);await assertFails(updateDoc(p(master,target,'expenses','fx-restore'),{amount:1}));
   const oldPhoto=(await getDoc(p(master,source,'schedules','s1','photos','1'))).data(),newPhoto=(await getDoc(p(master,target,'schedules','s1','photos','1'))).data();assert.equal(newPhoto.savedAt.toMillis(),oldPhoto.savedAt.toMillis());assert.equal(newPhoto.image,oldPhoto.image);
   await assertSucceeds(getDoc(p(member,target,'schedules','s1')));await assertFails(getDoc(p(outsider,target,'schedules','s1')));await assertFails(getDocs(collection(member,'trips',target,'guestHistory')));
   const menu=createMenuStore(options);assert.equal(orderTotals((await menu.load(target,'s1')).items).qty,3);

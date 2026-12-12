@@ -253,15 +253,6 @@ service cloud.firestore {
     && (p.billedKrw==null || moneyOk(p.billedKrw))
     && fxConverted(p)<1000000000000.5;
   }
-  function fxHistoryShape(h) { return h is list && h.size()<=8
-    && (h.size()<1 || fxPaymentShape(h[0]))
- && (h.size()<2 || fxPaymentShape(h[1]))
- && (h.size()<3 || fxPaymentShape(h[2]))
- && (h.size()<4 || fxPaymentShape(h[3]))
- && (h.size()<5 || fxPaymentShape(h[4]))
- && (h.size()<6 || fxPaymentShape(h[5]))
- && (h.size()<7 || fxPaymentShape(h[6]))
- && (h.size()<8 || fxPaymentShape(h[7])); }
   function fxShape(f,amount) {
    return f is map && f.keys().hasAll(['payment','history']) && f.keys().hasOnly(['payment','history'])
     && fxPaymentShape(f.payment) && f.history is list && f.history.size()<=8
@@ -496,7 +487,7 @@ service cloud.firestore {
     }
     function canCreateExpense(t,d) {
      return master() ? ((editableTrip(t) && d.get('archived',false)==false && fxNew(d) && (d.scheduleId=='' || linked(t,d))) ||
-       ((newEditableTrip(t)||restoreOpen(t)) && (d.scheduleId=='' || existsAfter(schedulePath(t,d.scheduleId))) && (!d.keys().hasAny(['fx']) || fxHistoryShape(d.fx.history)))) :
+       ((newEditableTrip(t)||restoreOpen(t)) && (d.scheduleId=='' || existsAfter(schedulePath(t,d.scheduleId))) && fxNew(d))) :
        (google() && editableTrip(t) && fxNew(d) && expenseMember(t,d) && memberExpenseLink(t,d));
     }
     function canUpdateExpense(t,old,d) {
@@ -507,6 +498,13 @@ service cloud.firestore {
     allow get,list: if tripAccess(tripId);
     allow create: if idOk(expenseId) && canCreateExpense(tripId,request.resource.data) && expenseShape(request.resource.data) && expenseFxValid(request.resource.data);
     allow update: if canUpdateExpense(tripId,resource.data,request.resource.data) && expenseShape(request.resource.data) && expenseFxUpdate(resource.data,request.resource.data);
+    // Staged recovery only: the target root is absent, job belongs to the master.
+    // Rebuild one verified payment revision per write rather than validating an unbounded history in one expression.
+    allow update: if restoreOpen(tripId) && resource.data.keys().hasAny(['fx'])
+      && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['fx','amount'])
+      && request.resource.data.keys().hasAny(['fx'])
+      && resource.data.fx.payment!=request.resource.data.fx.payment
+      && fxChange(resource.data,request.resource.data) && expenseFxValid(request.resource.data);
     match /receipts/{slot} {
      allow get,list: if receiptAccess(expenseId);
      allow create: if restoreOpen(tripId) && exists(expensePath(expenseId)) && slot in ['1','2','3'] && restoredPhotoShape(request.resource.data);

@@ -13,3 +13,6 @@ Offline member-linked new expense can opt into original currency, method, amount
 
 ## Focused regression follow-up
 Previous offline browser failure: assertion expected old KRW-only display after new foreign amount label was added; core and Rules passed. Correct assertion to include 500 JPY. Added real emulator backup/restore of a foreign expense with eight previous snapshots and exact final KRW amount. No weakening of validation. Results pending.
+
+## Staged FX revision recovery
+Run 48919969450: browser/core pass; max-history real restore failed Firestore 1000-expression cap. Replaced whole-history validation on create with zero-history creation and one validated append per transaction while target root is absent and owner-specific restore job is open. Full restore replays exact expected prefixes, resumes only matching prefixes, rejects unexpected existing data and opens root only after all writes. Core restore delegates history-bearing archives to staged restore after existing core plan checks. No rule allows editing history of live records outside normal authorization. New restore injection-negative test. Latest CI pending. 
