@@ -128,6 +128,14 @@ try{
   await assertFails(setDoc(path(master,'v26-a','accountingClassifications','missing'),{...classification,sourceId:'missing'}));
   await assertSucceeds(setDoc(cls(master),classification));await assertSucceeds(getDoc(cls(member)));await assertFails(getDoc(cls(outsider)));
   await assertFails(updateDoc(cls(master),{kind:'exclude',payerId:''}));
+  const correction={...classification,kind:'exclude',payerId:'',history:[{kind:'advance',payerId:memberData.memberId,beneficiaryId:'',reason:'잘못 분류',recordedBy:'master',date:'2027-04-01'}]};
+  await assertFails(setDoc(cls(member),correction));await assertFails(setDoc(cls(master),{...correction,history:[]}));
+  await assertSucceeds(setDoc(cls(master),correction));
+  await assertFails(setDoc(cls(master),{...classification,history:[]}));
+  const ev=f=>path(f,'v26-a','accountingExpenseVoids','claim1'),tv=f=>path(f,'v26-a','accountingTransferVoids','t1'),voidRow={sourceId:'claim1',reason:'중복 입력',recordedBy:'master',date:'2027-04-01'};
+  await assertFails(setDoc(ev(member),{...voidRow,recordedBy:memberData.memberId}));await assertSucceeds(setDoc(ev(master),voidRow));await assertFails(updateDoc(ev(master),{reason:'변조'}));await assertFails(getDoc(ev(outsider)));
+  await assertSucceeds(setDoc(tv(master),{...voidRow,sourceId:'t1'}));await assertFails(setDoc(path(master,'v26-a','accountingTransferVoids','missing'),{...voidRow,sourceId:'missing'}));
+  assert.equal((await getDoc(exp(master))).data().amount,3000);assert.equal((await getDoc(transfer(master))).data().amount,10000);
   assert.equal((await getDoc(path(master,'v26-a','expenses','e1'))).data().amount,1200);
 
   await assertSucceeds(updateDoc(path(member,'v26-a','expenses','e1'),{amount:1500}));

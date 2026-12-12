@@ -337,22 +337,56 @@ service cloud.firestore {
      && ((c.policy.fund && d.kind in ['contribution','refund','reimbursement','personalRepayment'] && d.recipientId=='')
        || (!c.policy.fund && d.kind=='direct' && acParticipant(c,d.recipientId) && d.recipientId!=d.memberId));
    }
-   function acClassificationCreate(sourceId,d) {
-    let c=acConfig();let a=acActor();
-    let source=get(/databases/$(database)/documents/trips/$(tripId)/expenses/$(sourceId)).data;
-    return acAccess(c) && editableTrip(tripId) && acManager(c,a)
-      && d.keys().hasAll(['sourceId','kind','payerId','beneficiaryId']) && d.keys().hasOnly(['sourceId','kind','payerId','beneficiaryId'])
-      && d.sourceId==sourceId && source.get('archived',false)==false
-      && ((d.kind=='exclude' && d.payerId=='' && d.beneficiaryId=='')
+   function acClassificationMeaning(c,d) {
+    return ((d.kind=='exclude' && d.payerId=='' && d.beneficiaryId=='')
         || (d.kind=='advance' && acParticipant(c,d.payerId) && d.beneficiaryId=='')
         || (c.policy.fund && d.payerId==c.treasurerId && idOk(d.payerId)
           && ((d.kind=='commonFund' && d.beneficiaryId=='')
             || (d.kind=='personalFund' && c.policy.personalFund && acParticipant(c,d.beneficiaryId)))));
    }
+   function acClassificationCreate(sourceId,d) {
+    let c=acConfig();let a=acActor();
+    let source=get(/databases/$(database)/documents/trips/$(tripId)/expenses/$(sourceId)).data;
+    return acAccess(c) && editableTrip(tripId) && acManager(c,a)
+      && d.keys().hasAll(['sourceId','kind','payerId','beneficiaryId']) && d.keys().hasOnly(['sourceId','kind','payerId','beneficiaryId'])
+      && d.sourceId==sourceId && source.get('archived',false)==false && acClassificationMeaning(c,d);
+   }
+   function acClassificationCorrection(sourceId,old,d) {
+    let c=acConfig();let a=acActor();
+    let source=get(/databases/$(database)/documents/trips/$(tripId)/expenses/$(sourceId)).data;
+    let h=d.history;let last=h[h.size()-1];
+    return acAccess(c) && editableTrip(tripId) && acManager(c,a) && source.get('archived',false)==false
+      && d.keys().hasAll(['sourceId','kind','payerId','beneficiaryId','history']) && d.keys().hasOnly(['sourceId','kind','payerId','beneficiaryId','history'])
+      && d.sourceId==sourceId && d.sourceId==old.sourceId && acClassificationMeaning(c,d)
+      && (d.kind!=old.kind || d.payerId!=old.payerId || d.beneficiaryId!=old.beneficiaryId)
+      && h is list && h.size()<=8 && h.size()==old.get('history',[]).size()+1
+      && last.keys().hasAll(['kind','payerId','beneficiaryId','reason','recordedBy','date'])
+      && last.keys().hasOnly(['kind','payerId','beneficiaryId','reason','recordedBy','date'])
+      && last.kind==old.kind && last.payerId==old.payerId && last.beneficiaryId==old.beneficiaryId
+      && last.recordedBy==a && textOk(last.reason,160) && last.reason.size()>0 && dateOk(last.date)
+      && h==old.get('history',[]).concat([last]);
+   }
+   function acVoidCreate(sourceId,d,collectionName) {
+    let c=acConfig();let a=acActor();
+    let source=get(/databases/$(database)/documents/trips/$(tripId)/$(collectionName)/$(sourceId)).data;
+    return acAccess(c) && editableTrip(tripId) && acManager(c,a)
+      && d.keys().hasAll(['sourceId','reason','recordedBy','date']) && d.keys().hasOnly(['sourceId','reason','recordedBy','date'])
+      && d.sourceId==sourceId && d.recordedBy==a && textOk(d.reason,160) && d.reason.size()>0 && dateOk(d.date)
+      && source.archived==false && (collectionName=='accountingTransfers'||source.approval=='confirmed');
+   }
+   match /accountingExpenseVoids/{sourceId} {
+    allow get,list: if acAccess(acConfig());
+    allow create: if google() && idOk(sourceId) && acVoidCreate(sourceId,request.resource.data,'accountingExpenses');
+   }
+   match /accountingTransferVoids/{sourceId} {
+    allow get,list: if acAccess(acConfig());
+    allow create: if google() && idOk(sourceId) && acVoidCreate(sourceId,request.resource.data,'accountingTransfers');
+   }
    match /accountingClassifications/{sourceId} {
     allow get,list: if acAccess(acConfig());
     allow create: if google() && idOk(sourceId) && acClassificationCreate(sourceId,request.resource.data);
-    // No change/delete until an audited classification correction contract is integrated.
+    allow update: if google() && acClassificationCorrection(sourceId,resource.data,request.resource.data);
+    // No hard deletion. Previous classification facts must remain in order.
    }
    match /accountingExpenses/{recordId} {
     allow get,list: if acAccess(acConfig());

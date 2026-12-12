@@ -43,11 +43,17 @@ export function createGroupAccountingStore({db,f,session,randomId}){
    const next=configData(input,{trip,roster:rs.docs.map(x=>x.data()),masterParticipates:g.data()?.masterParticipates===true});
    await db.runTransaction(f,async tx=>{const [a,b]=await Promise.all([tx.get(tripRef(t)),tx.get(conf(t))]);if(!a.exists()||a.data().archived===true||a.data().status==='여행완료'||a.data().people!==trip.people||a.data().groupId!==trip.groupId||!b.exists()||b.data().locked||JSON.stringify(sortDeep(b.data()))!==JSON.stringify(sortDeep(next)))fail('저장된 여행비 설정을 다시 확인하세요.');tx.update(conf(t),{locked:true});});return {...next,locked:true};
   },
-  async listShared(t){await own(t);const rows=await Promise.all(['accountingExpenses','accountingTransfers','expenses','accountingClassifications'].map(k=>db.getDocsFromServer(col('trips',t,k))));const values=rows.map(s=>s.docs.map(x=>({...x.data(),id:x.id})));return {expenses:values[0],transfers:values[1],legacyExpenses:values[2],classifications:values[3].map(({id:recordId,...c})=>{if(recordId!==c.sourceId)fail('원본 지출 연결 확인');return c;})};},
+  async listShared(t){await own(t);const rows=await Promise.all(['accountingExpenses','accountingTransfers','expenses','accountingClassifications','accountingExpenseVoids','accountingTransferVoids'].map(k=>db.getDocsFromServer(col('trips',t,k))));const values=rows.map(s=>s.docs.map(x=>({...x.data(),id:x.id})));return {expenses:values[0],transfers:values[1],legacyExpenses:values[2],classifications:values[3].map(({id:recordId,...c})=>{if(recordId!==c.sourceId)fail('원본 지출 연결 확인');return c;}),expenseVoids:values[4],transferVoids:values[5]};},
   async classifyLegacy(t,sourceId,input,expectedAmount){const actor=await own(t);if(!id(sourceId)||!Number.isSafeInteger(expectedAmount))fail('원본 지출을 확인하세요.');const source=doc('trips',t,'expenses',sourceId),record=doc('trips',t,'accountingClassifications',sourceId);
    await db.runTransaction(f,async tx=>{const [c,e,r]=await Promise.all([tx.get(conf(t)),tx.get(source),tx.get(record)]);if(!c.exists()||!c.data().locked||!e.exists()||e.data().archived===true||e.data().amount!==expectedAmount||r.exists())fail('이미 분류했거나 원본 지출이 변경되었습니다. 다시 확인하세요.');
     const cfg=c.data();if(!(actor==='master'||actor===cfg.treasurerId))fail('정산 담당자만 분류할 수 있습니다.');
     const value=legacyClassificationData(input,{config:cfg,source:{...e.data(),id:sourceId}});tx.set(record,value);});return sourceId;
+  },
+  async correctClassification(t,sourceId,input,expected){const actor=await own(t);if(!id(sourceId)||!expected)fail('정정할 기록 확인');const source=doc('trips',t,'expenses',sourceId),record=doc('trips',t,'accountingClassifications',sourceId);
+   await db.runTransaction(f,async tx=>{const [c,e,r]=await Promise.all([tx.get(conf(t)),tx.get(source),tx.get(record)]);if(!c.exists()||!e.exists()||!r.exists()||e.data().amount!==expected.amount||JSON.stringify(sortDeep(r.data()))!==JSON.stringify(sortDeep(expected.classification)))fail('원본 또는 분류가 변경되었습니다. 다시 확인하세요.');const cfg=c.data();if(!(actor==='master'||actor===cfg.treasurerId))fail('정산 담당자만 정정할 수 있습니다.');tx.set(record,correctedClassification(input,{config:cfg,source:{...e.data(),id:sourceId},previous:r.data(),actor}));});
+  },
+  async voidRecordedFact(t,kind,sourceId,reason,expected){const actor=await own(t);if(!['expense','transfer'].includes(kind)||!id(sourceId)||!expected)fail('정정할 기록 확인');const source=doc('trips',t,kind==='expense'?'accountingExpenses':'accountingTransfers',sourceId),record=doc('trips',t,kind==='expense'?'accountingExpenseVoids':'accountingTransferVoids',sourceId);
+   await db.runTransaction(f,async tx=>{const [c,e,r]=await Promise.all([tx.get(conf(t)),tx.get(source),tx.get(record)]);if(!c.exists()||!c.data().locked||!e.exists()||r.exists()||JSON.stringify(sortDeep(e.data()))!==JSON.stringify(sortDeep(expected)))fail('이미 정정했거나 기록이 변경되었습니다. 다시 확인하세요.');const cfg=c.data();if(!(actor==='master'||actor===cfg.treasurerId))fail('정산 담당자만 정정할 수 있습니다.');if(e.data().archived||kind==='expense'&&e.data().approval!=='confirmed')fail('확정된 기록만 정정할 수 있습니다.');tx.set(record,voidData({sourceId,reason,actor,date:inputDate()}));});
   },
   async addShared(t,input){return append(t,'accountingExpenses',input,sharedExpenseData);},
   async addTransfer(t,input){return append(t,'accountingTransfers',input,transferData);},
@@ -90,4 +96,17 @@ export function legacyClassificationData(input,{config,source}){
  // Use the same validation and source amount as settlement; do not accept a second amount or FX.
  projectGroupLedger({config,legacyExpenses:[source],classifications:[value]});
  return value;
+}
+
+const inputDate=()=>{const d=new Date();return [d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-');};
+export function correctedClassification(input,{config,source,previous,actor}){
+ const next=legacyClassificationData(input,{config,source}),reason=text(input.reason,160);
+ if(!reason||!id(actor)||previous.sourceId!==source.id)fail('정정 이유와 원본을 확인하세요.');
+ if(['kind','payerId','beneficiaryId'].every(k=>next[k]===previous[k]))fail('변경된 분류가 없습니다.');
+ const history=previous.history??[];if(!Array.isArray(history)||history.length>=8)fail('분류 정정 이력 한도 · 관리자 확인 필요');
+ return {...next,history:[...history,{kind:previous.kind,payerId:previous.payerId,beneficiaryId:previous.beneficiaryId,reason,recordedBy:actor,date:inputDate()}]};
+}
+export function voidData({sourceId,reason,actor,date}){
+ reason=text(reason,160);if(!id(sourceId)||!id(actor)||!reason||!/^\d{4}-\d{2}-\d{2}$/.test(date))fail('정정 기록 확인');
+ return {sourceId,reason,recordedBy:actor,date};
 }
