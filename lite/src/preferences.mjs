@@ -36,6 +36,7 @@ export const DEFINITIONS=Object.freeze([
  def('offlineStorage','오프라인 저장공간 관리','manual',[['manual','직접 관리']],'저장 및 백업'),
  def('alert','다음 일정 알림 (앱 실행 중)','30',[['off','사용 안 함'],['10','10분 전'],['30','30분 전'],['60','60분 전']],'알림 및 여행 편의',true),
  def('koreaClock','한국 시각 함께 표시','show',showhide,'알림 및 여행 편의',true),
+ def('humor','여행 중 재미있는 한마디','on',onoff,'화면 및 디자인',true),
  def('backup','개인 설정 백업·복원','manual',[['manual','수동']],'저장 및 백업',true)
 ]);
 export const DEFAULTS=Object.freeze(Object.fromEntries(DEFINITIONS.map(d=>[d.key,d.value])));

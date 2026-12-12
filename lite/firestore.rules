@@ -480,16 +480,27 @@ service cloud.firestore {
     }
    }
    match /expenses/{expenseId} {
+    function memberExpenseLink(t,d) {
+     let sc=get(schedulePath(t,d.scheduleId)).data;
+     return d.get('archived',false)==false && d.scheduleId!='' && sc.get('archived',false)==false && sc.budget>=1 && d.cat==sc.budgetCategory;
+    }
+    function expenseMember(t,d) {
+     let m=get(memberPath()).data;
+     return m.active==true && m.uid==request.auth.uid && get(tripPath(t)).data.groupId in assignedGroups(m) && d.authorMemberId==m.memberId;
+    }
+    function canCreateExpense(t,d) {
+     return master() ? ((editableTrip(t) && d.get('archived',false)==false && fxNew(d) && (d.scheduleId=='' || linked(t,d))) ||
+       ((newEditableTrip(t)||restoreOpen(t)) && (d.scheduleId=='' || existsAfter(schedulePath(t,d.scheduleId))))) :
+       (google() && editableTrip(t) && fxNew(d) && expenseMember(t,d) && memberExpenseLink(t,d));
+    }
+    function canUpdateExpense(t,old,d) {
+     return editableTrip(t) && d.authorMemberId==old.authorMemberId &&
+       (master() ? (d.scheduleId=='' || linked(t,d)) :
+        (google() && expenseMember(t,d) && d.scheduleId==old.scheduleId && memberExpenseLink(t,old) && memberExpenseLink(t,d)));
+    }
     allow get,list: if tripAccess(tripId);
-    allow create: if editableTrip(tripId) && idOk(expenseId) && expenseShape(request.resource.data) && fxNew(request.resource.data) && request.resource.data.get('archived',false)==false
-     && ((master() && (request.resource.data.scheduleId == '' || linked(tripId,request.resource.data))) || ownAllowedExpense(tripId,request.resource.data));
-    allow create: if master() && (newEditableTrip(tripId) || restoreOpen(tripId)) && idOk(expenseId) && expenseShape(request.resource.data)
-      && (request.resource.data.scheduleId=='' || existsAfter(schedulePath(tripId,request.resource.data.scheduleId)));
-    allow update: if editableTrip(tripId) && expenseShape(request.resource.data) && fxChange(resource.data,request.resource.data)
-     && request.resource.data.authorMemberId == resource.data.authorMemberId
-     && ((master() && (request.resource.data.scheduleId == '' || linked(tripId,request.resource.data)))
-      || (ownAllowedExpense(tripId,resource.data) && ownAllowedExpense(tripId,request.resource.data)
-       && request.resource.data.scheduleId == resource.data.scheduleId));
+    allow create: if idOk(expenseId) && canCreateExpense(tripId,request.resource.data) && expenseShape(request.resource.data);
+    allow update: if canUpdateExpense(tripId,resource.data,request.resource.data) && fxChange(resource.data,request.resource.data) && expenseShape(request.resource.data);
     match /receipts/{slot} {
      allow get,list: if receiptAccess(expenseId);
      allow create: if restoreOpen(tripId) && exists(expensePath(expenseId)) && slot in ['1','2','3'] && restoredPhotoShape(request.resource.data);
