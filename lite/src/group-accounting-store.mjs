@@ -27,11 +27,52 @@ export function createGroupAccountingStore({db,f,session,randomId}){
  const tripRef=t=>{if(!id(t))fail('여행 확인');return doc('trips',t);};
  const conf=t=>doc('trips',t,'accounting','settings');
  async function own(t){tripRef(t);const u=await session();if(!['master','member'].includes(u.role))fail('로그인 확인');const m=u.role==='master'?'master':u.memberId;if(!id(m))fail('회원 확인');return m;}
+ const sortDeep=v=>Array.isArray(v)?v.map(sortDeep):v&&typeof v==='object'?Object.fromEntries(Object.keys(v).sort().map(k=>[k,sortDeep(v[k])])):v;
+ async function append(t,collection,input,normalize){const actor=await own(t),recordId=randomId();if(!id(recordId))fail('기록 확인');const r=doc('trips',t,collection,recordId);
+  await db.runTransaction(f,async tx=>{const [c,e]=await Promise.all([tx.get(conf(t)),tx.get(r)]);if(!c.exists()||e.exists())fail('여행비 설정 또는 기록 확인');const config=c.data();const manager=actor==='master'||actor===config.treasurerId;const data=normalize(input,{config,actor,manager});tx.set(r,data);});return recordId;}
  return {
   async loadConfig(t){await session();tripRef(t);const s=await db.getDocFromServer(conf(t));return s.exists()?s.data():null;},
   async saveDraft(t,input){const u=await session();if(u.role!=='master')fail('여행 관리자만 설정할 수 있습니다.');const tr=await db.getDocFromServer(tripRef(t));if(!tr.exists())fail('여행 확인');const trip=tr.data();const [g,rs]=await Promise.all([db.getDocFromServer(doc('groups',trip.groupId)),db.getDocsFromServer(col('members'))]);const next=configData(input,{trip,roster:rs.docs.map(x=>x.data()),masterParticipates:g.data()?.masterParticipates===true});
    await db.runTransaction(f,async tx=>{const [a,b]=await Promise.all([tx.get(tripRef(t)),tx.get(conf(t))]);if(!a.exists()||a.data().groupId!==trip.groupId||a.data().people!==trip.people||a.data().archived===true||a.data().status==='여행완료')fail('여행 정보가 변경되었습니다.');if(b.exists()&&b.data().locked)fail('이미 시작한 정산 설정은 변경할 수 없습니다.');tx.set(conf(t),next);});return next;},
+  async activate(t,input){
+   const u=await session();if(u.role!=='master')fail('여행 관리자만 시작할 수 있습니다.');
+   const tr=await db.getDocFromServer(tripRef(t));if(!tr.exists())fail('여행 확인');const trip=tr.data();
+   const [g,rs]=await Promise.all([db.getDocFromServer(doc('groups',trip.groupId)),db.getDocsFromServer(col('members'))]);
+   const next=configData(input,{trip,roster:rs.docs.map(x=>x.data()),masterParticipates:g.data()?.masterParticipates===true});
+   await db.runTransaction(f,async tx=>{const [a,b]=await Promise.all([tx.get(tripRef(t)),tx.get(conf(t))]);if(!a.exists()||a.data().archived===true||a.data().status==='여행완료'||a.data().people!==trip.people||a.data().groupId!==trip.groupId||!b.exists()||b.data().locked||JSON.stringify(sortDeep(b.data()))!==JSON.stringify(sortDeep(next)))fail('저장된 여행비 설정을 다시 확인하세요.');tx.update(conf(t),{locked:true});});return {...next,locked:true};
+  },
+  async listShared(t){await own(t);const rows=await Promise.all(['accountingExpenses','accountingTransfers'].map(k=>db.getDocsFromServer(col('trips',t,k))));return {expenses:rows[0].docs.map(x=>({...x.data(),id:x.id})),transfers:rows[1].docs.map(x=>({...x.data(),id:x.id}))};},
+  async addShared(t,input){return append(t,'accountingExpenses',input,sharedExpenseData);},
+  async addTransfer(t,input){return append(t,'accountingTransfers',input,transferData);},
+  async reviewAdvance(t,recordId,approval){if(!id(recordId)||!['confirmed','rejected'].includes(approval))fail('확인 상태를 선택하세요.');const actor=await own(t),r=doc('trips',t,'accountingExpenses',recordId);
+   await db.runTransaction(f,async tx=>{const [c,e]=await Promise.all([tx.get(conf(t)),tx.get(r)]);if(!c.exists()||!c.data().locked||!(actor==='master'||actor===c.data().treasurerId)||!e.exists()||e.data().approval!=='pending'||e.data().kind!=='advance'||e.data().archived)fail('확인할 지출을 다시 확인하세요.');tx.update(r,{approval});});
+  },
   async listPrivate(t){const m=await own(t);return (await db.getDocsFromServer(col('trips',t,'privateExpenses',m,'items'))).docs.map(x=>({...x.data(),id:x.id}));},
   async savePrivate(t,input,recordId=null){const m=await own(t),k=recordId??randomId();if(!id(k))fail('기록 확인');const v=privateExpenseData(input),r=doc('trips',t,'privateExpenses',m,'items',k);await db.runTransaction(f,async tx=>{const old=await tx.get(r);if(old.exists()!==!!recordId)fail('기록 상태가 변경되었습니다.');tx.set(r,v);});return k;}
  };
+}
+
+export function sharedExpenseData(input,{config,actor,manager=false}){
+ if(!config?.locked)fail('여행비 설정을 먼저 완료하세요.');
+ const p=config.policy,ids=config.participantIds,kind=input.kind,payerId=input.payerId,beneficiaryId=input.beneficiaryId??'';
+ if(!['advance','commonFund','personalFund'].includes(kind)||!p.shared||!id(actor))fail('지출 종류를 확인하세요.');
+ if(!manager&&(kind!=='advance'||payerId!==actor||!ids.includes(actor)))fail('내가 대신 낸 돈만 입력할 수 있습니다.');
+ if(kind==='advance'&&(!ids.includes(payerId)&&payerId!==config.treasurerId))fail('결제자 확인');
+ if(kind!=='advance'&&(!p.fund||payerId!==config.treasurerId||!id(payerId)))fail('공금 사용 확인');
+ if(kind==='personalFund'&&(!p.personalFund||(!ids.includes(beneficiaryId)&&beneficiaryId!==config.treasurerId)))fail('개인 부담자 확인');
+ if(kind!=='personalFund'&&beneficiaryId!=='')fail('개인 부담자 확인');
+ const date=String(input.date??'');if(!/^\d{4}-\d{2}-\d{2}$/.test(date)||!Number.isFinite(Date.parse(date+'T00:00:00Z'))||new Date(date+'T00:00:00Z').toISOString().slice(0,10)!==date)fail('날짜 확인');
+ const amount=money(input.amount);if(amount===0)fail('금액을 입력하세요.');
+ const place=kind==='personalFund'?'':text(input.place,160),memo=kind==='personalFund'?'':text(input.memo,1000);if(kind!=='personalFund'&&!place)fail('사용처를 입력하세요.');
+ return {kind,payerId,beneficiaryId,date,amount,place,memo,recordedBy:actor,approval:manager?'confirmed':'pending',archived:false};
+}
+export function transferData(input,{config,actor,manager=false}){
+ if(!config?.locked||!manager||!id(actor))fail('정산 담당자만 실제 입출금을 기록할 수 있습니다.');
+ const p=config.policy,ids=config.participantIds,kind=input.kind,memberId=input.memberId,recipientId=input.recipientId??'';
+ if(!id(memberId)||(!ids.includes(memberId)&&memberId!==config.treasurerId))fail('정산 대상 확인');
+ if(kind==='direct'){if(p.fund||!p.shared||!id(recipientId)||recipientId===memberId||(!ids.includes(recipientId)&&recipientId!==config.treasurerId))fail('직접 송금 상대 확인');}
+ else if(!p.fund||!['contribution','refund','reimbursement','personalRepayment'].includes(kind)||recipientId!=='')fail('공금 입출금 종류 확인');
+ const amount=money(input.amount);if(amount===0)fail('금액을 입력하세요.');
+ const date=String(input.date??'');if(!/^\d{4}-\d{2}-\d{2}$/.test(date)||!Number.isFinite(Date.parse(date+'T00:00:00Z'))||new Date(date+'T00:00:00Z').toISOString().slice(0,10)!==date)fail('날짜 확인');
+ return {kind,memberId,recipientId,amount,date,recordedBy:actor,archived:false};
 }

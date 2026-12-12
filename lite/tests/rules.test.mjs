@@ -103,8 +103,24 @@ try{
   await assertSucceeds(setDoc(cp(master),conf));
   await assertSucceeds(getDoc(cp(member)));
   await assertFails(getDoc(cp(outsider)));
-  await assertFails(updateDoc(cp(master),{locked:true}));
   await assertFails(updateDoc(cp(master),{policy:{shared:true,fund:false,personalFund:true}}));
+  const exp=f=>path(f,'v26-a','accountingExpenses','claim1'),transfer=f=>path(f,'v26-a','accountingTransfers','t1');
+  const claim={kind:'advance',payerId:memberData.memberId,beneficiaryId:'',date:'2027-04-01',amount:3000,place:'공동 식사',memo:'',recordedBy:memberData.memberId,approval:'pending',archived:false};
+  const paid={kind:'contribution',memberId:memberData.memberId,recipientId:'',date:'2027-04-01',amount:10000,recordedBy:'master',archived:false};
+  await assertFails(setDoc(exp(member),claim));
+  await assertSucceeds(updateDoc(cp(master),{locked:true}));
+  await assertFails(updateDoc(cp(master),{locked:false}));
+  await assertFails(updateDoc(cp(master),{treasurerId:memberData.memberId}));
+  await assertSucceeds(setDoc(exp(member),claim));
+  await assertFails(updateDoc(exp(member),{approval:'confirmed'}));
+  await assertFails(updateDoc(exp(master),{approval:'confirmed',amount:1}));
+  await assertSucceeds(updateDoc(exp(master),{approval:'confirmed'}));
+  await assertFails(updateDoc(exp(master),{amount:1}));
+  await assertFails(getDoc(exp(outsider)));await assertFails(getDoc(exp(guest)));
+  await assertFails(setDoc(transfer(member),{...paid,recordedBy:memberData.memberId}));
+  await assertSucceeds(setDoc(transfer(master),paid));
+  await assertSucceeds(getDoc(transfer(member)));
+  await assertFails(updateDoc(transfer(master),{amount:1}));
 
   await assertSucceeds(updateDoc(path(member,'v26-a','expenses','e1'),{amount:1500}));
   await assertSucceeds(updateDoc(doc(master,'members',memberData.email),{groupId:groupB}));

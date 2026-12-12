@@ -300,7 +300,50 @@ service cloud.firestore {
     allow get: if tripAccess(tripId);
     // Only draft settings in this isolated stage. Activation is reserved for integrated accounting.
     allow create: if master() && editableTrip(tripId) && accountingConfigShape(request.resource.data) && request.resource.data.locked==false;
-    allow update: if master() && editableTrip(tripId) && resource.data.locked==false && accountingConfigShape(request.resource.data) && request.resource.data.locked==false;
+    allow update: if master() && editableTrip(tripId) && resource.data.locked==false && accountingConfigShape(request.resource.data) && (request.resource.data.locked==false || request.resource.data.diff(resource.data).affectedKeys().hasOnly(['locked']));
+   }
+   function acConfig() { return get(/databases/$(database)/documents/trips/$(tripId)/accounting/settings).data; }
+   function acActor() { return master() ? 'master' : get(memberPath()).data.memberId; }
+   function acParticipant(c,m) { return idOk(m) && (m in c.participantIds || m==c.treasurerId); }
+   function acAccess(c) { return tripAccess(tripId) && c.locked==true && (master() || acParticipant(c,acActor())); }
+   function acManager(c,a) { return a=='master' || a==c.treasurerId; }
+   function acExpenseShape(d,c,a) {
+    return d.keys().hasAll(['kind','payerId','beneficiaryId','date','amount','place','memo','recordedBy','approval','archived'])
+      && d.keys().hasOnly(['kind','payerId','beneficiaryId','date','amount','place','memo','recordedBy','approval','archived'])
+      && d.recordedBy==a && d.archived==false && moneyOk(d.amount) && d.amount>0 && dateOk(d.date)
+      && textOk(d.place,160) && textOk(d.memo,1000)
+      && ((d.kind=='advance' && acParticipant(c,d.payerId) && d.beneficiaryId=='' && d.place.size()>0)
+        || (c.policy.fund && d.payerId==c.treasurerId && idOk(d.payerId)
+          && ((d.kind=='commonFund' && d.beneficiaryId=='' && d.place.size()>0)
+           || (d.kind=='personalFund' && c.policy.personalFund && acParticipant(c,d.beneficiaryId) && d.place=='' && d.memo==''))))
+      && (acManager(c,a) ? d.approval=='confirmed' : (d.kind=='advance' && d.payerId==a && d.approval=='pending'));
+   }
+   function acExpenseCreate(d) {
+    let c=acConfig();let a=acActor();
+    return acAccess(c) && editableTrip(tripId) && acExpenseShape(d,c,a);
+   }
+   function acReview(old,d) {
+    let c=acConfig();let a=acActor();
+    return acAccess(c) && editableTrip(tripId) && acManager(c,a) && old.kind=='advance' && old.approval=='pending' && old.archived==false
+       && d.diff(old).affectedKeys().hasOnly(['approval']) && d.approval in ['confirmed','rejected'];
+   }
+   function acTransferCreate(d) {
+    let c=acConfig();let a=acActor();
+    return acAccess(c) && editableTrip(tripId) && acManager(c,a)
+     && d.keys().hasAll(['kind','memberId','recipientId','date','amount','recordedBy','archived'])
+     && d.keys().hasOnly(['kind','memberId','recipientId','date','amount','recordedBy','archived'])
+     && acParticipant(c,d.memberId) && d.recordedBy==a && d.archived==false && dateOk(d.date) && moneyOk(d.amount) && d.amount>0
+     && ((c.policy.fund && d.kind in ['contribution','refund','reimbursement','personalRepayment'] && d.recipientId=='')
+       || (!c.policy.fund && d.kind=='direct' && acParticipant(c,d.recipientId) && d.recipientId!=d.memberId));
+   }
+   match /accountingExpenses/{recordId} {
+    allow get,list: if acAccess(acConfig());
+    allow create: if google() && idOk(recordId) && acExpenseCreate(request.resource.data);
+    allow update: if google() && acReview(resource.data,request.resource.data);
+   }
+   match /accountingTransfers/{recordId} {
+    allow get,list: if acAccess(acConfig());
+    allow create: if google() && idOk(recordId) && acTransferCreate(request.resource.data);
    }
    function privateExpenseShape(d) {
     return d.keys().hasAll(['date','place','amount','memo','archived']) && d.keys().hasOnly(['date','place','amount','memo','archived'])

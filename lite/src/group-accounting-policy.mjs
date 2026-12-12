@@ -13,6 +13,6 @@ export function changeAccountingPolicy(oldValue,newValue,settlement=null){
  // A disabled feature can stop new entry only; historical records remain visible.
  const disabling=(old.shared&&!next.shared)||(old.fund&&!next.fund)||(old.personalFund&&!next.personalFund);
  if(disabling){if(!settlement)throw Error('기존 여행비와 정산 상태를 먼저 확인하세요.');
- if(settlement.fundBalance!==0||settlement.balances?.some(x=>x.net!==0)||settlement.unresolved?.length||settlement.estimated?.length)throw Error('아직 나눌 돈이 남아 있어 설정을 바꿀 수 없습니다. 먼저 정산을 확인하세요.');}
+ if(settlement.fundBalance!==0||settlement.balances?.some(x=>x.net!==0)||settlement.unresolved?.length||settlement.estimated?.length||settlement.pending?.length)throw Error('아직 나눌 돈이 남아 있어 설정을 바꿀 수 없습니다. 먼저 정산을 확인하세요.');}
  return next;
 }
