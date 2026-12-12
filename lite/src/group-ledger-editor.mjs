@@ -1,4 +1,4 @@
-import {expenseTags,transferTags,mountLedgerTags,renderCostGuide} from './group-ledger-colors.mjs';
+import {expenseTags,transferTags,mountLedgerTags} from './group-ledger-colors.mjs';
 // Editor for an already activated accounting configuration. Never activates a trip.
 const add=(p,t,text)=>{const e=document.createElement(t);if(text!==undefined)e.textContent=text;p.append(e);return e;};
 const button=(p,t,fn)=>{const b=add(p,'button',t);b.type='button';b.onclick=fn;return b;};
@@ -15,7 +15,7 @@ export function mountGroupLedgerEditor(root,{api,trip,config,data,actor,master=f
  if(!manager&&!participant)return null;
  const section=add(root,'div');section.className='group-ledger-editor';
  const msg=add(section,'p');msg.setAttribute('role','status');const actions=add(section,'div');actions.className='action-row';
- renderCostGuide(section);const form=add(section,'div');let editing=false;
+ const form=add(section,'div');let editing=false;
  const names=[...config.participantIds,...(config.treasurerId&&!config.participantIds.includes(config.treasurerId)?[config.treasurerId]:[])].map(id=>[id,config.labels[id]??(id==='master'?'마스터':'정산 담당자')]);
  const name=id=>names.find(x=>x[0]===id)?.[1]??'미확인';
  const kinds=[['advance',EXP.advance],...(manager&&config.policy.fund?[['commonFund',EXP.commonFund]]:[]),...(manager&&config.policy.personalFund?[['personalFund',EXP.personalFund]]:[])];

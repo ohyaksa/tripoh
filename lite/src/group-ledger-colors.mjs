@@ -22,7 +22,7 @@ export function mountLedgerTags(parent,tags){
  parent.append(box);return box;
 }
 export function renderCostGuide(parent){
- const d=document.createElement('details');d.className='ledger-cost-guide';const s=document.createElement('summary');s.textContent='공금과 개인비용, 어떻게 구분할까요?';d.append(s);
+ const d=document.createElement('details');d.className='ledger-cost-guide';d.open=false;const s=document.createElement('summary');s.textContent='공금과 개인비용, 어떻게 구분할까요?';d.append(s);
  const examples=[
   ['commonFund','함께 먹은 식사 · 모은 회비에서 결제','모든 참가자가 공동 부담'],
   ['advance','한 사람이 함께 먹은 식사비를 대신 결제','공동 부담 + 대신 낸 사람에게 정산'],

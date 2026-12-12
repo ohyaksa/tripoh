@@ -13,7 +13,7 @@ function preference(){try{return localStorage.getItem(PREF)==='on';}catch{return
 function setPreference(on){try{localStorage.setItem(PREF,on?'on':'off');return true;}catch{return false;}}
 export function mountGroupAccountingPanel(root,{api,trip,member,roster=[],masterParticipates=false,active=()=>true,readOnly=false}){
  if(!api)return null;
- const host=add(root,'div');host.className='group-accounting-panel';
+ const host=add(root,'div');host.className='group-accounting-panel';renderCostGuide(host);
  const alive=()=>active()&&host.isConnected;
  const master=member.role==='master',actor=master?'master':member.memberId,ownName=member.accountingName||member.name||(master?'마스터':'본인');
  let dirty=new Set(),busy=new Set();
@@ -42,7 +42,7 @@ export function mountGroupAccountingPanel(root,{api,trip,member,roster=[],master
  }
  // Shared editor only mounts for a locked config. Activation remains intentionally unavailable.
  const shared=add(host,'details');add(shared,'summary','함께 쓴 여행비');const sharedBody=add(shared,'div');let sharedLoaded=false;
- async function loadShared(){if(!shared.open||sharedLoaded||!alive())return;sharedLoaded=true;sharedBody.textContent='정산 자료 확인 중';try{const c=await api.loadConfig(trip.id);if(!alive())return;sharedBody.replaceChildren();if(!c?.locked){add(sharedBody,'p','공동정산은 아직 시작하지 않았습니다. 기존 가계부를 이용하세요.');renderCostGuide(sharedBody);return;}
+ async function loadShared(){if(!shared.open||sharedLoaded||!alive())return;sharedLoaded=true;sharedBody.textContent='정산 자료 확인 중';try{const c=await api.loadConfig(trip.id);if(!alive())return;sharedBody.replaceChildren();if(!c?.locked){add(sharedBody,'p','공동정산은 아직 시작하지 않았습니다. 기존 가계부를 이용하세요.');return;}
   const data=await api.listShared(trip.id);if(!alive())return;const projection=projectGroupLedger({config:c,legacyExpenses:data.legacyExpenses,classifications:data.classifications,sharedExpenses:data.expenses,transfers:data.transfers,expenseVoids:data.expenseVoids,transferVoids:data.transferVoids}),x=projection.result;add(sharedBody,'p','함께 쓴 돈 '+won(x.common));if(projection.voidedExpenseIds.length+projection.voidedTransferIds.length)add(sharedBody,'small','오입력으로 제외한 기록 '+(projection.voidedExpenseIds.length+projection.voidedTransferIds.length)+'건 · 원본 보존');if(projection.unclassifiedCount)add(sharedBody,'p','아직 분류하지 않은 기존 지출 '+projection.unclassifiedCount+'건 · 정산 금액은 잠정값입니다.');if(c.policy.fund){mountLedgerTags(sharedBody,[{tone:'common',label:'공금'}]);add(sharedBody,'p','남은 여행비 '+won(x.fundBalance));}for(const r of x.balances){const name=c.labels[r.memberId]??(r.memberId==='master'?'마스터':'정산 담당자');const row=add(sharedBody,'div');row.className='ledger-balance-row';mountLedgerTags(row,[{tone:participantTone(r.memberId),label:name}]);add(row,'span',r.net>0?won(r.net)+' 돌려받기':r.net<0?won(-r.net)+' 더 내기':'정산할 금액 없음');}if(x.pending.length)add(sharedBody,'small','확인할 대납 신청 '+x.pending.length+'건');add(sharedBody,'small','계산 결과 · 실제 송금이나 정산 완료를 의미하지 않습니다.');mountGroupLedgerEditor(sharedBody,{api,trip,config:c,data,actor,master,readOnly,active:alive,work,mark,reload:async()=>{sharedLoaded=false;await loadShared();}});
  }catch(e){if(alive()){sharedLoaded=false;sharedBody.textContent=e.message;btn(sharedBody,'다시 확인',loadShared);}}}
  shared.ontoggle=()=>{if(shared.open)void loadShared();};
