@@ -335,10 +335,11 @@ service cloud.firestore {
     allow update: if master() && editableTrip(tripId) && resource.data.locked==false && accountingConfigShape(request.resource.data,get(tripPath(tripId)).data.people) && (request.resource.data.locked==false || request.resource.data.diff(resource.data).affectedKeys().hasOnly(['locked']));
    }
    function acClosurePath(t) { return /databases/$(database)/documents/trips/$(t)/accounting/closure; }
-   function acLedgerOpen(t) { return !existsAfter(acClosurePath(t)); }
+   function acClosureHistoryPath(t,k) { return /databases/$(database)/documents/trips/$(t)/accountingClosureHistory/$(k); }
+   function acLedgerOpen(t) { return !exists(acClosurePath(t)) && !existsAfter(acClosurePath(t)); }
    function acTripChange(t,old,d) {
-    return !existsAfter(acClosurePath(t)) || (d.people==old.people &&
-      (getAfter(acClosurePath(t)).data.state=='closed' || (d.status==old.status && d.get('archived',false)==old.get('archived',false))));
+    return (!exists(acClosurePath(t)) && !existsAfter(acClosurePath(t))) || (d.people==old.people &&
+      (!existsAfter(acClosurePath(t)) || getAfter(acClosurePath(t)).data.state=='closed' || (d.status==old.status && d.get('archived',false)==old.get('archived',false))));
    }
    function acConfig() { return get(/databases/$(database)/documents/trips/$(tripId)/accounting/settings).data; }
    // Resolve verified identity once. No repeated master/group membership evaluation per write.
@@ -365,7 +366,7 @@ service cloud.firestore {
      let c=acConfig();let a=acActor();
      return acAccess(c,a) && acManager(c,a) && editableTrip(tripId)
        && d.keys().hasAll(['state','token','recordedBy','startedAt']) && d.keys().hasOnly(['state','token','recordedBy','startedAt'])
-       && d.state=='checking' && idOk(d.token) && d.recordedBy==a && d.startedAt==request.time;
+       && d.state=='checking' && idOk(d.token) && !exists(acClosureHistoryPath(tripId,d.token)) && d.recordedBy==a && d.startedAt==request.time;
     }
     function finishClose(old,d) {
      let c=acConfig();let a=acActor();
@@ -376,7 +377,28 @@ service cloud.firestore {
     }
     allow create: if beginClose(request.resource.data);
     allow update: if finishClose(resource.data,request.resource.data);
-    allow delete: if resource.data.state=='checking' && (master() || (acActor()!='' && acActor()==resource.data.recordedBy));
+    function reopenClosed(old) {
+     let h=acClosureHistoryPath(tripId,old.token);
+     let t=get(tripPath(tripId)).data;
+     let after=getAfter(tripPath(tripId)).data;
+     return master() && old.state=='closed' && t.get('archived',false)==false && after.get('archived',false)==false
+       && (t.status=='여행완료' ? after.status=='완료 대기중' : after.status==t.status)
+       && !exists(h) && existsAfter(h) && getAfter(h).data.closure==old;
+    }
+    allow delete: if resource.data.state=='checking' ? (master() || (acActor()!='' && acActor()==resource.data.recordedBy)) : reopenClosed(resource.data);
+   }
+   match /accountingClosureHistory/{token} {
+    allow get,list: if tripAccess(tripId);
+    function reopenHistory(d) {
+     let c=get(acClosurePath(tripId)).data;
+     return master() && idOk(token) && c.state=='closed' && c.token==token
+       && !existsAfter(acClosurePath(tripId))
+       && d.keys().hasAll(['closure','reason','reopenedBy','reopenedAt']) && d.keys().hasOnly(['closure','reason','reopenedBy','reopenedAt'])
+       && d.closure==c && textOk(d.reason,160) && d.reason.matches('.*[^ ].*')
+       && d.reopenedBy=='master' && d.reopenedAt==request.time;
+    }
+    allow create: if reopenHistory(request.resource.data);
+    // Immutable archived closure; no client update or delete.
    }
    function acExpenseShape(d,c,a,restoring) {
     return d.keys().hasAll(['kind','payerId','beneficiaryId','date','amount','place','memo','recordedBy','approval','archived'])
