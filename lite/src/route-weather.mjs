@@ -29,7 +29,7 @@ const add=(p,t,s)=>{const e=el(t,s);p.append(e);return e;};
 const svg=(tag,attrs)=>{const e=document.createElementNS('http://www.w3.org/2000/svg',tag);for(const [k,v] of Object.entries(attrs))e.setAttribute(k,String(v));return e;};
 let routeSerial=0;const pendingMaps=new WeakMap();let mapObserver=null;
 function mountVisibleMap(root,points,onResult){const start=async()=>{if(root.isConnected){const ok=await renderKakaoMap(root,points);if(root.isConnected)onResult(ok);}};if(typeof IntersectionObserver!=='function'){start();return;}if(!mapObserver)mapObserver=new IntersectionObserver(entries=>{for(const e of entries){if(e.isIntersecting||!e.target.isConnected){mapObserver.unobserve(e.target);const task=pendingMaps.get(e.target);pendingMaps.delete(e.target);if(e.isIntersecting&&e.target.isConnected)task?.();}}},{rootMargin:'80px'});root.style.minHeight='44px';pendingMaps.set(root,start);mapObserver.observe(root);}
-export function renderRoute(root,schedules,{start,weather=true,scope,inline=false,showList=true}={}){
+export function renderRoute(root,schedules,{start,weather=true,scope,inline=false,showList=true,defaultOpen=false}={}){
  const serial=++routeSerial;
  const rows=[...schedules].sort((a,b)=>a.day-b.day||String(a.time).localeCompare(String(b.time)));
  const panel=add(root,inline?'div':'details');if(!inline)add(panel,'summary','일정 지도·이동 경로'+(weather?'·날씨':''));
@@ -60,5 +60,5 @@ export function renderRoute(root,schedules,{start,weather=true,scope,inline=fals
   }
  }
  if(weather){const c=add(box,'small','날씨는 버튼을 눌렀을 때 좌표와 날짜만 Open-Meteo에 전송합니다. 예보는 변경될 수 있습니다.');const l=add(c,'a',' 출처');l.href='https://open-meteo.com/';l.target='_blank';l.rel='noopener noreferrer';}
- };if(inline)render();else panel.ontoggle=render;
+ };if(inline)render();else{panel.ontoggle=render;if(defaultOpen){panel.open=true;render();}}return panel;
 }

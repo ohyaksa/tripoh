@@ -10,10 +10,10 @@ function openDb(){
   req.onsuccess=()=>{const db=req.result;db.onversionchange=()=>db.close();resolve(db);};
  });
 }
-async function transact(run){
+async function transact(run,mode='readwrite'){
  const db=await openDb();
  try{return await new Promise((resolve,reject)=>{
-  const tx=db.transaction(STORE,'readwrite'),os=tx.objectStore(STORE);let value,problem;
+  const tx=db.transaction(STORE,mode),os=tx.objectStore(STORE);let value,problem;
   const fail=e=>{problem=e;try{tx.abort();}catch{}};
   tx.oncomplete=()=>resolve(value);
   tx.onerror=()=>reject(problem??tx.error??Error('기기 저장 실패'));
@@ -133,5 +133,35 @@ export async function forgetActiveOfflineSnapshot(){
  return changed(transact((os,result,fail)=>get(os,DEVICE,device=>{
   if(device?.scope)os.delete(snapshotScopeKey(device.scope));
   os.put({key:DEVICE,generation:crypto.randomUUID(),scope:null});result(true);
+ },fail)));
+}
+
+// Member-only manual storage management. Never enumerate other scopes or expose their metadata.
+// Inspect is read-only: it cannot renew authorization, unlock a snapshot or update lastObservedAt.
+function ownedDevice(device,generation,projectId,uid){
+ return !!device?.scope && device.generation===generation && device.scope.kind==='member' &&
+ device.scope.projectId===projectId && device.scope.localId===uid;
+}
+export async function inspectMemberOfflineStorage({generation,projectId,uid,now=Date.now()}){
+ return transact((os,result,fail)=>get(os,DEVICE,device=>{
+  if(!ownedDevice(device,generation,projectId,uid)){result(null);return;}
+  const key=snapshotScopeKey(device.scope);
+  get(os,key,stored=>{
+   if(!stored){result(null);return;}
+   const state=stored.locked?'locked':device.suspended?'revalidation-required':checkSnapshot(stored,device.scope,now).reason??'ready';
+   result({tripId:device.scope.tripId,downloadedAt:stored.downloadedAt??stored.authorizedAt,expiresAt:stored.expiresAt,
+    payloadBytes:new TextEncoder().encode(JSON.stringify(stored.payload)).byteLength,state,
+    name:state==='ready'?String(stored.payload?.trip?.name??'').slice(0,160):''});
+  },fail);
+ },fail),'readonly');
+}
+export async function removeMemberOfflineStorage({generation,projectId,uid,tripId,downloadedAt}){
+ return changed(transact((os,result,fail)=>get(os,DEVICE,device=>{
+  if(!ownedDevice(device,generation,projectId,uid)||device.scope.tripId!==tripId)throw Error('저장된 여행 또는 이용자가 변경되었습니다. 다시 확인하세요.');
+  const key=snapshotScopeKey(device.scope);
+  get(os,key,stored=>{
+   if(!stored||(stored.downloadedAt??stored.authorizedAt)!==downloadedAt)throw Error('여행 자료가 변경되었습니다. 다시 확인하세요.');
+   os.delete(key);os.put({key:DEVICE,generation,scope:null});result(true);
+  },fail);
  },fail)));
 }

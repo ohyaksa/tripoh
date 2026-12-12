@@ -36,7 +36,7 @@ const button=(p,text,fn)=>{const b=add(p,'button',text);b.type='button';compactA
 const fmt=n=>Number(n).toLocaleString('ko-KR',{maximumFractionDigits:4});
 const rateFmt=n=>Number(n).toLocaleString('ko-KR',{maximumFractionDigits:8});
 function external(p,label,url){const a=add(p,'a',label);a.href=url;a.target='_blank';a.rel='noopener noreferrer';return a;}
-export function mountFx(root,trip,{amountField=null,summary=null,active=()=>root.isConnected}={}){
+export function mountFx(root,trip,{amountField=null,summary=null,active=()=>root.isConnected,mode='auto'}={}){
  const profile=destinationProfile(trip),box=add(root,'div');box.className='fx-calculator';
  const controls=add(box,'div');controls.className='fx-controls';
  const select=add(controls,'select');select.setAttribute('aria-label','현지 통화');for(const [code,label] of [['','통화 선택'],...Object.entries(currencies)]){const o=add(select,'option',code?code+' · '+label:label);o.value=code;}select.value=profile.currency;
@@ -45,24 +45,24 @@ export function mountFx(root,trip,{amountField=null,summary=null,active=()=>root
  const line=add(box,'div');line.className='fx-controls';const direction=add(line,'select');direction.setAttribute('aria-label','환율 변환 방향');for(const [key,label] of [['toKRW','외화 → 원화'],['fromKRW','원화 → 외화']]){const o=add(direction,'option',label);o.value=key;}
  const amount=add(line,'input');amount.type='number';amount.min='0';amount.step='any';amount.inputMode='decimal';amount.placeholder='금액';amount.setAttribute('aria-label','환율 변환 금액');
  const result=add(box,'strong','—');result.className='fx-result';result.setAttribute('aria-live','polite');
- const manual=add(box,'details');add(manual,'summary','환율 직접 입력');const l=add(manual,'label','외화 1단위당 원화');const custom=add(l,'input');custom.type='number';custom.min='0';custom.step='any';custom.inputMode='decimal';custom.setAttribute('aria-label','직접 입력 환율');
+ const manual=add(box,'details');manual.open=mode==='manual';add(manual,'summary','환율 직접 입력');const l=add(manual,'label','외화 1단위당 원화');const custom=add(l,'input');custom.type='number';custom.min='0';custom.step='any';custom.inputMode='decimal';custom.setAttribute('aria-label','직접 입력 환율');
  let rate=null,seq=0;
  const update=()=>{const code=select.value,r=rate,reverse=direction.value==='fromKRW';const n=code?convertAmount(amount.value,r?.rate,reverse):null;result.textContent=n===null?'—':reverse?fmt(n)+' '+code:'약 '+Math.round(n).toLocaleString('ko-KR')+'원';if(apply)apply.disabled=n===null||reverse;};
  const apply=amountField?button(box,'원화 금액 적용',()=>{const n=convertAmount(amount.value,rate?.rate);if(n===null||direction.value!=='toKRW'||!active()||!amountField.isConnected)return;amountField.value=String(Math.round(n));amountField.dispatchEvent(new Event('input',{bubbles:true}));amountField.dispatchEvent(new Event('change',{bubbles:true}));}):null;
  function setRate(row){rate=row;const code=select.value;const unit=['JPY','VND','IDR'].includes(code)?100:1;const text=row?unit+' '+code+' ≈ '+rateFmt(unit*row.rate)+'원':(code?'환율 미확인':'통화 선택 필요');rateLine.textContent=text+(row?.manual?' · 직접 입력':row?' · 기준일 '+row.date+(row.offline?' · 이전 저장 환율':' · 기준환율'):'');if(summary)summary.textContent=text+(row?.manual?' · 직접 입력':row?' · '+row.date+(row.offline?' (이전 저장)':''):'');update();}
  async function load(force=false){const n=++seq,code=select.value;if(!code){setRate(null);refresh.disabled=true;return;}refresh.disabled=true;rateLine.textContent='환율 조회 중…';try{const row=await lookupRate(code,{force});if(active()&&box.isConnected&&n===seq)setRate(row);}catch(e){if(active()&&box.isConnected&&n===seq){setRate(null);rateLine.textContent=e.message;}}finally{if(active()&&box.isConnected&&n===seq)refresh.disabled=false;}}
- select.onchange=()=>{seq++;custom.value='';setRate(null);void load();};direction.onchange=update;amount.oninput=update;custom.oninput=()=>{seq++;refresh.disabled=!select.value;const r=Number(custom.value);setRate(select.value&&custom.value.trim()&&Number.isFinite(r)&&r>0&&r<=1e9?{rate:r,manual:true}:null);};
+ select.onchange=()=>{seq++;custom.value='';setRate(null);refresh.disabled=!select.value;if(mode==='auto')void load();};direction.onchange=update;amount.oninput=update;custom.oninput=()=>{seq++;refresh.disabled=!select.value;const r=Number(custom.value);setRate(select.value&&custom.value.trim()&&Number.isFinite(r)&&r>0&&r<=1e9?{rate:r,manual:true}:null);};
  add(box,'small','Frankfurter 기준환율 · 카드·현금 수수료 미포함. 계산값은 참고용이며 실제 결제 원화 금액을 우선합니다.');
- setRate(null);if(select.value)void load();return box;
+ setRate(null);if(select.value&&mode==='auto')void load();return box;
 }
 export function localClock(zone,now=new Date()){
  if(!zone)return null;
  try{const clock=z=>{const parts=Object.fromEntries(new Intl.DateTimeFormat('en-GB',{timeZone:z,year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).formatToParts(now).filter(p=>p.type!=='literal').map(p=>[p.type,p.value]));return {time:parts.hour+':'+parts.minute,minutes:Date.UTC(+parts.year,+parts.month-1,+parts.day,+parts.hour,+parts.minute)/60000};};const local=clock(zone),seoul=clock('Asia/Seoul');const delta=local.minutes-seoul.minutes;const abs=Math.abs(delta),difference=delta===0?'한국과 시차 없음':'한국보다 '+(Math.floor(abs/60)?Math.floor(abs/60)+'시간 ':'')+(abs%60?abs%60+'분 ':'')+(delta<0?'느림':'빠름');return {time:local.time,seoul:seoul.time,delta,difference};}catch{return null;}
 }
-export function mountDestinationInfo(root,trip,{active=()=>root.isConnected}={}){
- const profile=destinationProfile(trip),card=add(root,'details');card.className='destination-info';const s=add(card,'summary');add(s,'span','현지 정보');const time=add(s,'small');const tick=()=>{const c=localClock(profile.zone);time.textContent=c?'현지 '+c.time+' · '+c.difference:'시간대 미확인';};tick();const timer=setInterval(()=>{if(!card.isConnected||!active()){clearInterval(timer);return;}tick();},60000);
+export function mountDestinationInfo(root,trip,{active=()=>root.isConnected,fxMode='auto',showKorea=true}={}){
+ const profile=destinationProfile(trip),card=add(root,'details');card.className='destination-info';const s=add(card,'summary');add(s,'span','현지 정보');const time=add(s,'small');const tick=()=>{const c=localClock(profile.zone);time.textContent=c?'현지 '+c.time+(showKorea?' · 한국 '+c.seoul:'')+' · '+c.difference:'시간대 미확인';};tick();const timer=setInterval(()=>{if(!card.isConnected||!active()){clearInterval(timer);return;}tick();},60000);
  const rate=add(s,'small','환율 미조회');const place=[trip.country||trip.region,trip.area].filter(Boolean).filter((v,i,a)=>a.indexOf(v)===i).join(' · ');if(place)add(card,'small',place);
- mountFx(card,trip,{summary:rate,active});
+ mountFx(card,trip,{summary:rate,active,mode:fxMode});
  const links=add(card,'div');links.className='destination-links';external(links,'해외안전여행','https://www.0404.go.kr/');
  for(const [label,q] of [['병원·약국','hospital pharmacy'],['교통','public transport']]){if(place)external(links,label,'https://www.google.com/maps/search/?'+new URLSearchParams({api:'1',query:regionalPlaceQuery(q,trip)}));}
  return card;

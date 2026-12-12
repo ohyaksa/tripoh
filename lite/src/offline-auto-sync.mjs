@@ -24,7 +24,7 @@ export async function autoSyncExpenses({api,projectId,uid,active=()=>true,queue=
     if(!await allowed()){report.interrupted=true;break;}
     const result=await (row.state==='queued'?sync.sendExpense(scope,row.opId,{active}):sync.reconcileExpense(scope,row.opId));
     if(result.state==='confirmed')report.confirmed++;
-    else {report.review++;if(result.state==='uncertain'){report.interrupted=true;break;}}
+    else {report.review++;if(result.state==='uncertain'){report.interrupted=true;break;}if(result.state==='queued'&&result.holdReason==='settlement-hold'){report.skippedTrips++;break;}}
    }catch{report.review++;report.interrupted=true;break;}
   }
   if(report.interrupted)break;

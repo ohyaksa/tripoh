@@ -50,7 +50,7 @@ export function createOfflineSync({api,projectId,queue={listDrafts,transitionDra
    await queue.transitionDraft(scope,opId,'sending',{expectedState:'queued'});
    let result;
    try{if(!active())throw Object.assign(Error('자동 저장이 중지되었습니다.'),{code:'unavailable'});result=await api.travel.syncNewExpense(scope.tripId,row.payload,row.recordId,scope.localId,{active});}
-   catch(e){return queue.transitionDraft(scope,opId,classification(e),{expectedState:'sending'});}
+   catch(e){if(e?.code==='settlement-hold')return queue.transitionDraft(scope,opId,'queued',{expectedState:'sending',noWriteReason:'settlement-hold'});return queue.transitionDraft(scope,opId,classification(e),{expectedState:'sending'});}
    // Keep "sending" on local persistence failure; reconcile on next explicit action.
    if(result?.status!=='confirmed'||result.recordId!==row.recordId)return queue.transitionDraft(scope,opId,'uncertain',{expectedState:'sending'});
    return finish(scope,row,'sending',result);

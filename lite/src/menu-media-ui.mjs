@@ -37,8 +37,8 @@ function observePhoto(root,fn){if(typeof IntersectionObserver!=='function'){fn()
 export async function mediaReadDeadline(read,ms=12000){
  let timer;try{return await Promise.race([Promise.resolve().then(read),new Promise((_,reject)=>{timer=setTimeout(()=>reject(Object.assign(Error('서버 응답이 지연되었습니다. 연결을 확인하고 다시 조회하세요.'),{code:'media/read-timeout'})),ms);})]);}finally{clearTimeout(timer);}
 }
-export function mountMedia({root,api,tripId,key,receipt=false,writable,error,active,readTimeoutMs=12000,inlinePreview=false}){
- const store=api.media,max=receipt?3:5,strip=inlinePreview&&!receipt?add(root,'div'):null,d=add(root,'details');add(d,'summary',receipt?'영수증 (최대 3장)':'여행 사진 (최대 5장)');const out=add(d,'div');let seq=0;
+export function mountMedia({root,api,tripId,key,receipt=false,writable,error,active,readTimeoutMs=12000,inlinePreview=false,photoMode='expanded'}){
+ const store=api.media,max=receipt?3:5,strip=inlinePreview&&!receipt?add(root,'div'):null,d=add(root,'details');add(d,'summary',receipt?'영수증 (최대 3장)':photoMode==='hide'?'여행 사진 관리 · 직접 열기':'여행 사진 (최대 5장)');const out=add(d,'div');let seq=0;
  const visible=()=>active()&&d.isConnected&&d.open;let previewVersion=0;
  if(strip&&store?.list)observePhoto(strip,async()=>{const v=++previewVersion;try{const rows=await mediaReadDeadline(()=>store.list(tripId,key,false),readTimeoutMs);if(active()&&strip.isConnected&&v===previewVersion)renderPhotoStrip(strip,recentImages(rows));}catch(e){if(active()&&strip.isConnected&&v===previewVersion){strip.replaceChildren();add(strip,'small','사진은 아래에서 다시 조회할 수 있습니다.');}}});
  async function load({savedSlot=null}={}){const stamp=++seq;out.replaceChildren();const loading=add(out,'p',savedSlot?savedSlot+'번 슬롯 저장 응답 성공 · 이미지 조회 중':'이미지 조회 중');loading.setAttribute('role','status');let rows;

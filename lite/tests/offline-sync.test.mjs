@@ -61,3 +61,30 @@ test('uncertain result stops one pass; no retries or automatic note publication'
 test('post-transaction read failure remains uncertain rather than rejected',async()=>{
  const f=fixture();const q={listDrafts:async()=>[row],transitionDraft:async(s,id,next,opts)=>{row={...row,state:next};return row;}};let row={...makeDraft(scope,{kind:'expense-create',payload:input},{now:1,opId:'e1'}),state:'uncertain'};const sync=createOfflineSync({api:{session:f.session,travel:{syncNewExpense:async()=>{throw Object.assign(Error('denied'),{code:'permission-denied'});}}},projectId:scope.projectId,queue:q});assert.equal((await sync.reconcileExpense(scope,'e1')).state,'uncertain');
 });
+
+test('settlement freeze preserves offline original and exact receipt; reopened ledger accepts same ID once',async()=>{
+ const f=fixture(),close='trips/t1/accounting/closure';
+ await f.travel.syncNewExpense('t1',input,'already','uid');
+ for(const state of ['checking','closed']){
+  f.data.set(close,{state});
+  await assert.rejects(f.travel.syncNewExpense('t1',input,'late','uid'),{code:'settlement-hold'});
+  assert.equal((await f.travel.syncNewExpense('t1',input,'already','uid')).status,'confirmed');
+  assert.equal((await f.travel.syncNewExpense('t1',input,'late','uid',{verifyOnly:true})).status,'missing');
+  assert.equal(f.writes(),1);
+ }
+ f.data.delete(close);await f.travel.syncNewExpense('t1',input,'late','uid');await f.travel.syncNewExpense('t1',input,'late','uid');assert.equal(f.writes(),2);
+ assert.equal(f.data.has('trips/t1/accountingExpenses/late'),false);
+});
+test('settlement hold returns to queued without losing payload, then sends once after reopening',async()=>{
+ const f=fixture();let row=makeDraft(scope,{kind:'expense-create',payload:input},{now:1,opId:'late'});
+ const q={listDrafts:async()=>[row],transitionDraft:async(s,id,next,opts)=>{assert.equal(row.state,opts.expectedState);row={...row,state:next,holdReason:opts.noWriteReason};return row;}};
+ const sync=createOfflineSync({api:{session:f.session,travel:f.travel},projectId:scope.projectId,queue:q});
+ f.data.set('trips/t1/accounting/closure',{state:'checking'});
+ assert.equal((await sync.sendExpense(scope,'late')).holdReason,'settlement-hold');assert.equal(row.state,'queued');assert.equal(row.payload.amount,1000);assert.equal(f.writes(),0);
+ f.data.delete('trips/t1/accounting/closure');assert.equal((await sync.sendExpense(scope,'late')).state,'confirmed');assert.equal(f.writes(),1);
+});
+test('auto pass stops sending held trip records but continues other eligible trips',async()=>{
+ const other={...scope,tripId:'t2'},rows=s=>['e1','e2'].map((opId,i)=>makeDraft(s,{kind:'expense-create',payload:input},{now:i+1,opId})),calls=[];
+ const result=await autoSyncExpenses({api:{session:async()=>({uid:'uid',role:'member'}),travel:{getTripAccess:async id=>({id,status:'여행중'})}},projectId:scope.projectId,uid:'uid',queue:{pendingExpenseScopes:async()=>[scope,other],listDrafts:async s=>rows(s)},sync:{sendExpense:async(s,id)=>{calls.push(s.tripId+':'+id);return s.tripId==='t1'?{state:'queued',holdReason:'settlement-hold'}:{state:'confirmed'};}}});
+ assert.deepEqual(calls,['t1:e1','t2:e1','t2:e2']);assert.equal(result.confirmed,2);assert.equal(result.review,1);assert.equal(result.skippedTrips,1);
+});

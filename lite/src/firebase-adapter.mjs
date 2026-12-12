@@ -1,3 +1,4 @@
+import {createGroupAccountingStore} from './group-accounting-store.mjs';
 import {createGuideNotes} from './guide-notes.mjs';
 import {createCoreRestoreStore,createFullRestoreStore} from './restore-store.mjs';
 import {createBackupStore} from './backup-store.mjs';
@@ -19,7 +20,7 @@ export async function connect(config){
   async function session(){
     const u=own(), email=canonicalEmail(u.email);const claims=(await u.getIdTokenResult()).claims;
     if(claims.firebase?.sign_in_provider!=='google.com')throw Error('Google 로그인만 허용');
-    try{const m=await from(ref('system','master'));if(m?.uid===u.uid)return {role:'master',email,uid:u.uid};}catch(e){if(e.code!=='permission-denied')throw e;}
+    try{const m=await from(ref('system','master'));if(m?.uid===u.uid)return {role:'master',email,uid:u.uid,accountingName:String(u.displayName??'').trim().slice(0,80)||'마스터'};}catch(e){if(e.code!=='permission-denied')throw e;}
     const mref=ref('members',email);
     const m=await db.runTransaction(f,async tx=>{const s=await tx.get(mref);if(!s.exists())return null;const v=s.data();if(!v.active||v.uid&&v.uid!==u.uid)return null;if(v.uid===null)tx.update(mref,{uid:u.uid});return {...v,uid:u.uid};});
     if(!m)throw Error('등록되지 않았거나 이용이 정지된 사용자입니다.');
@@ -35,6 +36,7 @@ export async function connect(config){
     media:createMediaStore({db,f,session}),
     extras:createTripExtras({db,f,session,randomId}),
     travel:createTravelStore({db,f,session,randomId}),
+    accounting:createGroupAccountingStore({db,f,session,randomId}),
     watch: cb=>auth.onAuthStateChanged(a,cb),
     login:()=>auth.signInWithPopup(a,new auth.GoogleAuthProvider()),logout:()=>auth.signOut(a),session,
     async groups(){const u=await session();if(u.role==='master')return (await db.getDocsFromServer(db.collection(f,'groups'))).docs.map(x=>({id:x.id,name:x.data().name,representativeMemberIds:representativeIds(x.data()),masterParticipates:x.data().masterParticipates===true}));const rows=await Promise.all(memberGroups(u).map(id=>db.getDocFromServer(ref('groups',id))));return rows.filter(x=>x.exists()).map(x=>({id:x.id,name:x.data().name,representativeMemberIds:representativeIds(x.data()),masterParticipates:x.data().masterParticipates===true}));},

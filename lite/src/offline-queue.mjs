@@ -55,10 +55,11 @@ export async function transitionDraft(scope,opId,next,{expectedState,now=Date.no
  const allowed={queued:['sending','discarded'],sending:['confirmed','uncertain','conflict','rejected','queued'],uncertain:['confirmed','conflict','rejected'],conflict:['discarded'],rejected:['discarded'],confirmed:[],discarded:[]};
  return txn((s,done,fail)=>read(s,JSON.stringify([partition,opId]),old=>{
   ensure(old&&old.state===expectedState&&allowed[old.state]?.includes(next),'작업 상태 충돌 또는 중복 실행');
-  if(old.state==='sending'&&next==='queued')ensure(old.kind==='guide-note-edit'&&noWriteReason==='publication-consent','재전송 전 저장 확인 필요');
+  if(old.state==='sending'&&next==='queued')ensure(old.kind==='guide-note-edit'&&noWriteReason==='publication-consent'||old.kind==='expense-create'&&noWriteReason==='settlement-hold','재전송 전 저장 확인 필요');
   ensure(now>=old.updatedAt,'작업 시각 확인');
   if(next==='confirmed')ensure(serverReceipt?.opId===old.opId&&serverReceipt?.recordId===old.recordId&&serverReceipt?.verified===true,'서버 저장 확인 필요');
   const row={...old,state:next,updatedAt:now,attempts:old.attempts+(next==='sending'?1:0)};
+  if(next==='queued'&&noWriteReason==='settlement-hold')row.holdReason='settlement-hold';else delete row.holdReason;
   if(next==='confirmed')row.receipt={opId:serverReceipt.opId,recordId:serverReceipt.recordId,...(old.kind==='guide-note-edit'?{sharePending:serverReceipt.sharePending===true}:{})};
   // Keep draft and receipt; explicit future retention/cleanup policy only.
   s.put(row);done(row);
@@ -75,4 +76,10 @@ export async function countPendingForMember(projectId,uid){
 export async function pendingExpenseScopes(projectId,uid){
  ensure(validId(projectId)&&validId(uid),'회원 범위 확인');
  return txn((s,done,fail)=>{const trips=new Set(),r=s.openCursor();r.onsuccess=()=>{try{const c=r.result;if(!c){done([...trips].sort().map(tripId=>({projectId,kind:'member',localId:uid,tripId})));return;}const row=c.value,p=JSON.parse(row.partition);if(p[0]===projectId&&p[1]==='member'&&p[2]===uid&&validId(p[3])&&row.kind==='expense-create'&&['queued','uncertain'].includes(row.state))trips.add(p[3]);c.continue();}catch(e){fail(e);}};});
+}
+
+// Only current account/trip expense drafts count toward the local settlement preflight.
+export async function countPendingTripExpenses(scope){
+ const rows=await listDrafts(scope);
+ return rows.filter(r=>r.kind==='expense-create'&&!['confirmed','discarded'].includes(r.state)).length;
 }
