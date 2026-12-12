@@ -17,10 +17,10 @@ export function privatePrefixes(data){
  return p.map((payment,i)=>({...data,amount:settlementKrw(payment),fx:{payment,history:p.slice(0,i)}}));
 }
 export function privateRestorePlan(a,existing,context){
- validatePrivateArchive(a,context);const rows=new Map(existing.map(r=>{const {id,...data}=r;return [id,data];}));const plan={missing:0,identical:0,resumable:0,conflicts:0};
- for(const r of a.records){if(!rows.has(r.id)){plan.missing++;continue;}const old=rows.get(r.id);if(samePrivate(old,r.data)){plan.identical++;continue;} // A different live record is never overwritten, even if it resembles a history prefix.
+ validatePrivateArchive(a,context);const rows=new Map(existing.map(r=>{const {id,...data}=r;return [id,data];}));const plan={missing:0,identical:0,conflicts:0,historyMissing:0,blocked:''};
+ for(const r of a.records){if(!rows.has(r.id)){plan.missing++;if(privatePrefixes(r.data).length>1)plan.historyMissing++;continue;}const old=rows.get(r.id);if(samePrivate(old,r.data)){plan.identical++;continue;} // A different live record is never overwritten, even if it resembles a history prefix.
  plan.conflicts++;}
- return plan;
+ if(plan.historyMissing)plan.blocked='외화 변경 이력이 있는 누락 기록은 아직 복원할 수 없습니다.';else if(plan.missing>8)plan.blocked='한 번에 누락 기록 8건까지만 복원할 수 있습니다.';return plan;
 }
 export function createPrivateArchive({db,f,session,normalize}){
  const context=async t=>{const u=await session();const ownerId=u.role==='master'?'master':u.role==='member'?u.memberId:null;if(!u.uid||!id(ownerId)||!id(t))throw Error('본인 계정 확인');return {uid:u.uid,ownerId,tripId:t,normalize};};
@@ -39,7 +39,7 @@ export function createPrivateArchive({db,f,session,normalize}){
  const missing=a.records.filter(r=>!existing.some(e=>e.id===r.id));if(missing.some(r=>privatePrefixes(r.data).length>1))throw Error('변경 이력이 있는 누락 외화 지출은 단계별 복원 지원이 필요합니다. 아무 기록도 저장하지 않았습니다.');
  // Bounded atomic transaction; avoid partial restoration and Rules access budgets.
  if(missing.length>8)throw Error('현재 한 번에 누락 기록 8건까지만 원자적 복원할 수 있습니다. 아무 기록도 저장하지 않았습니다.');
- await db.runTransaction(f,async tx=>{await assertContext(c,active);const snaps=await Promise.all(a.records.filter(r=>missing.some(m=>m.id===r.id)).map(r=>tx.get(ref(c,r.id))));for(const [i,s] of snaps.entries())if(s.exists()&&!samePrivate(s.data(),missing[i].data))throw Error('복원 중 기록이 변경되었습니다.');for(const [i,r] of missing.entries())if(!snaps[i].exists())tx.set(ref(c,r.id),r.data);});
+ await db.runTransaction(f,async tx=>{await assertContext(c,active);const snaps=await Promise.all(missing.map(r=>tx.get(ref(c,r.id))));for(const [i,s] of snaps.entries())if(s.exists()&&!samePrivate(s.data(),missing[i].data))throw Error('복원 중 기록이 변경되었습니다.');for(const [i,r] of missing.entries())if(!snaps[i].exists())tx.set(ref(c,r.id),r.data);});
  await assertContext(c,active);return {restored:missing.length,identical:plan.identical};
  }
  };
