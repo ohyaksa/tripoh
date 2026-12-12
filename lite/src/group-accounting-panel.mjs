@@ -24,7 +24,7 @@ export function mountGroupAccountingPanel(root,{api,trip,member,roster=[],master
    if(c?.locked||readOnly){add(area,'p',c?.locked?'공동정산을 시작한 여행입니다. 참가자와 방식은 보존합니다.':'완료된 여행 · 설정 조회만 가능합니다.');if(c)add(area,'small',c.participantIds.map(id=>c.labels[id]??id).join(' · '));return;}
    let policy=c?.policy??{shared:false,fund:false,personalFund:false};
    let selected=new Set(c?.participantIds??[]),treasurer=c?.treasurerId??'';
-   const questionRoot=add(area,'div'),more=add(area,'div');
+   const questionRoot=add(area,'div'),more=add(area,'div');btn(area,'설정 취소',()=>{if(busy.size)return;mark('config',false);loaded=false;void load();});
    const names=roster.map(m=>[m.memberId,m.name]);if(masterParticipates)names.unshift(['master','마스터']);
    function draw(){more.replaceChildren();if(!policy.shared){add(more,'small','기존 가계부를 그대로 사용합니다.');if(c)btn(more,'준비한 공동정산 설정 지우기',()=>work('config',area,msg,async()=>{if(!confirm('저장한 정산 준비 설정만 지울까요? 지출 기록은 그대로 유지합니다.'))return;await api.clearDraft(trip.id);if(!alive())return;mark('config',false);loaded=false;await load();msg.textContent='준비 설정을 지웠습니다.';}));return;}
     add(more,'strong','함께 여행할 사람을 선택하세요.');const count=add(more,'small');const updateCount=()=>count.textContent=selected.size+'명 선택 / 여행 인원 '+trip.people+'명';updateCount();
@@ -32,7 +32,7 @@ export function mountGroupAccountingPanel(root,{api,trip,member,roster=[],master
     const troot=add(more,'div');
     function drawTreasurer(){troot.replaceChildren();const choices=[['','선택 안 함'],['master','마스터 (관리 담당)'],...names.filter(([id])=>id!=='master'&&selected.has(id))];if(!choices.some(([id])=>id===treasurer))treasurer='';const t=choose(troot,policy.fund?'회비를 관리할 총무':'정산 확인 담당자 (선택)',choices,treasurer);t.onchange=()=>{treasurer=t.value;mark('config',true);};}drawTreasurer();
     add(more,'small','지금은 준비 설정만 저장합니다. 기존 가계부와 중복되지 않도록 공동정산 시작은 아직 연결하지 않았습니다.');
-    btn(more,'여행비 설정 저장',()=>work('config',area,msg,async()=>{await api.saveDraft(trip.id,{policy,participantIds:[...selected],treasurerId:treasurer});if(!alive())return;mark('config',false);msg.textContent='준비 설정 저장 완료 · 공동정산은 아직 시작하지 않았습니다.';}));
+    btn(more,'여행비 설정 저장',()=>work('config',area,msg,async()=>{await api.saveDraft(trip.id,{policy,participantIds:[...selected],treasurerId:treasurer});if(!alive())return;mark('config',false);loaded=false;await load();if(alive())msg.textContent='준비 설정 저장 완료 · 공동정산은 아직 시작하지 않았습니다.';}));
    }
    mountAccountingQuestions(questionRoot,{value:policy,includePersonal:false,onChange:v=>{policy=v;mark('config',true);draw();}});draw();
   }catch(e){if(alive()){loaded=false;msg.textContent=e.message;btn(area,'다시 확인',load);}}}
