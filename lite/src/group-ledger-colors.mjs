@@ -17,7 +17,7 @@ export function transferTags(kind,{memberId,recipientId,name=id=>id||'미확인'
  return kind==='direct'?[person(memberId,'보낸 사람'),person(recipientId,'받은 사람')]:[{tone:'common',label:'공금'},person(memberId,'입출금 대상')];
 }
 export function mountLedgerTags(parent,tags){
- const box=document.createElement('div');box.className='ledger-color-tags';
+ const box=document.createElement(parent.tagName==='SUMMARY'?'span':'div');box.className='ledger-color-tags';
  for(const {tone,label} of tags){const e=document.createElement('span');e.className='ledger-color-tag';e.dataset.tone=tone;e.textContent=label;box.append(e);}
  parent.append(box);return box;
 }
