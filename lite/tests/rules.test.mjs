@@ -546,4 +546,29 @@ try{
   await assertSucceeds(updateDoc(p(master),{status:'여행완료'}));
   await assert.rejects(()=>createBackupStore({db:firestore,f:master,session:async()=>({role:'master',uid:'master-uid'})}).exportTrip(t,{full:true}),/정산 확인/);
  });
+ await test('V47 approved B: MASTER-only reopen atomically preserves prior closure, completed trip and new cycle',async()=>{
+  const t='v47-closure-test',p=(f,...a)=>doc(f,'trips',t,...a),token='check-1';
+  const store=createGroupAccountingStore({db:firestore,f:master,session:async()=>({role:'master',uid:'master-uid'}),randomId:()=> 'check-2'});
+  const memberStore=createGroupAccountingStore({db:firestore,f:member,session:async()=>({role:'member',uid:'member-uid',memberId:memberData.memberId}),randomId:()=> 'member-check'});
+  const prior=(await getDoc(p(master,'accounting','closure'))).data();
+  const history=f=>p(f,'accountingClosureHistory',token);
+  await assert.rejects(()=>memberStore.reopenFinalization(t,token,'정정','REOPEN_GROUP_SETTLEMENT'),/MASTER/);
+  await assert.rejects(()=>store.reopenFinalization(t,token,'   ','REOPEN_GROUP_SETTLEMENT'),/사유/);
+  await assertFails(deleteDoc(p(master,'accounting','closure')));
+  await assertFails(setDoc(history(master),{closure:prior,reason:'독립 저장',reopenedBy:'master',reopenedAt:serverTimestamp()}));
+  await store.reopenFinalization(t,token,'늦게 확인한 영수증','REOPEN_GROUP_SETTLEMENT');
+  assert.equal((await getDoc(p(master,'accounting','closure'))).exists(),false);
+  assert.equal((await getDoc(p(master))).data().status,'완료 대기중');
+  const saved=(await getDoc(history(master))).data();
+  assert.deepEqual(saved.closure,prior);assert.equal(saved.reason,'늦게 확인한 영수증');assert.equal(saved.reopenedBy,'master');
+  await assertFails(updateDoc(history(master),{reason:'변조'}));await assertFails(deleteDoc(history(master)));await assertFails(getDoc(history(outsider)));
+  await assertSucceeds(updateDoc(p(master,'expenses','old'),{amount:12000}));
+  const contribution={kind:'contribution',recipientId:'',date:'2027-04-01',amount:1000,recordedBy:'master',archived:false};
+  await assertSucceeds(setDoc(p(master,'accountingTransfers','extra-master'),{...contribution,memberId:'master'}));
+  await assertSucceeds(setDoc(p(master,'accountingTransfers','extra-member'),{...contribution,memberId:memberData.memberId}));
+  await assert.rejects(()=>createGroupAccountingStore({db:firestore,f:master,session:async()=>({role:'master',uid:'master-uid'}),randomId:()=>token}).beginFinalization(t));
+  const next=await store.beginFinalization(t),snapshot=await store.confirmFinalization(t,next,'CONFIRM_GROUP_SETTLEMENT');assert.equal(snapshot.common,12000);assert.notEqual(snapshot.sourceHash,prior.snapshot.sourceHash);
+  assert.deepEqual((await getDoc(history(master))).data(),saved);
+  assert.equal((await store.listClosureHistory(t)).length,1);
+ });
 }finally{await env.cleanup();}
