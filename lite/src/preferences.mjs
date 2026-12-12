@@ -18,7 +18,7 @@ export const DEFINITIONS=Object.freeze([
  def('navigation','기본 길찾기 앱','auto',[['auto','지역별 자동'],['kakao','카카오맵'],['naver','네이버 지도'],['google','Google Maps']],'지도 및 이동',true),
  def('segments','이동 거리·소요 시간 표시','all',[['all','모든 구간'],['next','다음 일정만'],['hide','표시 안 함']],'지도 및 이동',true),
  def('cost','일정에 표시할 비용','both',[['both','예산·실제 지출'],['actual','실제 지출만'],['hide','표시 안 함']],'가계부 및 비용',true),
- def('currency','해외여행 비용 표시','both',[['both','현지 통화+원화'],['local','현지 통화'],['krw','원화']],'가계부 및 비용'),
+ def('currency','해외여행 비용 표시','both',[['both','현지 통화+원화'],['local','현지 통화'],['krw','원화']],'가계부 및 비용',true),
  def('perPerson','1인당 여행 비용 표시','show',showhide,'가계부 및 비용',true),
  def('guide','상황별 여행 가이드','auto',[['auto','자동 표시'],['manual','직접 열기']],'여행 도우미',true),
  def('help','기능별 도움말','brief',[['brief','간단한 안내'],['detail','자세한 안내'],['manual','직접 열기']],'여행 도우미',true),
