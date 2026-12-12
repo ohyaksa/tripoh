@@ -1,3 +1,6 @@
+import {readPreferences} from './preferences.mjs';
+import {applyDisplayPreferences} from './preference-display.mjs';
+import {mountSettings} from './preferences-ui.mjs';
 import {mountExpenseAutoSync} from './offline-auto-sync.mjs';
 import {confirmPendingLogout} from './friendly-dialog.mjs';
 import {countPendingForMember} from './offline-queue.mjs';
@@ -19,11 +22,13 @@ import {projectShare,validToken} from './core.mjs';
 const $=id=>document.getElementById(id), status=t=>{$('status').textContent=t;const p=$('sharePanel');if(p&&!p.hidden)$('shareMessage').textContent=t}, show=(id,v=true)=>{$(id).hidden=!v};
 const el=(tag,text)=>{const e=document.createElement(tag);e.textContent=String(text??'');return e;};
 const add=(p,tag,text)=>{const e=el(tag,text);p.append(e);return e;};
-const privatePanels=['travelPanel','masterPanel','sharePanel','backupPanel','helpPanel'];
+applyDisplayPreferences();
+const privatePanels=['travelPanel','masterPanel','sharePanel','backupPanel','helpPanel','settingsPanel'];
+let settingsView=null;
 let navRole=null,migrationState=null,archiveState=null,restorePlan=null,restoreBusy=false;
 let sharePrepareSeq=0,shareWriting=false,shareJsonMode=false;
-function openPanel(id){if(shareWriting){status('공유 링크 저장 중입니다. 완료 메시지를 확인하세요.');return;}if(!navRole||!privatePanels.includes(id)||(!['travelPanel','helpPanel'].includes(id)&&navRole!=='master'))return;const switching=$(id).hidden;for(const p of privatePanels)show(p,p===id);if(switching)window.scrollTo({top:0,behavior:'instant'});for(const b of $('mainNav').querySelectorAll('button'))b.setAttribute('aria-current',String(b.dataset.panel===id));if(id==='sharePanel'){window.scrollTo({top:0,behavior:'instant'});prepareCurrentShare(travelView?.selectedTrip()||travelView?.lastTrip()).catch(errors);}else sharePrepareSeq++;}
-function configureNav(role){navRole=role;show('mainNav',!!role);for(const b of $('mainNav').querySelectorAll('button'))b.hidden=!['travelPanel','helpPanel'].includes(b.dataset.panel)&&role!=='master';if(role)openPanel('travelPanel');else for(const p of privatePanels)show(p,false);}
+function openPanel(id){if(shareWriting){status('공유 링크 저장 중입니다. 완료 메시지를 확인하세요.');return;}if(!navRole||!privatePanels.includes(id)||(!['travelPanel','helpPanel','settingsPanel'].includes(id)&&navRole!=='master'))return;const switching=$(id).hidden,fromSettings=!$('settingsPanel').hidden;if(id!=='travelPanel')travelView?.pauseConvenience();for(const p of privatePanels)show(p,p===id);if(id==='helpPanel'&&switching){const mode=readPreferences().help;for(const d of $('helpPanel').querySelectorAll(':scope > details'))d.open=mode==='detail'||(mode==='brief'&&d.dataset.helpStart==='true');}if(id==='settingsPanel'){if(!settingsView)settingsView=mountSettings($('settingsPanel'),{onBack:()=>openPanel('travelPanel')});else if(switching)settingsView.refresh();}if(id==='travelPanel'&&fromSettings)travelView?.applyPreferences();if(switching)window.scrollTo({top:0,behavior:'instant'});for(const b of $('mainNav').querySelectorAll('button'))b.setAttribute('aria-current',String(b.dataset.panel===id));if(id==='sharePanel'){window.scrollTo({top:0,behavior:'instant'});prepareCurrentShare(travelView?.selectedTrip()||travelView?.lastTrip()).catch(errors);}else sharePrepareSeq++;}
+function configureNav(role){navRole=role;show('mainNav',!!role);for(const b of $('mainNav').querySelectorAll('button'))b.hidden=!['travelPanel','helpPanel','settingsPanel'].includes(b.dataset.panel)&&role!=='master';if(role)openPanel('travelPanel');else for(const p of privatePanels)show(p,false);}
 function downloadJson(value,filename){const url=URL.createObjectURL(new Blob([JSON.stringify(value,null,2)],{type:'application/json'}));const a=document.createElement('a');a.href=url;a.download=filename;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);}
 let expenseAutoSync=null,verifiedMember=null;
 let travelView=null,photoSelection=[],photoEpoch=0,currentManifest=null;
