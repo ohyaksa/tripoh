@@ -774,7 +774,7 @@ service cloud.firestore {
    match /schedules/{scheduleId} {
     allow get,list: if tripAccess(tripId);
     allow create: if master() && (scheduleWriteGuard(tripId) || newEditableTrip(tripId) || restoreOpen(tripId)) && idOk(scheduleId) && scheduleShape(request.resource.data);
-    allow update: if master() && scheduleWriteGuard(tripId) && idOk(scheduleId) && scheduleShape(request.resource.data);
+    allow update: if master() && scheduleWriteGuard(tripId) && idOk(scheduleId) && scheduleShape(request.resource.data) && (resource.data.get('timeFixed',false)==false || (request.resource.data.day==resource.data.day && request.resource.data.time==resource.data.time));
     match /photos/{slot} {
      allow get,list: if tripAccess(tripId);
      allow create: if restoreOpen(tripId) && exists(schedulePath(tripId,scheduleId)) && slot in ['1','2','3','4','5'] && restoredPhotoShape(request.resource.data) && request.resource.data.width<=800 && request.resource.data.height<=800;
