@@ -60,6 +60,16 @@ try{
  });
 
  await test('legacy inventory is master-only and direct revocation preserves trip records',async()=>{const legacy='9'.repeat(48),ref=doc(master,'sharedTrips',legacy);await assertSucceeds(setDoc(ref,share));const store=createShareStore({db:firestore,f:master,session:async()=>({role:'master'}),randomId:()=>legacy});const result=await store.listLegacyShares();assert.ok(result.rows.some(r=>r.token===legacy&&r.active));assert.equal(result.truncated,false);for(const f of [member,guest,outsider])await assertFails(getDocs(query(collection(f,'sharedTrips'),where('schema','==',1),firestore.limit(101))));await assertFails(getDocs(collection(master,'sharedTrips')));await store.revoke(legacy);assert.ok(!(await store.listLegacyShares()).rows.some(r=>r.token===legacy));await assertFails(getDoc(doc(guest,'sharedTrips',legacy)));assert.equal((await getDoc(doc(master,'trips','private'))).data().secret,'private');});
+ await test('isolated itinerary guard activates explicitly and covers normal schedule writes',async()=>{
+ const t={groupId:groupA,name:'guard fixture',region:'',scope:'domestic',area:'',country:'',start:'2027-04-01',end:'2027-04-03',people:2,status:'계획중'},s={day:1,time:'09:00',place:'A',category:'식당',budgetCategory:'식당',budget:0,address:'',phone:'',lat:null,lng:null,memo:'',expenseMemo:'',done:false};
+ const root=doc(master,'trips','guard-fixture'),sr=doc(master,'trips','guard-fixture','schedules','s1'),rev=async()=> (await getDoc(root)).data().scheduleRevision;
+ await assertSucceeds(setDoc(root,t));await assertSucceeds(setDoc(sr,s));await assertFails(updateDoc(root,{scheduleRevision:3}));await assertFails(updateDoc(doc(member,'trips','guard-fixture'),{scheduleRevision:0}));
+ const st=createTravelStore({db:firestore,f:master,session:async()=>({role:'master'}),randomId:()=> 's2'});assert.equal(await st.activateScheduleGuard('guard-fixture'),0);assert.equal(await rev(),0);await assertFails(updateDoc(sr,{time:'10:00'}));await assertFails(setDoc(doc(master,'trips','guard-fixture','schedules','bad'),s));await assertFails(updateDoc(root,{scheduleRevision:3}));await assertFails(updateDoc(root,{scheduleRevision:firestore.deleteField()}));
+ await st.saveSchedule('guard-fixture',{...s,timeFixed:true,durationMinutes:60,bufferMinutes:0},'s1');assert.equal(await rev(),1);assert.equal((await getDoc(sr)).data().timeFixed,true);
+ await st.saveSchedule('guard-fixture',{...s,time:'11:00'});assert.equal(await rev(),2);await st.setScheduleDone('guard-fixture','s2',true);assert.equal(await rev(),3);await st.archiveRecord('guard-fixture','s2','schedules',true);assert.equal(await rev(),4);
+ const b=writeBatch(master);b.update(root,{scheduleRevision:5});b.update(sr,{durationMinutes:1441});await assertFails(b.commit());assert.equal(await rev(),4);
+ await st.setCompleted('guard-fixture',true);await assert.rejects(()=>st.saveSchedule('guard-fixture',s,'s1'));assert.equal(await rev(),4);
+ });
  await test('V26 여행 그룹 분리와 연결 일정 지출 권한',async()=>{
   const t={groupId:groupA,name:'가상 여행',region:'지역',scope:'domestic',area:'',country:'대한민국',start:'2027-04-01',end:'2027-04-03',people:3,status:'계획중'};
   const schedule={day:1,time:'09:00',place:'가상 식당',category:'식당',budgetCategory:'식당',budget:2000,address:'',phone:'',lat:null,lng:null,memo:'',expenseMemo:'',done:false};

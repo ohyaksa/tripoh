@@ -210,9 +210,18 @@ service cloud.firestore {
   function textOk(v,n) { return v is string && v.size() <= n; }
   function moneyOk(v) { return v is int && v >= 0 && v <= 1000000000000; }
   function dateOk(v) { return v is string && v.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$'); }
+  function scheduleRevisionOk(d) { return !d.keys().hasAny(['scheduleRevision']) || (d.scheduleRevision is int && d.scheduleRevision>=0 && d.scheduleRevision<9007199254740991); }
+  function revisionUpdate(d,o) {
+   let eligible=o.get('archived',false)==false && o.status!='여행완료' && d.diff(o).affectedKeys().hasOnly(['scheduleRevision']);
+   return scheduleRevisionOk(d) && ((!o.keys().hasAny(['scheduleRevision']) && (!d.keys().hasAny(['scheduleRevision']) || (d.scheduleRevision==0 && eligible))) || (o.keys().hasAny(['scheduleRevision']) && d.keys().hasAny(['scheduleRevision']) && (d.scheduleRevision==o.scheduleRevision || (d.scheduleRevision==o.scheduleRevision+1 && eligible))));
+  }
+  function scheduleWriteGuard(t) {
+   let before=get(tripPath(t)).data; let after=getAfter(tripPath(t)).data;
+   return before.get('archived',false)==false && before.status!='여행완료' && after.get('archived',false)==false && after.status!='여행완료' && ((!before.keys().hasAny(['scheduleRevision']) && !after.keys().hasAny(['scheduleRevision'])) || (before.keys().hasAny(['scheduleRevision']) && after.keys().hasAny(['scheduleRevision']) && after.scheduleRevision==before.scheduleRevision+1));
+  }
   function tripShape(d) {
    return d.keys().hasAll(['groupId','name','region','scope','area','country','start','end','people','status'])
-    && d.keys().hasOnly(['groupId','name','region','scope','area','country','start','end','people','status','archived','shareEpoch']) && archiveFields(d) && tripEpoch(d) is int && tripEpoch(d)>=0
+    && d.keys().hasOnly(['groupId','name','region','scope','area','country','start','end','people','status','archived','shareEpoch','scheduleRevision']) && scheduleRevisionOk(d) && archiveFields(d) && tripEpoch(d) is int && tripEpoch(d)>=0
     && idOk(d.groupId) && exists(/databases/$(database)/documents/groups/$(d.groupId))
     && textOk(d.name,160) && d.name.size()>0 && textOk(d.region,160)
     && d.scope in ['domestic','overseas','kr'] && textOk(d.area,80) && textOk(d.country,80)
@@ -229,7 +238,10 @@ service cloud.firestore {
   }
   function scheduleShape(d) {
    return d.keys().hasAll(['day','time','place','category','budgetCategory','budget','address','phone','lat','lng','memo','expenseMemo','done'])
-    && d.keys().hasOnly(['day','time','place','category','budgetCategory','budget','address','phone','lat','lng','memo','expenseMemo','done','archived','manualKm','manualMins','alternatives','guideStage']) && archiveFields(d)
+    && d.keys().hasOnly(['day','time','place','category','budgetCategory','budget','address','phone','lat','lng','memo','expenseMemo','done','archived','manualKm','manualMins','alternatives','guideStage','durationMinutes','bufferMinutes','timeFixed']) && archiveFields(d)
+    && (d.get('durationMinutes',null)==null || (d.durationMinutes is int && d.durationMinutes>=0 && d.durationMinutes<=1440))
+    && (d.get('bufferMinutes',null)==null || (d.bufferMinutes is int && d.bufferMinutes>=0 && d.bufferMinutes<=1440))
+    && d.get('timeFixed',false) is bool && (d.get('timeFixed',false)==false || d.time.matches('^([01][0-9]|2[0-3]):[0-5][0-9]$'))
     && d.get('guideStage','') in ['','preOverseas','leaveOverseas','krDeparture','foreignArrival','overseasStay','foreignDeparture','krArrival','airportUnknown','preDomestic','leaveDomestic','road','checkin','checkout','domesticStay','returnHome']
     && d.day is int && d.day >= 1 && d.day <= 366 && textOk(d.time,12)
     && textOk(d.place,160) && d.place.size()>0 && textOk(d.category,80) && textOk(d.budgetCategory,80)
@@ -306,8 +318,8 @@ service cloud.firestore {
   }
   match /trips/{tripId} {
    allow get,list: if master() || (google() && groupMember(resource.data.groupId));
-   allow create: if master() && idOk(tripId) && tripShape(request.resource.data) && tripEpoch(request.resource.data)==0 && ((!exists(restorePath(tripId)) && request.resource.data.get('archived',false)==false && request.resource.data.status!='여행완료') || restoreRoot(tripId,request.resource.data));
-   allow update: if master() && tripShape(request.resource.data) && request.resource.data.groupId == resource.data.groupId && validTripArchive(request.resource.data,resource.data) && validTripStatus(request.resource.data,resource.data) && acTripChange(tripId,resource.data,request.resource.data);
+   allow create: if master() && idOk(tripId) && tripShape(request.resource.data) && !request.resource.data.keys().hasAny(['scheduleRevision']) && tripEpoch(request.resource.data)==0 && ((!exists(restorePath(tripId)) && request.resource.data.get('archived',false)==false && request.resource.data.status!='여행완료') || restoreRoot(tripId,request.resource.data));
+   allow update: if master() && tripShape(request.resource.data) && request.resource.data.groupId == resource.data.groupId && validTripArchive(request.resource.data,resource.data) && validTripStatus(request.resource.data,resource.data) && revisionUpdate(request.resource.data,resource.data) && acTripChange(tripId,resource.data,request.resource.data);
    // Whole-trip removal and cross-group transfer intentionally denied until explicit safe cascade design.
    function ownsTripIdentity(t,m) {
     return (master() && m == 'master') || (google() && exists(tripPath(t)) && groupMember(get(tripPath(t)).data.groupId) && get(memberPath()).data.memberId == m);
@@ -743,8 +755,8 @@ service cloud.firestore {
    }
    match /schedules/{scheduleId} {
     allow get,list: if tripAccess(tripId);
-    allow create: if master() && (editableTrip(tripId) || newEditableTrip(tripId) || restoreOpen(tripId)) && idOk(scheduleId) && scheduleShape(request.resource.data);
-    allow update: if master() && editableTrip(tripId) && idOk(scheduleId) && scheduleShape(request.resource.data);
+    allow create: if master() && (scheduleWriteGuard(tripId) || newEditableTrip(tripId) || restoreOpen(tripId)) && idOk(scheduleId) && scheduleShape(request.resource.data);
+    allow update: if master() && scheduleWriteGuard(tripId) && idOk(scheduleId) && scheduleShape(request.resource.data);
     match /photos/{slot} {
      allow get,list: if tripAccess(tripId);
      allow create: if restoreOpen(tripId) && exists(schedulePath(tripId,scheduleId)) && slot in ['1','2','3','4','5'] && restoredPhotoShape(request.resource.data) && request.resource.data.width<=800 && request.resource.data.height<=800;
