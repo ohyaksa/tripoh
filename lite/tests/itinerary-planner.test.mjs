@@ -10,3 +10,5 @@ test('known overlap and midnight block',()=>{assert.ok(planItinerary({rows,mode:
 test('invalid requests rejected',()=>{assert.throws(()=>planItinerary({rows,order:['a','a','c']}));assert.throws(()=>planItinerary({rows:[...rows,{id:'z',day:2,time:'10:00'}]}));});
 
 test('all untimed cannot be applied',()=>{assert.equal(planItinerary({rows:[{id:'u',day:1,time:''}]}).ok,false);});
+
+test('missing last stay cannot be certified in slot or shift mode',()=>{const v=planItinerary({rows:[{id:'a',day:1,time:'23:45'}]});assert.equal(v.ok,false);assert.ok(v.problems.some(p=>p.kind==='unknown-duration'));});

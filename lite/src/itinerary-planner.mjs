@@ -23,7 +23,7 @@ export function planItinerary({rows,order,mode='slots',offset=0,selected=[],star
  if(protectedRow(r)&&old!==i||anchorIndexes.some(j=>(old<j)!==(i<j)))out('protected-order',r.id,'고정·완료 일정을 넘겨 이동할 수 없습니다.');
  if(mode==='shift'&&old!==i)out('shift-order',r.id,'시간 조정에서는 순서 변경을 함께 적용하지 않습니다.');
  if(mode==='shift'&&chosen.has(r.id)&&protectedRow(r))out('protected-shift',r.id,'고정·완료 일정은 시간 변경 대상에서 제외하세요.');
- if(mode==='duration'&&!valid(r.duration)&&!r.done)out('unknown-duration',r.id,'체류시간 확인 필요');
+ if(!valid(r.duration)&&!r.done)out('unknown-duration',r.id,'체류시간 확인 필요');
  if(r.buffer!=null&&!valid(r.buffer))out('invalid-buffer',r.id,'여유시간 확인');
  let n=mode==='slots'?toMinute(original[i].time):toMinute(r.time);
  if(mode==='shift'&&chosen.has(r.id)&&!protectedRow(r))n+=offset;

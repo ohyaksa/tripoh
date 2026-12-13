@@ -20,3 +20,6 @@ B 체류시간 유지: 구간 시작 시각을 사용자가 유지/지정; t_nex
 ## 6. 개발·검증 순서
 P0 기존 PR19 연속 입력/복사/빠른 행동 및 버전/캐시/UI 수정 CI 성공, 사용자 실기기 검증 및 운영 병합은 미승인. P1 빠른 지출/기존 저장 경로 재사용 및 조작 테스트. P2 순서/시간/고정·체류 계산 순수 엔진 및 미리보기; 실제 쓰기 전 계약과 안전성 리뷰. P3 격리 저장/Rules/백업·구버전 검증, 단일 트랜잭션 충돌/실패/복구 테스트. 승인 범위 내 격리 개발, 새 영구 스키마/운영 규칙/병합/배포/실데이터 변경 별도 승인. 무료 유지.
 시험: 기본/큰 글씨 320/360/390px, 연속 입력 성공/실패, 복사 격리, 마스터/회원/초대 권한, 시간 슬롯/체류 재계산/고정 충돌/자정/미정/완료/같은 시각/좌표 없음/새 인접 쌍, 과거 값 보존, 동시에 수정/추가/보관, 저장 실패 후 재시도/중복 방지, 백업 왕복 및 기존 읽기, 가계부 기존/공동/개인/FX/미전송 경로. 실제 소요시간은 기기 시험에서 측정하며 자동시험 성공을 실기기 성공으로 표현하지 않는다.
+
+## 00_7 031 implementation checkpoint
+Quick expense and pure calculation engine CI 49090151303 3/3 PASS. Added isolated master preview in real itinerary screen: day choice, slot/duration/shift, editable temporary duration/buffer/lock, keyboard/button reorder and desktop HTML drag, same-pair/coordinate/explicit assumed leg inputs, comparison and collision display. No apply or persistence; preview values reset when closed/day changed. Mobile touch drag not established; up/down is supported. Fixed/duration are not yet persistent; production Rules unchanged. New browser fixture tests real preview interactions and unchanged original schedule. Actual device timing/drag and permanent transaction/guard still pending.
