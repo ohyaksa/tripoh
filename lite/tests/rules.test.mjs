@@ -700,4 +700,20 @@ try{
  await env.withSecurityRulesDisabled(async ctx=>{const f=ctx.firestore(),batch=writeBatch(f);for(let n=0;n<35;n++)batch.set(doc(f,'trips',t,'itineraryChanges','h'+String(n).padStart(2,'0')),{toRevision:Math.floor(n/2)+1});await batch.commit();});
  const first=await st.listItineraryChanges(t);assert.equal(first.length,30);const second=await st.listItineraryChanges(t,{before:first.at(-1)});assert.equal(second.length,5);assert.equal(new Set([...first,...second].map(r=>r.id)).size,35);assert.equal(first[0].toRevision,18);
  });
+ await test('eight actual schedule patches and undo commit atomically under Rules',async()=>{
+ const t='eight-patch-fixture',session=async()=>({role:'master',uid:'master-uid'}),st=createTravelStore({db:firestore,f:master,session,randomId:()=>t});
+ await st.createTrip({groupId:groupA,name:'8 patch fixture',region:'',scope:'domestic',area:'',country:'',start:'2027-04-01',end:'2027-04-02',people:2,status:'계획중'});
+ const root=doc(master,'trips',t),ids=Array.from({length:9},(_,i)=>'s'+i);
+ const schedule=i=>({day:1,time:String(8+i).padStart(2,'0')+':00',place:'fixture '+i,category:'식당',budgetCategory:'식당',budget:0,address:'',phone:'',lat:null,lng:null,memo:'',expenseMemo:'',done:false,durationMinutes:15,manualMins:10});
+ for(let i=0;i<9;i++){const store=createTravelStore({db:firestore,f:master,session,randomId:()=>ids[i]});await store.saveSchedule(t,schedule(i));}
+ const snap=await st.getItinerarySnapshot(t,1),options={mode:'shift',offset:10,selected:ids.slice(0,8)};
+ assert.throws(()=>prepareItineraryChange(snap.snapshot,{...options,selected:ids}),/8개/);
+ const draft=prepareItineraryChange(snap.snapshot,options);assert.equal(draft.patches.length,8);
+ await st.applyItineraryChange(t,'eight-apply',{tripContext:snap.tripContext,draft});assert.equal((await getDoc(root)).data().scheduleRevision,10);
+ const after=await st.getItinerarySnapshot(t,1);for(let i=0;i<9;i++)assert.equal(after.snapshot.rows.find(r=>r.id===ids[i]).time,String(8+i).padStart(2,'0')+(i<8?':10':':00'));
+ await st.undoItineraryChange(t,'eight-undo','eight-apply',snap.tripContext,1);assert.equal((await getDoc(root)).data().scheduleRevision,11);
+ const undone=await st.getItinerarySnapshot(t,1);assert.deepEqual(undone.snapshot.rows,snap.snapshot.rows);
+ const history=await st.listItineraryChanges(t);assert.equal(history.length,2);
+ assert.equal(JSON.parse(history.find(r=>r.id==='eight-undo').planJson).patches.length,8);
+ });
 }finally{await env.cleanup();}
