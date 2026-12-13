@@ -1,7 +1,6 @@
 import {fxMatchesAmount,normalizeExpenseFx,reviseFx} from './expense-fx.mjs';
 import {memberGroups} from './core.mjs';
 import {watchTripCore} from './trip-watch.mjs';
-import {verifyItineraryChange,prepareItineraryUndo} from './itinerary-commit-contract.mjs';
 // V26: authenticated, server-read trip repository. No fallback to local demo data.
 // Session checks improve UX; Firestore Rules are the security boundary.
 const id=x=>{if(typeof x!=='string'||!/^[-_a-zA-Z0-9]{1,128}$/.test(x))throw Error('잘못된 자료 ID');return x;};
@@ -70,19 +69,19 @@ export function createTravelStore({db,f,session,randomId}){
  // One transaction: compare the revision guarding every schedule write, read exact known rows,
  // then apply minimal patches, advance revision and create an immutable operation receipt.
  const commitPlan=async(t,key,request,{originalKey=null}={})=>{
-  await master();const hr=historyRef(t,key),rr=doc('trips',id(t)),requestJson=payloadText(request);
+  await master();const {verifyItineraryChange,prepareItineraryUndo}=await import('./itinerary-commit-contract.mjs');const hr=historyRef(t,key),rr=doc('trips',id(t)),requestJson=payloadText(request);
   const prior=await db.getDocFromServer(hr);
-  if(prior.exists()){const h=prior.data();if(h.requestJson!==requestJson)throw Error('이미 사용된 변경 작업 ID');return {operationId:key,revision:h.toRevision,replayed:true};}
+  if(prior.exists()){const h=prior.data();if(h.restoredFrom||h.requestJson!==requestJson)throw Error('이미 사용된 변경 작업 ID');return {operationId:key,revision:h.toRevision,replayed:true};}
   const day=request.day,scanned=await readDraftScope(t,day);
   return db.runTransaction(f,async tx=>{
-   const receipt=await tx.get(hr);if(receipt.exists()){const h=receipt.data();if(h.requestJson!==requestJson)throw Error('이미 사용된 변경 작업 ID');return {operationId:key,revision:h.toRevision,replayed:true};}
+   const receipt=await tx.get(hr);if(receipt.exists()){const h=receipt.data();if(h.restoredFrom||h.requestJson!==requestJson)throw Error('이미 사용된 변경 작업 ID');return {operationId:key,revision:h.toRevision,replayed:true};}
    const v=await editable(tx,rr);if(!validGuard(v)||v.scheduleRevision!==scanned.snapshot.revision||!exact(itineraryContext(v),scanned.tripContext)||!exact(itineraryContext(v),request.tripContext))throw Error('여행 또는 일정이 변경되었습니다. 다시 조회하세요.');
    scopeDay(v,day);
    const refs=scanned.snapshot.rows.map(r=>doc('trips',id(t),'schedules',id(r.id))),docs=await Promise.all(refs.map(r=>tx.get(r)));
    if(docs.some(d=>!d.exists()))throw Error('일정이 변경되었습니다.');
    const current={revision:v.scheduleRevision,day,rows:docs.map(d=>({...d.data(),id:d.id}))};
    let plan;
-   if(originalKey!==null){const o=await tx.get(historyRef(t,originalKey));if(!o.exists()||o.data().kind!=='apply')throw Error('원본 변경 이력 없음');const original=JSON.parse(o.data().planJson);if(o.data().toRevision!==current.revision)throw Error('이후 일정이 변경되어 되돌릴 수 없습니다.');plan=prepareItineraryUndo(original,current);}
+   if(originalKey!==null){const o=await tx.get(historyRef(t,originalKey));if(!o.exists()||o.data().restoredFrom||o.data().kind!=='apply')throw Error('원본 변경 이력 없음');const original=JSON.parse(o.data().planJson);if(o.data().toRevision!==current.revision)throw Error('이후 일정이 변경되어 되돌릴 수 없습니다.');plan=prepareItineraryUndo(original,current);}
    else plan=verifyItineraryChange(request.draft,current);
    if(plan.patches.length>8)throw Error('한 번에 변경할 수 있는 일정은 8개입니다. 범위를 줄이세요.');
    const planJson=payloadText(plan),history={kind:originalKey===null?'apply':'undo',day,fromRevision:v.scheduleRevision,toRevision:v.scheduleRevision+1,requestJson,planJson,originalId:originalKey??''};
