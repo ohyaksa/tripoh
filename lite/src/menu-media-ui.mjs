@@ -71,4 +71,5 @@ export function mountMedia({root,api,tripId,key,receipt=false,writable,error,act
 
  }
  d.ontoggle=()=>{if(visible())load().catch(e=>{if(visible()){out.replaceChildren();add(out,'p','이미지 화면 오류: '+(e.message||String(e)));button(out,'이미지 다시 조회',()=>load(),error,visible);}});else{seq++;out.replaceChildren();}};
+ return d;
 }

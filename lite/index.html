@@ -150,6 +150,8 @@ html[data-tripoh-theme=dark]{--to-bg-f9f9f9:#1b2835;--to-fg-171717:#edf3f9;--to-
 .ledger-guide-row{border-bottom:1px solid currentColor;padding:7px 0;overflow-wrap:anywhere}.ledger-guide-row:last-child{border-bottom:0}.ledger-guide-row strong,.ledger-guide-row small{display:block}
 .ledger-balance-row{display:flex;align-items:center;flex-wrap:wrap;gap:6px;margin:4px 0}.ledger-balance-row>span{font-weight:600}
 
+/* Compact related actions; keep 44px targets. */
+.editor-actions,.quick-travel-actions{display:flex;flex-wrap:wrap;align-items:center;gap:4px}.editor-actions>button,.quick-travel-actions>button,.quick-travel-actions>a{flex:1 1 60px;min-width:44px;min-height:44px;max-width:100%;box-sizing:border-box;white-space:normal;overflow-wrap:anywhere;font-size:.84rem;padding:5px 4px;text-align:center}.quick-travel-actions>a{display:flex;align-items:center;justify-content:center;border:1px solid var(--to-border-c4d0d8,#c4d0d8);border-radius:7px;color:var(--to-fg-245f88,#245f88)}.quick-travel-actions{margin:5px 0}.quick-travel-actions>button{margin:0}.quick-travel-actions>button[data-tone=money]{background:#047857;color:white}.editor-actions>button[type=submit]{min-width:64px}
 /* Mobile audit: keep controls and financial values within narrow/large-text layouts. */
 .ledger-heading{flex-wrap:wrap;min-width:0}
 .ledger-heading>small{flex:1 0 100%;overflow-wrap:anywhere}
