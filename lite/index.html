@@ -161,9 +161,10 @@ html[data-tripoh-theme=dark]{--to-bg-f9f9f9:#1b2835;--to-fg-171717:#edf3f9;--to-
  .ledger-bar{grid-template-columns:minmax(0,1fr) minmax(0,1fr) minmax(0,1.5fr);gap:4px}
  .ledger-bar>.ledger-track{grid-column:1/-1;grid-row:2}
  .ledger-bar>span:nth-child(3){text-align:right}
- .compact-order,.guest-menu-card .compact-order{grid-template-columns:44px minmax(0,1fr) 44px;gap:4px}
- .guest-menu-card .compact-order{grid-template-columns:minmax(0,1fr) 44px 44px}
- .compact-order>button:last-child{grid-column:1/-1;width:100%}
+ .compact-order,.guest-menu-card .compact-order{display:flex;flex-wrap:wrap;gap:4px;align-items:center}
+ .compact-order>input{flex:1 1 38px;width:38px;min-width:38px}
+ .compact-order>button{flex:0 0 44px;min-width:44px;min-height:44px}
+ .compact-order>.order-save{flex:1 0 56px;min-width:56px;width:auto;white-space:normal}
  .trip-card-bottom{flex-wrap:wrap}
  .trip-card-bottom>.trip-card-line{flex:1 0 100%}
  .trip-card-bottom>.action-row{margin-left:auto!important;max-width:100%;flex-wrap:wrap!important}
