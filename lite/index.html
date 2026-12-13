@@ -150,6 +150,25 @@ html[data-tripoh-theme=dark]{--to-bg-f9f9f9:#1b2835;--to-fg-171717:#edf3f9;--to-
 .ledger-guide-row{border-bottom:1px solid currentColor;padding:7px 0;overflow-wrap:anywhere}.ledger-guide-row:last-child{border-bottom:0}.ledger-guide-row strong,.ledger-guide-row small{display:block}
 .ledger-balance-row{display:flex;align-items:center;flex-wrap:wrap;gap:6px;margin:4px 0}.ledger-balance-row>span{font-weight:600}
 
+/* Mobile audit: keep controls and financial values within narrow/large-text layouts. */
+.ledger-heading{flex-wrap:wrap;min-width:0}
+.ledger-heading>small{flex:1 0 100%;overflow-wrap:anywhere}
+.ledger-bar>*{min-width:0;overflow-wrap:anywhere}
+.ledger-bar strong{white-space:normal}
+.group-accounting-panel :is(input:not([type=checkbox]):not([type=radio]),select,textarea),#settingsPanel :is(input:not([type=checkbox]):not([type=radio]),select,textarea){min-width:0;max-width:100%;box-sizing:border-box}
+.group-accounting-panel :is(button,p,small,summary),.check-card :is(strong,small),.guest-menu-card :is(strong,small){overflow-wrap:anywhere}
+@media(max-width:420px){
+ .ledger-bar{grid-template-columns:minmax(0,1fr) minmax(0,1fr) minmax(0,1.5fr);gap:4px}
+ .ledger-bar>.ledger-track{grid-column:1/-1;grid-row:2}
+ .ledger-bar>span:nth-child(3){text-align:right}
+ .compact-order,.guest-menu-card .compact-order{grid-template-columns:44px minmax(0,1fr) 44px;gap:4px}
+ .guest-menu-card .compact-order{grid-template-columns:minmax(0,1fr) 44px 44px}
+ .compact-order>button:last-child{grid-column:1/-1;width:100%}
+ .trip-card-bottom{flex-wrap:wrap}
+ .trip-card-bottom>.trip-card-line{flex:1 0 100%}
+ .trip-card-bottom>.action-row{margin-left:auto!important;max-width:100%;flex-wrap:wrap!important}
+ .money-summary>div,.money-summary strong{min-width:0;overflow-wrap:anywhere}
+}
 </style>
 <!-- Online entry resolves cached shared modules to fresh release URLs. Offline fallback retains its original cached graph. -->
 <script type="importmap">{"imports":{"./src/offline-view.mjs":"./src/offline-view.mjs?online=v47-0-1","./src/offline-view.mjs?online=v46-7":"./src/offline-view.mjs?online=v47-0-1","./src/offline-view.mjs?online=v46-8":"./src/offline-view.mjs?online=v47-0-1","./src/offline-store.mjs":"./src/offline-store.mjs?online=v47-0-1","./src/offline-store.mjs?online=v46-7":"./src/offline-store.mjs?online=v47-0-1","./src/offline-store.mjs?online=v46-8":"./src/offline-store.mjs?online=v47-0-1","./src/offline-policy.mjs":"./src/offline-policy.mjs?online=v47-0-1","./src/offline-policy.mjs?online=v46-7":"./src/offline-policy.mjs?online=v47-0-1","./src/offline-policy.mjs?online=v46-8":"./src/offline-policy.mjs?online=v47-0-1","./src/offline-expense-ui.mjs":"./src/offline-expense-ui.mjs?online=v47-0-1","./src/offline-expense-ui.mjs?online=v46-7":"./src/offline-expense-ui.mjs?online=v47-0-1","./src/offline-expense-ui.mjs?online=v46-8":"./src/offline-expense-ui.mjs?online=v47-0-1","./src/offline-note-ui.mjs":"./src/offline-note-ui.mjs?online=v47-0-1","./src/offline-note-ui.mjs?online=v46-7":"./src/offline-note-ui.mjs?online=v47-0-1","./src/offline-note-ui.mjs?online=v46-8":"./src/offline-note-ui.mjs?online=v47-0-1","./src/offline-queue.mjs":"./src/offline-queue.mjs?online=v47-0-1","./src/offline-queue.mjs?online=v46-7":"./src/offline-queue.mjs?online=v47-0-1","./src/offline-queue.mjs?online=v46-8":"./src/offline-queue.mjs?online=v47-0-1","./src/travel-store.mjs":"./src/travel-store.mjs?online=v47-0-1","./src/travel-store.mjs?online=v46-7":"./src/travel-store.mjs?online=v47-0-1","./src/travel-store.mjs?online=v46-8":"./src/travel-store.mjs?online=v47-0-1","./src/expense-fx.mjs":"./src/expense-fx.mjs?online=v47-0-1","./src/expense-fx.mjs?online=v46-7":"./src/expense-fx.mjs?online=v47-0-1","./src/expense-fx.mjs?online=v46-8":"./src/expense-fx.mjs?online=v47-0-1","./src/guide-notes.mjs":"./src/guide-notes.mjs?online=v47-0-1","./src/guide-notes.mjs?online=v46-7":"./src/guide-notes.mjs?online=v47-0-1","./src/guide-notes.mjs?online=v46-8":"./src/guide-notes.mjs?online=v47-0-1","./src/core.mjs":"./src/core.mjs?online=v47-0-1","./src/core.mjs?online=v46-7":"./src/core.mjs?online=v47-0-1","./src/core.mjs?online=v46-8":"./src/core.mjs?online=v47-0-1","./src/trip-watch.mjs":"./src/trip-watch.mjs?online=v47-0-1","./src/trip-watch.mjs?online=v46-7":"./src/trip-watch.mjs?online=v47-0-1","./src/trip-watch.mjs?online=v46-8":"./src/trip-watch.mjs?online=v47-0-1","./src/media-store.mjs":"./src/media-store.mjs?online=v47-0-1","./src/media-store.mjs?online=v46-7":"./src/media-store.mjs?online=v47-0-1","./src/media-store.mjs?online=v46-8":"./src/media-store.mjs?online=v47-0-1","./src/ui-icons.mjs":"./src/ui-icons.mjs?online=v47-0-1","./src/ui-icons.mjs?online=v46-7":"./src/ui-icons.mjs?online=v47-0-1","./src/ui-icons.mjs?online=v46-8":"./src/ui-icons.mjs?online=v47-0-1","./src/trip-extras.mjs":"./src/trip-extras.mjs?online=v47-0-1","./src/trip-extras.mjs?online=v46-7":"./src/trip-extras.mjs?online=v47-0-1","./src/trip-extras.mjs?online=v46-8":"./src/trip-extras.mjs?online=v47-0-1"}}</script></head><body><main>

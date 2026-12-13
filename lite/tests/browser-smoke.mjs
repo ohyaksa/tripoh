@@ -63,6 +63,15 @@ let browser;try{browser=await chromium.launch({headless:true});const page=await 
  await page.getByRole('button',{name:'지출내역',exact:true}).click();await page.locator('.expense-card summary').first().click();await page.getByRole('button',{name:'지출 수정',exact:true}).click();const amount=page.locator('input[name=amount]');await amount.fill('3500');await page.setViewportSize({width:360,height:640});await amount.evaluate(e=>e.scrollIntoView({block:'center',behavior:'instant'}));assert.equal(await page.locator('.trip-editor .editor-actions button[type=submit]').evaluate(e=>{const b=e.getBoundingClientRect(),nav=document.querySelector('.focus-tabs').getBoundingClientRect();return b.top>=0&&b.bottom<=nav.top&&e.contains(document.elementFromPoint(b.left+b.width/2,b.top+b.height/2));}),true);await page.setViewportSize({width:390,height:844});await page.evaluate(()=>globalThis.__fixtureChange());await page.getByText(/서버에서 변경된 기록이 있습니다/).waitFor();assert.equal(await amount.inputValue(),'3500');
  await page.getByRole('button',{name:'저장',exact:true}).click();await page.locator('.trip-editor .editor-status').getByText(/서버 변경이 감지되었습니다/).waitFor();
  page.once('dialog',d=>d.accept());await page.getByRole('button',{name:'변경 내용 새로고침'}).click();await page.getByRole('button',{name:'통계·정산',exact:true}).click();await page.getByRole('button',{name:/실제 4,000원/}).waitFor();await page.getByRole('button',{name:'지출내역',exact:true}).click();assert.equal(await page.locator('input[name=amount]').count(),0);
+ // Audit all four primary sections on a narrow viewport with the largest text setting.
+ await page.setViewportSize({width:320,height:700});await page.evaluate(()=>document.documentElement.dataset.tripohFont='xlarge');
+ for(const [label,key] of [['일정·지도','schedule'],['가계부','ledger'],['준비·차량','extras'],['주문','orders']]){
+  await page.locator('.focus-tabs button').filter({hasText:label}).click();assert.equal(await page.locator('[data-view='+key+']').isVisible(),true);
+  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),true,'narrow screen overflow: '+key);
+ }
+ await page.locator('.focus-tabs button').filter({hasText:'가계부'}).click();await page.getByRole('button',{name:'통계·정산',exact:true}).click();
+ await page.locator('.ledger-bar').first().waitFor();assert.equal(await page.locator('.ledger-bar').evaluateAll(rows=>rows.every(e=>{const r=e.getBoundingClientRect();return [...e.children].every(c=>{const b=c.getBoundingClientRect();return b.left>=r.left-1&&b.right<=r.right+1;});})),true);
+ await page.getByRole('button',{name:'지출내역',exact:true}).click();await page.evaluate(()=>document.documentElement.dataset.tripohFont='normal');await page.setViewportSize({width:390,height:844});
  // Test the real focused page's lowest receipt control against the fixed nav before leaving.
  await page.locator('.expense-card').last().evaluate(e=>e.open=true);const lastReceipt=page.locator('[data-view=ledger] summary').filter({hasText:'영수증 (최대 3장)'}).last();
  await lastReceipt.evaluate(e=>e.scrollIntoView({block:'end',behavior:'instant'}));
