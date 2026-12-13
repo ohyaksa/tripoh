@@ -17,8 +17,8 @@ export function planItinerary({rows,order,mode='slots',offset=0,selected=[],star
  const chosen=new Set(selected);
  const anchorIndexes=original.map((r,i)=>protectedRow(r)?i:-1).filter(i=>i>=0);
  const legMap=new Map();
- for(const l of legs){if(!byId.has(l.from)||!byId.has(l.to)||!valid(l.minutes)||l.from===l.to)throw Error('이동시간 확인');const key=JSON.stringify([l.from,l.to]);if(legMap.has(key))throw Error('이동시간 중복');legMap.set(key,l);}
- const leg=(a,b)=>{const custom=legMap.get(JSON.stringify([a.id,b.id]));if(custom)return {minutes:custom.minutes,source:custom.source??'user'};if(oldIndex.get(b.id)===oldIndex.get(a.id)+1&&valid(a.manualMins))return {minutes:a.manualMins,source:'existing-pair'};return null;};
+ for(const l of legs){if(!byId.has(l.from)||!byId.has(l.to)||(l.minutes!==null&&!valid(l.minutes))||l.from===l.to)throw Error('이동시간 확인');const key=JSON.stringify([l.from,l.to]);if(legMap.has(key))throw Error('이동시간 중복');legMap.set(key,l);}
+ const leg=(a,b)=>{const custom=legMap.get(JSON.stringify([a.id,b.id]));if(custom)return custom.minutes===null?null:{minutes:custom.minutes,source:custom.source??'user'};if(oldIndex.get(b.id)===oldIndex.get(a.id)+1&&valid(a.manualMins))return {minutes:a.manualMins,source:'existing-pair'};return null;};
  for(let i=0;i<ids.length;i++){const r=byId.get(ids[i]),old=oldIndex.get(r.id);
  if(protectedRow(r)&&old!==i||anchorIndexes.some(j=>(old<j)!==(i<j)))out('protected-order',r.id,'고정·완료 일정을 넘겨 이동할 수 없습니다.');
  if(mode==='shift'&&old!==i)out('shift-order',r.id,'시간 조정에서는 순서 변경을 함께 적용하지 않습니다.');

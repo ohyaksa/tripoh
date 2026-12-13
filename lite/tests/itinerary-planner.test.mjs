@@ -12,3 +12,5 @@ test('invalid requests rejected',()=>{assert.throws(()=>planItinerary({rows,orde
 test('all untimed cannot be applied',()=>{assert.equal(planItinerary({rows:[{id:'u',day:1,time:''}]}).ok,false);});
 
 test('missing last stay cannot be certified in slot or shift mode',()=>{const v=planItinerary({rows:[{id:'a',day:1,time:'23:45'}]});assert.equal(v.ok,false);assert.ok(v.problems.some(p=>p.kind==='unknown-duration'));});
+
+test('explicitly cleared same-pair duration remains unknown instead of silently restoring the old value',()=>{const v=planItinerary({rows,mode:'duration',legs:[{from:'a',to:'b',minutes:null}]});assert.equal(v.ok,false);assert.equal(v.rows[1].time,null);});
