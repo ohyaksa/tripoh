@@ -624,7 +624,16 @@ try{
   await setDoc(p(t,'expenses','linked'),expense);
   await setDoc(p(t,'accountingClassifications','linked'),{sourceId:'linked',kind:'commonFund',payerId:'master',beneficiaryId:''});
   for(const [key,memberId] of [['m',m],['x','master']])await setDoc(p(t,'accountingTransfers',key),{kind:'contribution',memberId,recipientId:'',date:'2027-04-01',amount:5000,recordedBy:'master',archived:false});
+  const photo={image:'data:image/webp;base64,YQ==',width:600,height:500};
+  await setDoc(p(t,'schedules','a','photos','1'),{...photo,savedAt:serverTimestamp()});
+  await setDoc(p(t,'menus','a'),{open:true});await setDoc(p(t,'menus','a','items','item1'),{name:'가상 메뉴',price:1500,enabled:true});
+  await setDoc(doc(member,'trips',t,'menus','a','items','item1','orders',m),{qty:2,name:memberData.name});
+  await updateDoc(p(t,'menus','a'),{open:false});
   await travel.activateScheduleGuard(t);
+  // The legacy client has no revision bump; direct writes must fail after opt-in.
+  await assertFails(updateDoc(p(t,'schedules','a'),{time:'09:15'}));
+  await assertFails(setDoc(p(t,'schedules','legacy-new'),s));
+  await assertFails(updateDoc(p(t),{scheduleRevision:firestore.deleteField()}));
   const snap=await travel.getItinerarySnapshot(t,1),request={tripContext:snap.tripContext,draft:prepareItineraryChange(snap.snapshot,{mode:'slots',order:['b','a','c'],legs:[{from:'b',to:'a',minutes:20},{from:'a',to:'c',minutes:30}]})};
   await travel.applyItineraryChange(t,'apply-combined',request);await travel.undoItineraryChange(t,'undo-combined','apply-combined',request.tripContext,1);
   const checkCopy=async(id,base)=>{
@@ -632,6 +641,7 @@ try{
    await restore.restore(archive,groupA,id,'RESTORE_NEW_TRIP');
    for(const key of ['a','b','c'])assert.deepEqual((await getDoc(p(id,'schedules',key))).data(),(await getDoc(p(t,'schedules',key))).data());
    for(const path of [['expenses','linked'],['accountingClassifications','linked'],['accountingTransfers','m'],['accountingTransfers','x'],['accounting','settings']])assert.deepEqual((await getDoc(p(id,...path))).data(),(await getDoc(p(t,...path))).data());
+   for(const path of [['schedules','a','photos','1'],['menus','a'],['menus','a','items','item1'],['menus','a','items','item1','orders',m]])assert.deepEqual((await getDoc(p(id,...path))).data(),(await getDoc(p(t,...path))).data());
    for(const key of ['apply-combined','undo-combined'])assert.deepEqual((await getDoc(p(id,'itineraryChanges',key))).data(),{...(await getDoc(p(t,'itineraryChanges',key))).data(),restoredFrom:t});
    assert.equal(Object.hasOwn((await getDoc(p(id))).data(),'scheduleRevision'),false);
    const reexport=await backup.exportTrip(id,{full:true});assert.equal(reexport.schema,5);assert.equal(reexport.baseSchema,base);
@@ -641,7 +651,15 @@ try{
   await assert.rejects(()=>travel.applyItineraryChange('v5-combined-active','apply-combined',request));
   await assert.rejects(()=>travel.undoItineraryChange('v5-combined-active','another-undo','apply-combined',request.tripContext,1));
   assert.equal((await getDoc(p('v5-combined-active'))).data().scheduleRevision,0);
-  const token=await account.beginFinalization(t);await account.confirmFinalization(t,token,'CONFIRM_GROUP_SETTLEMENT');
+  const token=await account.beginFinalization(t);
+  // Existing contract: accounting checks freeze financial facts, not schedule clocks.
+  await assertFails(updateDoc(p(t,'expenses','linked'),{amount:1}));
+  await travel.saveSchedule(t,{...(await getDoc(p(t,'schedules','b'))).data(),time:'10:05'},'b');
+  const initialClosed=await account.confirmFinalization(t,token,'CONFIRM_GROUP_SETTLEMENT');
+  const frozen=(await getDoc(p(t,'accounting','closure'))).data();
+  await travel.saveSchedule(t,{...(await getDoc(p(t,'schedules','b'))).data(),time:'10:00'},'b');
+  assert.deepEqual((await getDoc(p(t,'accounting','closure'))).data(),frozen);
+  assert.equal(initialClosed.common,10000);
   await account.reopenFinalization(t,token,'통합 시험 정정','REOPEN_GROUP_SETTLEMENT');
   const account2=createGroupAccountingStore({...options,randomId:()=> 'v5-combined-check-2'});
   const next=await account2.beginFinalization(t);await account2.confirmFinalization(t,next,'CONFIRM_GROUP_SETTLEMENT');
@@ -651,5 +669,9 @@ try{
   assert.deepEqual((await getDoc(p(id,'accountingClosureHistory',token))).data(),(await getDoc(p(t,'accountingClosureHistory',token))).data());
   await assertFails(updateDoc(p(id,'expenses','linked'),{amount:1}));
   await assertFails(deleteDoc(p(id,'accountingClosureHistory',token)));
+  await travel.setCompleted(id,true);
+  await assert.rejects(()=>travel.activateScheduleGuard(id));
+  await assert.rejects(()=>travel.saveSchedule(id,s,'a'));
+  assert.deepEqual((await getDoc(p(id,'accounting','closure'))).data(),(await getDoc(p(t,'accounting','closure'))).data());
  });
 }finally{await env.cleanup();}
