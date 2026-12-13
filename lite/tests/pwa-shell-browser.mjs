@@ -29,6 +29,12 @@ try{
  await page.goto(url+'index.html');
  await page.waitForFunction(()=>document.querySelector('#pwaState').textContent.includes('기본 오프라인 화면 준비 완료'));
  assert.match(await page.locator('#pwaState').textContent(),/여행별 자료 준비 필요/);
+ // Simulate a previous worker serving an incompatible cached queue during an online upgrade.
+ await page.evaluate(async()=>{const c=await caches.open('tripoh-pwa-shell:/lite/:v47-fx3');await c.put(new URL('./src/offline-queue.mjs',location.href),new Response('export const staleQueue=true;', {headers:{'Content-Type':'text/javascript'}}));});
+ await page.reload();
+ assert.equal(await page.locator('.version').textContent(),'V47.0.1');
+ const onlineQueue=await page.evaluate(async()=>{const q=await import('./src/offline-queue.mjs');const old=await import('./src/offline-queue.mjs?online=v46-7');const c=await caches.open('tripoh-pwa-shell:/lite/:v47-fx3');const key=new URL('./src/offline-queue.mjs',location.href);const stale=await (await c.match(key)).text();const fresh=await fetch(new URL('./src/offline-queue.mjs?online=v47-0-1',location.href),{cache:'reload'});if(!fresh.ok)throw Error('queue restore');await c.put(key,fresh);return {fresh:typeof q.countPendingTripExpenses==='function',same:q===old,stale:stale.includes('staleQueue')};});
+ assert.deepEqual(onlineQueue,{fresh:true,same:true,stale:true});
  await page.evaluate(()=>fetch('./private-data'));
  const branding=await page.evaluate(async()=>{const m=await (await fetch('./manifest.webmanifest')).json();const sizes=await Promise.all(m.icons.map(i=>new Promise((resolve,reject)=>{const img=new Image();img.onload=()=>resolve([img.naturalWidth,img.naturalHeight]);img.onerror=reject;img.src=i.src;})));return {name:m.name,start:m.start_url,sizes,description:document.querySelector('meta[property="og:description"]').content,brands:document.querySelectorAll('.tripoh-brand').length};});
  assert.deepEqual(branding,{name:'TripOh',start:'./index.html',sizes:[[192,192],[512,512],[512,512]],description:'소중한 사람들을 위한 작은 여행 선물.',brands:2});
