@@ -753,6 +753,21 @@ service cloud.firestore {
     return expense.get('archived',false)==false
       && ((master() && editableTrip(tripId)) || ownAllowedExpense(tripId,expense));
    }
+   // Immutable master-only operation receipts. Rules enforce revision pairing, not client-side itinerary math.
+   match /itineraryChanges/{operationId} {
+    allow get,list: if master();
+    allow create: if master() && idOk(operationId) && scheduleWriteGuard(tripId)
+     && request.resource.data.keys().hasAll(['kind','day','fromRevision','toRevision','requestJson','planJson','originalId'])
+     && request.resource.data.keys().hasOnly(['kind','day','fromRevision','toRevision','requestJson','planJson','originalId'])
+     && request.resource.data.day is int && request.resource.data.day>=1 && request.resource.data.day<=366
+     && request.resource.data.fromRevision is int && request.resource.data.fromRevision==get(tripPath(tripId)).data.scheduleRevision
+     && request.resource.data.toRevision is int && request.resource.data.toRevision==getAfter(tripPath(tripId)).data.scheduleRevision
+     && request.resource.data.toRevision==request.resource.data.fromRevision+1
+     && textOk(request.resource.data.requestJson,400000) && textOk(request.resource.data.planJson,400000)
+     && ((request.resource.data.kind=='apply' && request.resource.data.originalId=='') || (request.resource.data.kind=='undo' && idOk(request.resource.data.originalId) && request.resource.data.originalId!=operationId
+       && get(/databases/$(database)/documents/trips/$(tripId)/itineraryChanges/$(request.resource.data.originalId)).data.kind=='apply'
+       && get(/databases/$(database)/documents/trips/$(tripId)/itineraryChanges/$(request.resource.data.originalId)).data.toRevision==request.resource.data.fromRevision));
+   }
    match /schedules/{scheduleId} {
     allow get,list: if tripAccess(tripId);
     allow create: if master() && (scheduleWriteGuard(tripId) || newEditableTrip(tripId) || restoreOpen(tripId)) && idOk(scheduleId) && scheduleShape(request.resource.data);

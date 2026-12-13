@@ -1,6 +1,7 @@
 import {fxMatchesAmount,normalizeExpenseFx,reviseFx} from './expense-fx.mjs';
 import {memberGroups} from './core.mjs';
 import {watchTripCore} from './trip-watch.mjs';
+import {verifyItineraryChange,prepareItineraryUndo} from './itinerary-commit-contract.mjs';
 // V26: authenticated, server-read trip repository. No fallback to local demo data.
 // Session checks improve UX; Firestore Rules are the security boundary.
 const id=x=>{if(typeof x!=='string'||!/^[-_a-zA-Z0-9]{1,128}$/.test(x))throw Error('잘못된 자료 ID');return x;};
@@ -58,7 +59,44 @@ export function createTravelStore({db,f,session,randomId}){
  const editable=async(tx,r)=>{const s=await tx.get(r);if(!s.exists()||s.data().archived===true||s.data().status==='여행완료')throw Error('수정 가능한 여행이 아닙니다.');return s.data();};
  const bump=(tx,r,v)=>{if(Object.hasOwn(v,'scheduleRevision')){if(!Number.isSafeInteger(v.scheduleRevision)||v.scheduleRevision<0||v.scheduleRevision>=Number.MAX_SAFE_INTEGER-1)throw Error('일정 변경번호 확인');tx.update(r,{scheduleRevision:v.scheduleRevision+1});}};
  const scheduleMutation=async(t,fn)=>{const r=doc('trips',id(t));return db.runTransaction(f,async tx=>{const v=await editable(tx,r);const result=await fn(tx,v);bump(tx,r,v);return result;});};
+ const itineraryContext=v=>({start:v.start,end:v.end,status:v.status,archived:v.archived===true,shareEpoch:v.shareEpoch??0,groupId:v.groupId});
+ const exact=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
+ const validGuard=v=>Number.isSafeInteger(v.scheduleRevision)&&v.scheduleRevision>=0&&v.scheduleRevision<Number.MAX_SAFE_INTEGER-1;
+ const payloadText=v=>{const s=JSON.stringify(v);if(new TextEncoder().encode(s).length>400000)throw Error('일정 변경 이력 크기 초과');return s;};
+ const scopeDay=(v,day)=>{const count=(Date.parse(v.end+'T00:00:00Z')-Date.parse(v.start+'T00:00:00Z'))/86400000+1;if(!Number.isInteger(day)||day<1||day>366||day>count||!Number.isFinite(count))throw Error('여행 일차 확인');};
+ const itineraryRows=async(t,day)=>list(db.query(col('trips',id(t),'schedules'),db.where('day','==',day)));
+ const historyRef=(t,k)=>doc('trips',id(t),'itineraryChanges',id(k));
+ const readDraftScope=async(t,day)=>{const v=await parent(t);if(!validGuard(v)||v.archived===true||v.status==='여행완료')throw Error('일정 변경 기능을 활성화한 여행만 가능합니다.');scopeDay(v,day);const rows=await itineraryRows(t,day),after=await parent(t);if(v.scheduleRevision!==after.scheduleRevision||!exact(itineraryContext(v),itineraryContext(after)))throw Error('일정이 변경되었습니다. 다시 조회하세요.');if(rows.length>100)throw Error('한 일차 일정 100개 초과');return {tripContext:itineraryContext(v),snapshot:{revision:v.scheduleRevision,day,rows}};};
+ // One transaction: compare the revision guarding every schedule write, read exact known rows,
+ // then apply minimal patches, advance revision and create an immutable operation receipt.
+ const commitPlan=async(t,key,request,{originalKey=null}={})=>{
+  await master();const hr=historyRef(t,key),rr=doc('trips',id(t)),requestJson=payloadText(request);
+  const prior=await db.getDocFromServer(hr);
+  if(prior.exists()){const h=prior.data();if(h.requestJson!==requestJson)throw Error('이미 사용된 변경 작업 ID');return {operationId:key,revision:h.toRevision,replayed:true};}
+  const day=request.day,scanned=await readDraftScope(t,day);
+  return db.runTransaction(f,async tx=>{
+   const receipt=await tx.get(hr);if(receipt.exists()){const h=receipt.data();if(h.requestJson!==requestJson)throw Error('이미 사용된 변경 작업 ID');return {operationId:key,revision:h.toRevision,replayed:true};}
+   const v=await editable(tx,rr);if(!validGuard(v)||v.scheduleRevision!==scanned.snapshot.revision||!exact(itineraryContext(v),scanned.tripContext)||!exact(itineraryContext(v),request.tripContext))throw Error('여행 또는 일정이 변경되었습니다. 다시 조회하세요.');
+   scopeDay(v,day);
+   const refs=scanned.snapshot.rows.map(r=>doc('trips',id(t),'schedules',id(r.id))),docs=await Promise.all(refs.map(r=>tx.get(r)));
+   if(docs.some(d=>!d.exists()))throw Error('일정이 변경되었습니다.');
+   const current={revision:v.scheduleRevision,day,rows:docs.map(d=>({...d.data(),id:d.id}))};
+   let plan;
+   if(originalKey!==null){const o=await tx.get(historyRef(t,originalKey));if(!o.exists()||o.data().kind!=='apply')throw Error('원본 변경 이력 없음');const original=JSON.parse(o.data().planJson);if(o.data().toRevision!==current.revision)throw Error('이후 일정이 변경되어 되돌릴 수 없습니다.');plan=prepareItineraryUndo(original,current);}
+   else plan=verifyItineraryChange(request.draft,current);
+   if(plan.patches.length>8)throw Error('한 번에 변경할 수 있는 일정은 8개입니다. 범위를 줄이세요.');
+   const planJson=payloadText(plan),history={kind:originalKey===null?'apply':'undo',day,fromRevision:v.scheduleRevision,toRevision:v.scheduleRevision+1,requestJson,planJson,originalId:originalKey??''};
+   if(new TextEncoder().encode(requestJson+planJson).length>800000)throw Error('일정 변경 이력 크기 초과');
+   for(const x of plan.patches)tx.update(doc('trips',id(t),'schedules',id(x.id)),x.fields);
+   bump(tx,rr,v);tx.set(hr,history);return {operationId:key,revision:history.toRevision,replayed:false};
+  });
+ };
  return {
+  // Isolated APIs; not wired to UI before backup/restore and release approval.
+  async getItinerarySnapshot(t,day){await master();return readDraftScope(t,day);},
+  async applyItineraryChange(t,key,{tripContext,draft}){return commitPlan(t,key,{kind:'apply',day:draft.before.day,tripContext,draft});},
+  async undoItineraryChange(t,key,originalId,tripContext,day){id(originalId);if(key===originalId)throw Error('새 되돌리기 작업 ID 필요');return commitPlan(t,key,{kind:'undo',day,tripContext,originalId},{originalKey:originalId});},
+  async listItineraryChanges(t){await master();return list(col('trips',id(t),'itineraryChanges'));},
   // Isolated opt-in activation; no UI calls this yet.
   async activateScheduleGuard(t){await master();const r=doc('trips',id(t));return db.runTransaction(f,async tx=>{const v=await editable(tx,r);if(Object.hasOwn(v,'scheduleRevision'))return v.scheduleRevision;tx.update(r,{scheduleRevision:0});return 0;});},
   watchCore(t,baseline,onChange,onError){return watchTripCore({db,f,t:id(t),baseline,onChange,onError});},

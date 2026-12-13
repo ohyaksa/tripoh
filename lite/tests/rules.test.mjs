@@ -8,6 +8,7 @@ import * as firestore from 'firebase/firestore';
 import {createShareStore} from '../src/share-store.mjs';
 import {createGuideNotes} from '../src/guide-notes.mjs';
 import {createTravelStore} from '../src/travel-store.mjs';
+import {prepareItineraryChange} from '../src/itinerary-commit-contract.mjs';
 import {createBackupStore} from '../src/backup-store.mjs';
 import {createFullRestoreStore} from '../src/restore-store.mjs';
 import {createTripExtras} from '../src/trip-extras.mjs';
@@ -69,6 +70,19 @@ try{
  await st.saveSchedule('guard-fixture',{...s,time:'11:00'});assert.equal(await rev(),2);await st.setScheduleDone('guard-fixture','s2',true);assert.equal(await rev(),3);await st.archiveRecord('guard-fixture','s2','schedules',true);assert.equal(await rev(),4);
  const b=writeBatch(master);b.update(root,{scheduleRevision:5});b.update(sr,{durationMinutes:1441});await assertFails(b.commit());assert.equal(await rev(),4);
  await st.setCompleted('guard-fixture',true);await assert.rejects(()=>st.saveSchedule('guard-fixture',s,'s1'));assert.equal(await rev(),4);
+ });
+ await test('guarded itinerary apply receipt, replay, concurrent insert rejection and undo are atomic',async()=>{
+ const t={groupId:groupA,name:'atomic fixture',region:'',scope:'domestic',area:'',country:'',start:'2027-04-01',end:'2027-04-03',people:2,status:'계획중'},s={day:1,time:'09:00',place:'A',category:'식당',budgetCategory:'식당',budget:0,address:'',phone:'',lat:null,lng:null,memo:'',expenseMemo:'',done:false,durationMinutes:30,manualMins:10};
+ const root=doc(master,'trips','atomic-fixture'),sr=k=>doc(master,'trips','atomic-fixture','schedules',k),hr=k=>doc(master,'trips','atomic-fixture','itineraryChanges',k);
+ await setDoc(root,t);await setDoc(sr('a'),s);await setDoc(sr('b'),{...s,time:'10:00',place:'B',manualMins:15});await setDoc(sr('c'),{...s,time:'12:00',place:'C',timeFixed:true,manualMins:null});
+ const st=createTravelStore({db:firestore,f:master,session:async()=>({role:'master'}),randomId:()=> 'new'});await st.activateScheduleGuard('atomic-fixture');
+ const opts={mode:'slots',order:['b','a','c'],legs:[{from:'b',to:'a',minutes:20},{from:'a',to:'c',minutes:30}]};
+ const make=async()=>{const v=await st.getItinerarySnapshot('atomic-fixture',1);return {tripContext:v.tripContext,draft:prepareItineraryChange(v.snapshot,opts)};};
+ const old=await make();await st.saveSchedule('atomic-fixture',{...s,day:2,time:'11:00'});await assert.rejects(()=>st.applyItineraryChange('atomic-fixture','stale',old));assert.equal((await getDoc(hr('stale'))).exists(),false);
+ const current=await make();const applied=await st.applyItineraryChange('atomic-fixture','apply1',current);assert.equal(applied.revision,2);assert.equal((await getDoc(sr('a'))).data().time,'10:00');assert.equal((await getDoc(sr('b'))).data().time,'09:00');assert.equal((await getDoc(sr('c'))).data().time,'12:00');assert.equal((await getDoc(sr('a'))).data().manualMins,null);
+ assert.equal((await st.applyItineraryChange('atomic-fixture','apply1',current)).replayed,true);await assert.rejects(()=>st.applyItineraryChange('atomic-fixture','apply1',old));await assertFails(updateDoc(hr('apply1'),{kind:'undo'}));await assertFails(deleteDoc(hr('apply1')));await assertFails(getDoc(doc(member,'trips','atomic-fixture','itineraryChanges','apply1')));
+ const undo=await st.undoItineraryChange('atomic-fixture','undo1','apply1',current.tripContext,1);assert.equal(undo.revision,3);assert.equal((await getDoc(sr('a'))).data().time,'09:00');assert.equal((await getDoc(sr('a'))).data().manualMins,10);assert.equal((await st.undoItineraryChange('atomic-fixture','undo1','apply1',current.tripContext,1)).replayed,true);await assert.rejects(()=>st.undoItineraryChange('atomic-fixture','undo2','apply1',current.tripContext,1));
+ assert.equal((await getDoc(root)).data().scheduleRevision,3);
  });
  await test('V26 여행 그룹 분리와 연결 일정 지출 권한',async()=>{
   const t={groupId:groupA,name:'가상 여행',region:'지역',scope:'domestic',area:'',country:'대한민국',start:'2027-04-01',end:'2027-04-03',people:3,status:'계획중'};
