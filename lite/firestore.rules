@@ -318,7 +318,7 @@ service cloud.firestore {
   }
   match /trips/{tripId} {
    allow get,list: if master() || (google() && groupMember(resource.data.groupId));
-   allow create: if master() && idOk(tripId) && tripShape(request.resource.data) && !request.resource.data.keys().hasAny(['scheduleRevision']) && tripEpoch(request.resource.data)==0 && ((!exists(restorePath(tripId)) && request.resource.data.get('archived',false)==false && request.resource.data.status!='여행완료') || restoreRoot(tripId,request.resource.data));
+   allow create: if master() && idOk(tripId) && tripShape(request.resource.data) && tripEpoch(request.resource.data)==0 && ((!exists(restorePath(tripId)) && request.resource.data.get('archived',false)==false && request.resource.data.status!='여행완료' && request.resource.data.get('scheduleRevision',0)==0) || (!request.resource.data.keys().hasAny(['scheduleRevision']) && restoreRoot(tripId,request.resource.data)));
    allow update: if master() && tripShape(request.resource.data) && request.resource.data.groupId == resource.data.groupId && validTripArchive(request.resource.data,resource.data) && validTripStatus(request.resource.data,resource.data) && revisionUpdate(request.resource.data,resource.data) && acTripChange(tripId,resource.data,request.resource.data);
    // Whole-trip removal and cross-group transfer intentionally denied until explicit safe cascade design.
    function ownsTripIdentity(t,m) {

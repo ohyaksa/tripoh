@@ -61,6 +61,27 @@ try{
  });
 
  await test('legacy inventory is master-only and direct revocation preserves trip records',async()=>{const legacy='9'.repeat(48),ref=doc(master,'sharedTrips',legacy);await assertSucceeds(setDoc(ref,share));const store=createShareStore({db:firestore,f:master,session:async()=>({role:'master'}),randomId:()=>legacy});const result=await store.listLegacyShares();assert.ok(result.rows.some(r=>r.token===legacy&&r.active));assert.equal(result.truncated,false);for(const f of [member,guest,outsider])await assertFails(getDocs(query(collection(f,'sharedTrips'),where('schema','==',1),firestore.limit(101))));await assertFails(getDocs(collection(master,'sharedTrips')));await store.revoke(legacy);assert.ok(!(await store.listLegacyShares()).rows.some(r=>r.token===legacy));await assertFails(getDoc(doc(guest,'sharedTrips',legacy)));assert.equal((await getDoc(doc(master,'trips','private'))).data().secret,'private');});
+ await test('TO-DEC-008-001 B: new trips start guarded, legacy trips opt in, stale activation is rejected',async()=>{
+  const t={groupId:groupA,name:'new guard fixture',region:'',scope:'domestic',area:'',country:'',start:'2027-04-01',end:'2027-04-02',people:2,status:'계획중'};
+  const s={day:1,time:'09:00',place:'A',category:'식당',budgetCategory:'식당',budget:0,address:'',phone:'',lat:null,lng:null,memo:'',expenseMemo:'',done:false};
+  const session=async()=>({role:'master',uid:'master-uid'}),st=createTravelStore({db:firestore,f:master,session,randomId:()=> 'b-new-trip'});
+  const id=await st.createTrip(t),root=doc(master,'trips',id);assert.equal((await getDoc(root)).data().scheduleRevision,0);
+  await assertFails(setDoc(doc(master,'trips','b-invalid-revision'),{...t,scheduleRevision:1}));
+  await assertFails(setDoc(doc(member,'trips','b-member-trip'),{...t,scheduleRevision:0}));
+  await assertFails(setDoc(doc(master,'trips',id,'schedules','legacy'),s));
+  await st.saveSchedule(id,s);assert.equal((await getDoc(root)).data().scheduleRevision,1);
+  const legacy=doc(master,'trips','b-legacy-trip');await setDoc(legacy,t);
+  await assertSucceeds(setDoc(doc(master,'trips','b-legacy-trip','schedules','old'),s));
+  await updateDoc(legacy,{name:'changed'});
+  await assert.rejects(()=>st.activateScheduleGuard('b-legacy-trip',{expectedRoot:t}),/변경/);
+  assert.equal(Object.hasOwn((await getDoc(legacy)).data(),'scheduleRevision'),false);
+  await assert.rejects(()=>st.activateScheduleGuard('b-legacy-trip',{active:()=>false}));
+  assert.equal(await st.activateScheduleGuard('b-legacy-trip',{expectedRoot:{...t,name:'changed'}}),0);
+  assert.equal(await st.activateScheduleGuard('b-legacy-trip'),0);
+  await assertFails(updateDoc(doc(master,'trips','b-legacy-trip','schedules','old'),{time:'10:00'}));
+  const archive=await createBackupStore({db:firestore,f:master,session}).exportTrip(id,{full:true});
+  assert.equal(archive.schema,5);assert.equal(archive.baseSchema,2);
+ });
  await test('isolated itinerary guard activates explicitly and covers normal schedule writes',async()=>{
  const t={groupId:groupA,name:'guard fixture',region:'',scope:'domestic',area:'',country:'',start:'2027-04-01',end:'2027-04-03',people:2,status:'계획중'},s={day:1,time:'09:00',place:'A',category:'식당',budgetCategory:'식당',budget:0,address:'',phone:'',lat:null,lng:null,memo:'',expenseMemo:'',done:false};
  const root=doc(master,'trips','guard-fixture'),sr=doc(master,'trips','guard-fixture','schedules','s1'),rev=async()=> (await getDoc(root)).data().scheduleRevision;
