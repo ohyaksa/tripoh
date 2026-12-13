@@ -63,7 +63,7 @@ export function createTravelStore({db,f,session,randomId}){
  const validGuard=v=>Number.isSafeInteger(v.scheduleRevision)&&v.scheduleRevision>=0&&v.scheduleRevision<Number.MAX_SAFE_INTEGER-1;
  const payloadText=v=>{const s=JSON.stringify(v);if(new TextEncoder().encode(s).length>400000)throw Error('일정 변경 이력 크기 초과');return s;};
  const scopeDay=(v,day)=>{const count=(Date.parse(v.end+'T00:00:00Z')-Date.parse(v.start+'T00:00:00Z'))/86400000+1;if(!Number.isInteger(day)||day<1||day>366||day>count||!Number.isFinite(count))throw Error('여행 일차 확인');};
- const itineraryRows=async(t,day)=>list(db.query(col('trips',id(t),'schedules'),db.where('day','==',day)));
+ const itineraryRows=async(t,day)=>list(db.query(col('trips',id(t),'schedules'),db.where('day','==',day),db.limit(101)));
  const historyRef=(t,k)=>doc('trips',id(t),'itineraryChanges',id(k));
  const readDraftScope=async(t,day)=>{const v=await parent(t);if(!validGuard(v)||v.archived===true||v.status==='여행완료')throw Error('일정 변경 기능을 활성화한 여행만 가능합니다.');scopeDay(v,day);const rows=await itineraryRows(t,day),after=await parent(t);if(v.scheduleRevision!==after.scheduleRevision||!exact(itineraryContext(v),itineraryContext(after)))throw Error('일정이 변경되었습니다. 다시 조회하세요.');if(rows.length>100)throw Error('한 일차 일정 100개 초과');return {tripContext:itineraryContext(v),snapshot:{revision:v.scheduleRevision,day,rows}};};
  // One transaction: compare the revision guarding every schedule write, read exact known rows,
@@ -95,7 +95,7 @@ export function createTravelStore({db,f,session,randomId}){
   async getItinerarySnapshot(t,day){await master();return readDraftScope(t,day);},
   async applyItineraryChange(t,key,{tripContext,draft}){return commitPlan(t,key,{kind:'apply',day:draft.before.day,tripContext,draft});},
   async undoItineraryChange(t,key,originalId,tripContext,day){id(originalId);if(key===originalId)throw Error('새 되돌리기 작업 ID 필요');return commitPlan(t,key,{kind:'undo',day,tripContext,originalId},{originalKey:originalId});},
-  async listItineraryChanges(t){await master();return list(col('trips',id(t),'itineraryChanges'));},
+  async listItineraryChanges(t,{before=null}={}){await master();const parts=[db.orderBy('toRevision','desc'),db.orderBy(db.documentId(),'desc')];if(before){if(!Number.isSafeInteger(before.toRevision)||before.toRevision<1)throw Error('이력 범위 확인');parts.push(db.startAfter(before.toRevision,id(before.id)));}return list(db.query(col('trips',id(t),'itineraryChanges'),...parts,db.limit(30)));},
   // Isolated opt-in activation; no UI calls this yet.
   async activateScheduleGuard(t,{expectedRoot=null,active=()=>true}={}){const user=await master();const r=doc('trips',id(t));const canonical=v=>JSON.stringify(Object.fromEntries(Object.keys(v).sort().map(k=>[k,v[k]])));return db.runTransaction(f,async tx=>{if(!active()||(await master()).uid!==user.uid)throw Error('현재 이용 범위 확인');const v=await editable(tx,r);if(Object.hasOwn(v,'scheduleRevision')){if(!validGuard(v))throw Error('일정 변경번호 확인');return v.scheduleRevision;}if(expectedRoot&&canonical(v)!==canonical(expectedRoot))throw Error('백업 이후 여행 정보가 변경되었습니다. 다시 백업하세요.');if(!active())throw Error('현재 이용 범위 확인');tx.update(r,{scheduleRevision:0});return 0;});},
   watchCore(t,baseline,onChange,onError){return watchTripCore({db,f,t:id(t),baseline,onChange,onError});},

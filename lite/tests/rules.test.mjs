@@ -695,4 +695,9 @@ try{
   await assert.rejects(()=>travel.saveSchedule(id,s,'a'));
   assert.deepEqual((await getDoc(p(id,'accounting','closure'))).data(),(await getDoc(p(t,'accounting','closure'))).data());
  });
+ await test('itinerary history page reads are bounded and stable for duplicate restored revisions',async()=>{
+ const t='history-page-fixture',session=async()=>({role:'master',uid:'master-uid'}),st=createTravelStore({db:firestore,f:master,session,randomId:()=> 'x'});
+ await env.withSecurityRulesDisabled(async ctx=>{const f=ctx.firestore(),batch=writeBatch(f);for(let n=0;n<35;n++)batch.set(doc(f,'trips',t,'itineraryChanges','h'+String(n).padStart(2,'0')),{toRevision:Math.floor(n/2)+1});await batch.commit();});
+ const first=await st.listItineraryChanges(t);assert.equal(first.length,30);const second=await st.listItineraryChanges(t,{before:first.at(-1)});assert.equal(second.length,5);assert.equal(new Set([...first,...second].map(r=>r.id)).size,35);assert.equal(first[0].toRevision,18);
+ });
 }finally{await env.cleanup();}

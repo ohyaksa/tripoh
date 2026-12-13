@@ -15,6 +15,16 @@
       "collectionGroup": "publicPhotos",
       "fieldPath": "image",
       "indexes": []
+    },
+    {
+      "collectionGroup": "itineraryChanges",
+      "fieldPath": "requestJson",
+      "indexes": []
+    },
+    {
+      "collectionGroup": "itineraryChanges",
+      "fieldPath": "planJson",
+      "indexes": []
     }
   ]
 }

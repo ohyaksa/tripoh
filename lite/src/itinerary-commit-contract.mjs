@@ -1,6 +1,7 @@
 // Pure prototype only. No Firestore imports, no operational write or revision activation.
 import {planItinerary,toMinute} from './itinerary-planner.mjs';
 const fail=m=>{throw Error(m);};
+export const MAX_ITINERARY_PATCHES=8;
 const safeRev=n=>Number.isSafeInteger(n)&&n>=0&&n<Number.MAX_SAFE_INTEGER;
 function canonical(v){if(v===null||typeof v==='string'||typeof v==='boolean')return v;if(typeof v==='number'&&Number.isFinite(v))return v;if(Array.isArray(v))return v.map(canonical);if(v&&Object.getPrototypeOf(v)===Object.prototype)return Object.fromEntries(Object.keys(v).sort().map(k=>[k,canonical(v[k])]));fail('지원하지 않는 일정 자료 형식');}
 const same=(a,b)=>JSON.stringify(canonical(a))===JSON.stringify(canonical(b));
@@ -15,7 +16,7 @@ function calculate(before,options){
  if(!options||typeof options!=='object')fail('조정 방법 확인');
  const settings=options.settings??[];if(!Array.isArray(settings)||new Set(settings.map(s=>s.id)).size!==settings.length||settings.some(s=>!before.rows.some(r=>r.id===s.id)||Object.keys(s).some(k=>!['id','duration','buffer','fixed'].includes(k))))fail('미리보기 설정 확인');
  const overlay=new Map(settings.map(s=>[s.id,s]));
- const rows=before.rows.map(r=>{const o=overlay.get(r.id)??{};return {...r,duration:o.duration??r.durationMinutes??null,buffer:o.buffer??r.bufferMinutes??0,fixed:locked(r)||o.fixed===true};});
+ const rows=before.rows.map(r=>{const o=overlay.get(r.id)??{};return {...r,duration:Object.hasOwn(o,'duration')?o.duration:r.durationMinutes??null,buffer:Object.hasOwn(o,'buffer')?(o.buffer??0):r.bufferMinutes??0,fixed:locked(r)||o.fixed===true};});
  const plan=planItinerary({rows,order:options.order,mode:options.mode,offset:options.offset,selected:options.selected,start:options.start,legs:options.legs});
  if(!plan.ok)fail('시간 충돌 또는 미확인 정보가 있습니다.');
  const prev=ordered(before.rows),oldNext=new Map(prev.map((r,i)=>[r.id,prev[i+1]?.id??null])),newNext=new Map(plan.rows.map((r,i)=>[r.id,plan.rows[i+1]?.id??null]));
@@ -30,6 +31,7 @@ function calculate(before,options){
   if(Object.keys(patch).length){patches.push({id:r.id,fields:patch});return {...r,...patch};}return r;
  });
  if(!patches.length)fail('변경할 시간이 없습니다.');
+ if(patches.length>MAX_ITINERARY_PATCHES)fail('한 번에 변경할 수 있는 일정은 8개입니다. 범위를 줄이세요.');
  return {patches,after:snapshot({revision:before.revision+1,day:before.day,rows:afterRows})};
 }
 // This envelope does not persist temporary duration/fixed/buffer or travel estimates.
