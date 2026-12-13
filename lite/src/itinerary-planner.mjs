@@ -8,7 +8,7 @@ export function planItinerary({rows,order,mode='slots',offset=0,selected=[],star
  const days=new Set(rows.map(r=>r.day));if(days.size!==1||!Number.isInteger(rows[0].day)||rows[0].day<1)throw Error('한 일차만 선택하세요.');
  if(!['slots','duration','shift'].includes(mode))throw Error('시간 조정 방식 확인');
  const original=rows.filter(r=>r.archived!==true&&toMinute(r.time)!==null).slice().sort((a,b)=>toMinute(a.time)-toMinute(b.time)||a.id.localeCompare(b.id));
- const excluded=rows.filter(r=>r.archived!==true&&toMinute(r.time)===null).map(r=>r.id);
+ const excluded=rows.filter(r=>r.archived!==true&&toMinute(r.time)===null).map(r=>r.id);if(!original.length)return {ok:false,rows:[],excluded,problems:[{kind:'no-timed-rows',id:null,detail:'시간이 정해진 일정이 없습니다.'}],warnings:[]};
  const byId=new Map(original.map(r=>[r.id,r])),ids=order??original.map(r=>r.id);
  if(ids.length!==original.length||new Set(ids).size!==ids.length||ids.some(id=>!byId.has(id)))throw Error('변경 대상 일정 확인');
  if(mode==='shift'&&(!Number.isInteger(offset)||Math.abs(offset)>1439||!Array.isArray(selected)||selected.some(id=>!byId.has(id))||new Set(selected).size!==selected.length))throw Error('조정 시간·대상 확인');
@@ -28,7 +28,7 @@ export function planItinerary({rows,order,mode='slots',offset=0,selected=[],star
  let n=mode==='slots'?toMinute(original[i].time):toMinute(r.time);
  if(mode==='shift'&&chosen.has(r.id)&&!protectedRow(r))n+=offset;
  if(mode==='duration'&&!protectedRow(r)){
- if(i===0){if(start!==null){if(!valid(start)||start>=1440)out('invalid-start',r.id,'시작 시각 확인');else n=start;} }
+ if(i===0){n=toMinute(original[0].time);if(start!==null){if(!valid(start)||start>=1440)out('invalid-start',r.id,'시작 시각 확인');else n=start;} }
  else {const prev=result[i-1],p=byId.get(prev.id),l=leg(p,r);if(prev.minute===null||!valid(p.duration)||!l){n=null;out('unknown-leg',r.id,'앞 일정의 체류·이동시간 확인 필요');}else n=prev.minute+p.duration+l.minutes+(p.buffer??0);}
  }
  if(protectedRow(r))n=toMinute(r.time);
