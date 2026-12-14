@@ -44,8 +44,8 @@ try{
  const preserved=await page.evaluate(async()=>{const q=await import('./src/offline-queue.mjs');const scope={projectId:'demo-tripoh-lite',kind:'member',localId:'upgrade-user',tripId:'upgrade-trip'};return (await q.listDrafts(scope)).map(r=>[r.opId,r.state,r.payload.amount??r.payload.memo]);});
  assert.deepEqual(preserved,[['upgrade-expense','queued',1200],['upgrade-note','queued','upgrade note']]);
  await page.evaluate(()=>fetch('./private-data'));
- const branding=await page.evaluate(async()=>{const m=await (await fetch('./manifest.webmanifest')).json();const sizes=await Promise.all(m.icons.map(i=>new Promise((resolve,reject)=>{const img=new Image();img.onload=()=>resolve([img.naturalWidth,img.naturalHeight]);img.onerror=reject;img.src=i.src;})));return {name:m.name,start:m.start_url,sizes,description:document.querySelector('meta[property="og:description"]').content,brands:document.querySelectorAll('.tripoh-brand').length};});
- assert.deepEqual(branding,{name:'TripOh',start:'./index.html',sizes:[[192,192],[512,512],[512,512]],description:'소중한 사람들을 위한 작은 여행 선물.',brands:2});
+ const branding=await page.evaluate(async()=>{const m=await (await fetch('./manifest.webmanifest')).json();const sizes=await Promise.all(m.icons.map(i=>new Promise((resolve,reject)=>{const img=new Image();img.onload=()=>resolve([img.naturalWidth,img.naturalHeight]);img.onerror=reject;img.src=i.src;})));return {name:m.name,start:m.start_url,sizes,description:document.querySelector('meta[property="og:description"]').content,brands:['#loginPanel>.tripoh-brand','#publicPanel>.tripoh-brand','#inviteArtwork .tripoh-brand'].map(selector=>document.querySelectorAll(selector).length)};});
+ assert.deepEqual(branding,{name:'TripOh',start:'./index.html',sizes:[[192,192],[512,512],[512,512]],description:'소중한 사람들을 위한 작은 여행 선물.',brands:[1,1,1]});
  // Friendly dialog: detailed help, safe default, explicit action, no record mutation.
  await page.evaluate(async()=>{const {confirmPendingLogout}=await import('./src/friendly-dialog.mjs');window.__pendingLogoutDecision=confirmPendingLogout(3);});
  await page.getByRole('dialog').getByText(/여행 기록이 3건/).waitFor();
