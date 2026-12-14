@@ -1,0 +1,3 @@
+import test from 'node:test';import assert from 'node:assert/strict';import {parseWon,formatWon} from '../src/money-input.mjs';
+test('won display grouping and lossless parse',()=>{for(const n of [0,1,999,1000,15000,1000000000000])assert.equal(parseWon(formatWon(n)),n);assert.equal(formatWon(15000),'15,000');assert.equal(parseWon('15000'),15000);assert.equal(parseWon('',{blank:null}),null);});
+test('invalid decimals, grouping and unsafe amounts rejected',()=>{for(const s of ['-1','1.5','1e3','1,2','1,00','1원','1000000000001'])assert.throws(()=>parseWon(s));assert.throws(()=>parseWon('0',{min:1}));assert.throws(()=>parseWon(''));});

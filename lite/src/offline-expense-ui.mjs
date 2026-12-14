@@ -1,3 +1,4 @@
+import {mountWonInput,readWon,setWon} from './money-input.mjs';
 import {FX_CURRENCIES,FX_METHODS,parseForeignAmount,parseDisplayRate,displayRateUnit,reviseFx,settlementKrw,foreignDisplay,formatAppliedRate} from './expense-fx.mjs';
 import {snapshotScopeKey} from './offline-policy.mjs';
 // V46.3 offline linked expense entry. Local draft only; never sends data.
@@ -13,7 +14,7 @@ export async function mountOfflineExpense(root,value,{active=()=>true}={}){
  add(d,'p','연결 일정의 신규 지출을 기존 여행 가계부에 기록합니다 (개인 전용 아님). 같은 계정으로 온라인 이용 시 전송하며, 정산 확인·확정 중이면 기기에 보관합니다. 공동정산 사용 시 담당자가 별도로 분류합니다.');
  const f=add(d,'form'),select=add(f,'select');select.setAttribute('aria-label','오프라인 연결 일정');
  for(const s of rows){const o=add(select,'option',s.day+'일차 · '+s.place+' · '+s.budgetCategory);o.value=s.id;}
- const amount=add(f,'input');amount.type='number';amount.min='0';amount.max='1000000000000';amount.step='1';amount.required=true;amount.inputMode='numeric';amount.setAttribute('aria-label','오프라인 지출 금액');
+ const amount=add(f,'input');amount.required=true;mountWonInput(amount);amount.setAttribute('aria-label','오프라인 지출 금액');
  // Offline FX deliberately uses a user-confirmed rate; no external network access.
  let fx=null;
  if(['overseas','global'].includes(value.payload.trip.scope)){
@@ -31,7 +32,7 @@ export async function mountOfflineExpense(root,value,{active=()=>true}={}){
   let original='';
   const controls=[enabled,currency,method,foreign,rate];
   const prepare=()=>{if(!enabled.checked)return null;const c=currency.value;const p={currency:c,foreignMinor:parseForeignAmount(foreign.value,c),method:method.value,rateMicros:parseDisplayRate(rate.value,c),source:'manual',rateDate:'',billedKrw:null};const data=reviseFx(null,p);return {fx:data,amount:settlementKrw(data.payment)};};
-  function update(){fields.hidden=!enabled.checked;amount.readOnly=enabled.checked;if(!enabled.checked){result.textContent='';return;}hint.textContent=(currency.value?displayRateUnit(currency.value)+' '+currency.value+'당 원화 환율을 입력하세요. ':'통화를 선택하세요. ')+'인터넷 없이 직접 입력하는 환율입니다.';try{const v=prepare();amount.value=String(v.amount);result.textContent=foreignDisplay(v.fx.payment)+' · '+v.amount.toLocaleString('ko-KR')+'원 · '+formatAppliedRate(v.fx.payment);}catch(e){amount.value='';result.textContent=e.message;}}
+  function update(){fields.hidden=!enabled.checked;amount.readOnly=enabled.checked;if(!enabled.checked){result.textContent='';return;}hint.textContent=(currency.value?displayRateUnit(currency.value)+' '+currency.value+'당 원화 환율을 입력하세요. ':'통화를 선택하세요. ')+'인터넷 없이 직접 입력하는 환율입니다.';try{const v=prepare();setWon(amount,v.amount);result.textContent=foreignDisplay(v.fx.payment)+' · '+v.amount.toLocaleString('ko-KR')+'원 · '+formatAppliedRate(v.fx.payment);}catch(e){amount.value='';result.textContent=e.message;}}
   enabled.onchange=()=>{if(enabled.checked)original=amount.value;else amount.value=original;update();};currency.onchange=()=>{rate.value='';update();};method.onchange=foreign.oninput=rate.oninput=update;
   fx={prepare,dirty:()=>enabled.checked,lock:v=>controls.forEach(e=>e.disabled=v),reset(){enabled.checked=false;currency.value='';foreign.value='';rate.value='';original='';update();}};
  }
@@ -51,8 +52,8 @@ export async function mountOfflineExpense(root,value,{active=()=>true}={}){
   const id=select.value,m=amount.value,n=memo.value;
   try{
    const foreign=fx?.prepare();const latest=await still(),s=latest.payload.schedules.find(x=>x.id===id&&x.budget>=1&&x.budgetCategory);
-   if(!s||m===''||!Number.isSafeInteger(Number(m))||Number(m)<0)throw Error('일정과 금액을 확인하세요.');
-   await enqueueDraft(latest.scope,{kind:'expense-create',payload:{stage:'여행중',cat:s.budgetCategory,place:s.place,amount:foreign?.amount??Number(m),scheduleId:s.id,memo:n,...(foreign?{fx:foreign.fx}:{})}},{opId});
+   if(!s)throw Error('일정을 확인하세요.');const krw=readWon(amount);
+   await enqueueDraft(latest.scope,{kind:'expense-create',payload:{stage:'여행중',cat:s.budgetCategory,place:s.place,amount:foreign?.amount??krw,scheduleId:s.id,memo:n,...(foreign?{fx:foreign.fx}:{})}},{opId});
    opId=crypto.randomUUID();fx?.reset();amount.value='';memo.value='';status.textContent='기기 저장 완료 · 미전송';
    await refresh();
   }catch(e){status.textContent=e.message;}
