@@ -32,3 +32,22 @@ export function iconButton(button,key,label,short=''){
 const tones=Object.freeze({'새로고침':'neutral','목록 새로고침':'neutral','날씨 다시 확인':'neutral','환율 갱신':'money','갱신':'neutral','일정추가':'schedule','일정 수정':'schedule','지출 수정':'money','수정':'schedule','새 여행 등록':'add','이 일정 지출 입력':'money','지출 입력':'money','메모 저장':'add','원화 금액 적용':'money','공유 갱신':'neutral'});
 const actions=Object.freeze({'새로고침':['refresh'],'목록 새로고침':['refresh'],'날씨 다시 확인':['refresh'],'일정추가':['plus'],'일정 수정':['edit'],'지출 수정':['edit'],'수정':['edit'],'전체 펼침':['expand'],'전체 접기':['collapse'],'새 여행 등록':['plus','여행'],'이 일정 지출 입력':['plus','지출'],'지출 입력':['plus','지출'],'닫기 ×':['close'],'이전':['left'],'다음':['right'],'환율 갱신':['refresh'],'갱신':['refresh'],'공유 갱신':['refresh','공유'],'메모 저장':['save','저장'],'원화 금액 적용':['check','적용']});
 export function compactAction(b,label){const a=actions[label];if(tones[label])b.dataset.tone=tones[label];return a?iconButton(b,a[0],label,a[1]??''):b;}
+
+/* Approved account badge design 3 / guest C. One accessible menu target. */
+const accountBadges=Object.freeze({
+ master:{color:'#7e22ce',path:'M13 19L21 26 30 13 39 26 47 19 42 43H18Z'},
+ member:{color:'#245f88',path:'M39 21a9 9 0 1 1-18 0 9 9 0 0 1 18 0z M13 45C13 28 47 28 47 45'},
+ guest:{color:'#15803d',path:'M18 19h24a5 5 0 0 1 5 5v17a5 5 0 0 1-5 5H18a5 5 0 0 1-5-5V24a5 5 0 0 1 5-5z M23 19V12H37V19 M21 25V40 M39 25V40'},
+ viewer:{color:'#64748b',path:'M9 30Q30 8 51 30Q30 52 9 30Z M37 30a7 7 0 1 1-14 0 7 7 0 0 1 14 0z'}
+});
+export function accountBadge(button,role,label){
+ const design=accountBadges[role];if(!design)throw Error('Unknown account badge');
+ const ns='http://www.w3.org/2000/svg',svg=document.createElementNS(ns,'svg');
+ svg.setAttribute('viewBox','0 0 64 64');svg.setAttribute('aria-hidden','true');svg.setAttribute('focusable','false');
+ const part=(tag,attrs)=>{const e=document.createElementNS(ns,tag);for(const [k,v] of Object.entries(attrs))e.setAttribute(k,String(v));svg.append(e);};
+ part('circle',{cx:30,cy:30,r:27,fill:design.color});
+ part('path',{d:design.path,fill:'none',stroke:'#fff','stroke-width':3,'stroke-linecap':'round','stroke-linejoin':'round'});
+ part('circle',{cx:49,cy:48,r:13,fill:'#f8fafc',stroke:design.color,'stroke-width':2});
+ part('path',{d:'M42 48H55M50 43L55 48 50 53',fill:'none',stroke:design.color,'stroke-width':2.5,'stroke-linecap':'round','stroke-linejoin':'round'});
+ button.replaceChildren(svg);button.dataset.accountBadge=role;button.dataset.icon=role;button.setAttribute('aria-label',label);button.title=label;button.classList.add('compact-icon','icon-only','account-badge');return button;
+}
