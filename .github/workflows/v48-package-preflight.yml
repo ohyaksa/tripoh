@@ -1,0 +1,44 @@
+name: TripOh V48 RC1 package-only preflight
+on:
+  push:
+    branches: [chat/00-8-v48-package-preflight-20261214]
+    paths: ['.github/workflows/v48-package-preflight.yml']
+permissions:
+  contents: read
+concurrency:
+  group: tripoh-v48-package-preflight
+  cancel-in-progress: false
+jobs:
+  package-only:
+    if: github.repository == 'ohyaksa/tripoh' && github.ref == 'refs/heads/chat/00-8-v48-package-preflight-20261214'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: 652a365692878c94bbcd96e9d56d6e5aebf90f40
+          path: candidate
+          persist-credentials: false
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          repository: ai-tripoh/ai-tripoh.github.io
+          ref: fb1d185c70bbd986233ee8e92e28207c275e45a3
+          path: packager
+          persist-credentials: false
+      - name: Verify pinned source and produce review-only package
+        run: |
+          set -euo pipefail
+          test "$(git -C candidate rev-parse HEAD)" = 652a365692878c94bbcd96e9d56d6e5aebf90f40
+          test "$(git -C packager rev-parse HEAD)" = fb1d185c70bbd986233ee8e92e28207c275e45a3
+          python3 packager/scripts/package.py --source candidate --sha 652a365692878c94bbcd96e9d56d6e5aebf90f40 --output "$RUNNER_TEMP/tripoh-package" | tee "$RUNNER_TEMP/package-report"
+          cat "$RUNNER_TEMP/package-report" >> "$GITHUB_STEP_SUMMARY"
+      - name: Build Pages artifact without deployment
+        uses: actions/upload-pages-artifact@7b1f4a764d45c48632c6b24a0339c27f5614fb0b
+        with:
+          path: ${{ runner.temp }}/tripoh-package
+          retention-days: 1
+      - name: Verify exact publication tar and report candidate digest
+        run: |
+          set -euo pipefail
+          python3 packager/scripts/verify-pages-artifact.py --root "$RUNNER_TEMP/tripoh-package" --archive "$RUNNER_TEMP/artifact.tar" | tee "$RUNNER_TEMP/pages-report"
+          cat "$RUNNER_TEMP/pages-report" >> "$GITHUB_STEP_SUMMARY"
