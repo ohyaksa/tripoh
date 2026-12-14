@@ -34,7 +34,7 @@ try{
  await page.evaluate(async()=>{const q=await import('./src/offline-queue.mjs');const scope={projectId:'demo-tripoh-lite',kind:'member',localId:'upgrade-user',tripId:'upgrade-trip'};await q.enqueueDraft(scope,{kind:'expense-create',payload:{stage:'travel',cat:'식비',place:'upgrade fixture',amount:1200,scheduleId:'s1'}},{now:100,opId:'upgrade-expense'});await q.enqueueDraft(scope,{kind:'guide-note-edit',recordId:'krDeparture-dutyfree',baseRev:0,payload:{memo:'upgrade note',photos:[]}},{now:101,opId:'upgrade-note'});});
  previousWorker=false;
  await page.reload();
- assert.equal(await page.locator('.version').textContent(),'V48.0.0-rc2');
+ assert.equal(await page.locator('.version').textContent(),'V48.0.0-rc3');
  const onlineQueue=await page.evaluate(async()=>{const q=await import('./src/offline-queue.mjs');const old=await import('./src/offline-queue.mjs?online=v46-7');const c=await caches.open('tripoh-pwa-shell:/lite/:v47-fx3');const key=new URL('./src/offline-queue.mjs',location.href);const stale=await (await c.match(key)).text();const fresh=await fetch(new URL('./src/offline-queue.mjs?online=v48-rc3',location.href),{cache:'reload'});if(!fresh.ok)throw Error('queue restore');await c.put(key,fresh);return {fresh:typeof q.countPendingTripExpenses==='function',same:q===old,stale:stale.includes('staleQueue')};});
  assert.deepEqual(onlineQueue,{fresh:true,same:true,stale:true});
  await page.evaluate(async()=>{const reg=await navigator.serviceWorker.getRegistration();await reg.update();});
