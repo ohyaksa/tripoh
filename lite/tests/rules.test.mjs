@@ -8,6 +8,7 @@ import * as firestore from 'firebase/firestore';
 import {createShareStore} from '../src/share-store.mjs';
 import {createGuideNotes} from '../src/guide-notes.mjs';
 import {createTravelStore} from '../src/travel-store.mjs';
+import {prepareItineraryChange} from '../src/itinerary-commit-contract.mjs';
 import {createBackupStore} from '../src/backup-store.mjs';
 import {createFullRestoreStore} from '../src/restore-store.mjs';
 import {createTripExtras} from '../src/trip-extras.mjs';
@@ -60,6 +61,53 @@ try{
  });
 
  await test('legacy inventory is master-only and direct revocation preserves trip records',async()=>{const legacy='9'.repeat(48),ref=doc(master,'sharedTrips',legacy);await assertSucceeds(setDoc(ref,share));const store=createShareStore({db:firestore,f:master,session:async()=>({role:'master'}),randomId:()=>legacy});const result=await store.listLegacyShares();assert.ok(result.rows.some(r=>r.token===legacy&&r.active));assert.equal(result.truncated,false);for(const f of [member,guest,outsider])await assertFails(getDocs(query(collection(f,'sharedTrips'),where('schema','==',1),firestore.limit(101))));await assertFails(getDocs(collection(master,'sharedTrips')));await store.revoke(legacy);assert.ok(!(await store.listLegacyShares()).rows.some(r=>r.token===legacy));await assertFails(getDoc(doc(guest,'sharedTrips',legacy)));assert.equal((await getDoc(doc(master,'trips','private'))).data().secret,'private');});
+ await test('TO-DEC-008-001 B: new trips start guarded, legacy trips opt in, stale activation is rejected',async()=>{
+  const t={groupId:groupA,name:'new guard fixture',region:'',scope:'domestic',area:'',country:'',start:'2027-04-01',end:'2027-04-02',people:2,status:'계획중'};
+  const s={day:1,time:'09:00',place:'A',category:'식당',budgetCategory:'식당',budget:0,address:'',phone:'',lat:null,lng:null,memo:'',expenseMemo:'',done:false};
+  const session=async()=>({role:'master',uid:'master-uid'}),st=createTravelStore({db:firestore,f:master,session,randomId:()=> 'b-new-trip'});
+  const id=await st.createTrip(t),root=doc(master,'trips',id);assert.equal((await getDoc(root)).data().scheduleRevision,0);
+  await assertFails(setDoc(doc(master,'trips','b-invalid-revision'),{...t,scheduleRevision:1}));
+  await assertFails(setDoc(doc(member,'trips','b-member-trip'),{...t,scheduleRevision:0}));
+  await assertFails(setDoc(doc(master,'trips',id,'schedules','legacy'),s));
+  await st.saveSchedule(id,s);assert.equal((await getDoc(root)).data().scheduleRevision,1);
+  const legacy=doc(master,'trips','b-legacy-trip');await setDoc(legacy,t);
+  await assertSucceeds(setDoc(doc(master,'trips','b-legacy-trip','schedules','old'),s));
+  await updateDoc(legacy,{name:'changed'});
+  await assert.rejects(()=>st.activateScheduleGuard('b-legacy-trip',{expectedRoot:t}),/변경/);
+  assert.equal(Object.hasOwn((await getDoc(legacy)).data(),'scheduleRevision'),false);
+  await assert.rejects(()=>st.activateScheduleGuard('b-legacy-trip',{active:()=>false}));
+  assert.equal(await st.activateScheduleGuard('b-legacy-trip',{expectedRoot:{...t,name:'changed'}}),0);
+  assert.equal(await st.activateScheduleGuard('b-legacy-trip'),0);
+  await assertFails(updateDoc(doc(master,'trips','b-legacy-trip','schedules','old'),{time:'10:00'}));
+  const archive=await createBackupStore({db:firestore,f:master,session}).exportTrip(id,{full:true});
+  assert.equal(archive.schema,5);assert.equal(archive.baseSchema,2);
+ });
+ await test('isolated itinerary guard activates explicitly and covers normal schedule writes',async()=>{
+ const t={groupId:groupA,name:'guard fixture',region:'',scope:'domestic',area:'',country:'',start:'2027-04-01',end:'2027-04-03',people:2,status:'계획중'},s={day:1,time:'09:00',place:'A',category:'식당',budgetCategory:'식당',budget:0,address:'',phone:'',lat:null,lng:null,memo:'',expenseMemo:'',done:false};
+ const root=doc(master,'trips','guard-fixture'),sr=doc(master,'trips','guard-fixture','schedules','s1'),rev=async()=> (await getDoc(root)).data().scheduleRevision;
+ await assertSucceeds(setDoc(root,t));await assertSucceeds(setDoc(sr,s));await assertFails(updateDoc(root,{scheduleRevision:3}));await assertFails(updateDoc(doc(member,'trips','guard-fixture'),{scheduleRevision:0}));
+ const st=createTravelStore({db:firestore,f:master,session:async()=>({role:'master'}),randomId:()=> 's2'});assert.equal(await st.activateScheduleGuard('guard-fixture'),0);assert.equal(await rev(),0);await assertFails(updateDoc(sr,{time:'10:00'}));await assertFails(setDoc(doc(master,'trips','guard-fixture','schedules','bad'),s));await assertFails(updateDoc(root,{scheduleRevision:3}));await assertFails(updateDoc(root,{scheduleRevision:firestore.deleteField()}));
+ await st.saveSchedule('guard-fixture',{...s,timeFixed:true,durationMinutes:60,bufferMinutes:0},'s1');assert.equal(await rev(),1);assert.equal((await getDoc(sr)).data().timeFixed,true);await assert.rejects(()=>st.saveSchedule('guard-fixture',{...s,time:'10:00',timeFixed:false},'s1'),/고정/);const fixed=writeBatch(master);fixed.update(root,{scheduleRevision:2});fixed.update(sr,{time:'10:00',timeFixed:false});await assertFails(fixed.commit());assert.equal(await rev(),1);
+ await st.saveSchedule('guard-fixture',{...s,time:'11:00'});assert.equal(await rev(),2);await st.setScheduleDone('guard-fixture','s2',true);assert.equal(await rev(),3);await st.archiveRecord('guard-fixture','s2','schedules',true);assert.equal(await rev(),4);
+ const b=writeBatch(master);b.update(root,{scheduleRevision:5});b.update(sr,{durationMinutes:1441});await assertFails(b.commit());assert.equal(await rev(),4);
+ await st.setCompleted('guard-fixture',true);await assert.rejects(()=>st.saveSchedule('guard-fixture',s,'s1'));assert.equal(await rev(),4);
+ });
+ await test('guarded itinerary apply receipt, replay, concurrent insert rejection and undo are atomic',async()=>{
+ const t={groupId:groupA,name:'atomic fixture',region:'',scope:'domestic',area:'',country:'',start:'2027-04-01',end:'2027-04-03',people:2,status:'계획중'},s={day:1,time:'09:00',place:'A',category:'식당',budgetCategory:'식당',budget:0,address:'',phone:'',lat:null,lng:null,memo:'',expenseMemo:'',done:false,durationMinutes:30,manualMins:10};
+ const root=doc(master,'trips','atomic-fixture'),sr=k=>doc(master,'trips','atomic-fixture','schedules',k),hr=k=>doc(master,'trips','atomic-fixture','itineraryChanges',k);
+ await setDoc(root,t);await setDoc(sr('a'),s);await setDoc(sr('b'),{...s,time:'10:00',place:'B',manualMins:15});await setDoc(sr('c'),{...s,time:'12:00',place:'C',timeFixed:true,manualMins:null});
+ const st=createTravelStore({db:firestore,f:master,session:async()=>({role:'master'}),randomId:()=> 'new'});await st.activateScheduleGuard('atomic-fixture');
+ const opts={mode:'slots',order:['b','a','c'],legs:[{from:'b',to:'a',minutes:20},{from:'a',to:'c',minutes:30}]};
+ const make=async()=>{const v=await st.getItinerarySnapshot('atomic-fixture',1);return {tripContext:v.tripContext,draft:prepareItineraryChange(v.snapshot,opts)};};
+ const old=await make();await st.saveSchedule('atomic-fixture',{...s,day:2,time:'11:00'});await assert.rejects(()=>st.applyItineraryChange('atomic-fixture','stale',old));assert.equal((await getDoc(hr('stale'))).exists(),false);
+ const current=await make();const applied=await st.applyItineraryChange('atomic-fixture','apply1',current);assert.equal(applied.revision,2);assert.equal((await getDoc(sr('a'))).data().time,'10:00');assert.equal((await getDoc(sr('b'))).data().time,'09:00');assert.equal((await getDoc(sr('c'))).data().time,'12:00');assert.equal((await getDoc(sr('a'))).data().manualMins,null);
+ assert.equal((await st.applyItineraryChange('atomic-fixture','apply1',current)).replayed,true);await assert.rejects(()=>st.applyItineraryChange('atomic-fixture','apply1',old));await assertFails(updateDoc(hr('apply1'),{kind:'undo'}));await assertFails(deleteDoc(hr('apply1')));await assertFails(getDoc(doc(member,'trips','atomic-fixture','itineraryChanges','apply1')));
+ const undo=await st.undoItineraryChange('atomic-fixture','undo1','apply1',current.tripContext,1);assert.equal(undo.revision,3);assert.equal((await getDoc(sr('a'))).data().time,'09:00');assert.equal((await getDoc(sr('a'))).data().manualMins,10);assert.equal((await st.undoItineraryChange('atomic-fixture','undo1','apply1',current.tripContext,1)).replayed,true);await assert.rejects(()=>st.undoItineraryChange('atomic-fixture','undo2','apply1',current.tripContext,1));
+ assert.equal((await getDoc(root)).data().scheduleRevision,3);
+ const user=async()=>({uid:'master-uid',role:'master'}),backup=createBackupStore({db:firestore,f:master,session:user});await assert.rejects(()=>backup.exportTrip('atomic-fixture'),/전체 백업/);const archive=await backup.exportTrip('atomic-fixture',{full:true});assert.equal(archive.schema,5);assert.equal(archive.baseSchema,2);assert.equal(archive.records.filter(r=>r.path[2]==='itineraryChanges').length,2);
+ const restore=createFullRestoreStore({db:firestore,f:master,session:user,randomId:()=> 'atomic-restored'});await restore.restore(archive,groupA,'atomic-restored','RESTORE_NEW_TRIP');const restoredRoot=doc(master,'trips','atomic-restored');assert.equal(Object.hasOwn((await getDoc(restoredRoot)).data(),'scheduleRevision'),false);const restoredHistory=doc(master,'trips','atomic-restored','itineraryChanges','apply1');assert.equal((await getDoc(restoredHistory)).data().restoredFrom,'atomic-fixture');assert.equal((await getDoc(doc(master,'trips','atomic-restored','schedules','c'))).data().timeFixed,true);
+ await st.activateScheduleGuard('atomic-restored');await assert.rejects(()=>st.applyItineraryChange('atomic-restored','apply1',current),/작업 ID/);await assert.rejects(()=>st.undoItineraryChange('atomic-restored','undo-new','apply1',current.tripContext,1));assert.equal((await getDoc(restoredRoot)).data().scheduleRevision,0);assert.equal((await backup.exportTrip('atomic-restored',{full:true})).schema,5);
+ });
  await test('V26 여행 그룹 분리와 연결 일정 지출 권한',async()=>{
   const t={groupId:groupA,name:'가상 여행',region:'지역',scope:'domestic',area:'',country:'대한민국',start:'2027-04-01',end:'2027-04-03',people:3,status:'계획중'};
   const schedule={day:1,time:'09:00',place:'가상 식당',category:'식당',budgetCategory:'식당',budget:2000,address:'',phone:'',lat:null,lng:null,memo:'',expenseMemo:'',done:false};
@@ -581,5 +629,91 @@ try{
   assert.deepEqual((await getDoc(q(master,'accountingClosureHistory',token))).data(),saved);
   await assertFails(updateDoc(q(master,'expenses','old'),{amount:1}));await assertFails(deleteDoc(q(master,'accountingClosureHistory',token)));
   assert.equal((await backup.exportTrip(target,{full:true})).schema,4);
+ });
+
+ await test('V5 integration: active and closed group archives preserve itinerary and ledger history across restore',async()=>{
+  const t='v5-combined-source',m=memberData.memberId,p=(id,...a)=>doc(master,'trips',id,...a);
+  const session=async()=>({role:'master',uid:'master-uid'});
+  const options={db:firestore,f:master,session,randomId:()=> 'v5-combined-check-1'};
+  const travel=createTravelStore(options),account=createGroupAccountingStore(options),backup=createBackupStore(options),restore=createFullRestoreStore(options);
+  const trip={groupId:groupA,name:'combined fixture',region:'',scope:'domestic',area:'',country:'',start:'2027-04-01',end:'2027-04-02',people:2,status:'계획중'};
+  const s={day:1,time:'09:00',place:'A',category:'식당',budgetCategory:'식당',budget:0,address:'',phone:'',lat:null,lng:null,memo:'',expenseMemo:'',done:false,durationMinutes:30,manualMins:10};
+  await setDoc(p(t),trip);await setDoc(p(t,'schedules','a'),s);await setDoc(p(t,'schedules','b'),{...s,time:'10:00',place:'B',manualMins:15});await setDoc(p(t,'schedules','c'),{...s,time:'12:00',place:'C',timeFixed:true,manualMins:null});
+  const cfg={schema:1,policy:{shared:true,fund:true,personalFund:true},participantIds:['master',m],labels:{master:'마스터',[m]:'회원'},treasurerId:'master',locked:false};
+  await setDoc(p(t,'accounting','settings'),cfg);await updateDoc(p(t,'accounting','settings'),{locked:true});
+  const expense={stage:'여행중',cat:'식당',place:'식사',amount:10000,scheduleId:'a',memo:'',authorMemberId:'master'};
+  await setDoc(p(t,'expenses','linked'),expense);
+  await setDoc(p(t,'accountingClassifications','linked'),{sourceId:'linked',kind:'commonFund',payerId:'master',beneficiaryId:''});
+  for(const [key,memberId] of [['m',m],['x','master']])await setDoc(p(t,'accountingTransfers',key),{kind:'contribution',memberId,recipientId:'',date:'2027-04-01',amount:5000,recordedBy:'master',archived:false});
+  const photo={image:'data:image/webp;base64,YQ==',width:600,height:500};
+  await setDoc(p(t,'schedules','a','photos','1'),{...photo,savedAt:serverTimestamp()});
+  await setDoc(p(t,'menus','a'),{open:true});await setDoc(p(t,'menus','a','items','item1'),{name:'가상 메뉴',price:1500,enabled:true});
+  await setDoc(doc(member,'trips',t,'menus','a','items','item1','orders',m),{qty:2,name:memberData.name});
+  await updateDoc(p(t,'menus','a'),{open:false});
+  await travel.activateScheduleGuard(t);
+  // The legacy client has no revision bump; direct writes must fail after opt-in.
+  await assertFails(updateDoc(p(t,'schedules','a'),{time:'09:15'}));
+  await assertFails(setDoc(p(t,'schedules','legacy-new'),s));
+  await assertFails(updateDoc(p(t),{scheduleRevision:firestore.deleteField()}));
+  const snap=await travel.getItinerarySnapshot(t,1),request={tripContext:snap.tripContext,draft:prepareItineraryChange(snap.snapshot,{mode:'slots',order:['b','a','c'],legs:[{from:'b',to:'a',minutes:20},{from:'a',to:'c',minutes:30}]})};
+  await travel.applyItineraryChange(t,'apply-combined',request);await travel.undoItineraryChange(t,'undo-combined','apply-combined',request.tripContext,1);
+  const checkCopy=async(id,base)=>{
+   const archive=await backup.exportTrip(t,{full:true});assert.equal(archive.schema,5);assert.equal(archive.baseSchema,base);
+   await restore.restore(archive,groupA,id,'RESTORE_NEW_TRIP');
+   for(const key of ['a','b','c'])assert.deepEqual((await getDoc(p(id,'schedules',key))).data(),(await getDoc(p(t,'schedules',key))).data());
+   for(const path of [['expenses','linked'],['accountingClassifications','linked'],['accountingTransfers','m'],['accountingTransfers','x'],['accounting','settings']])assert.deepEqual((await getDoc(p(id,...path))).data(),(await getDoc(p(t,...path))).data());
+   for(const path of [['schedules','a','photos','1'],['menus','a'],['menus','a','items','item1'],['menus','a','items','item1','orders',m]])assert.deepEqual((await getDoc(p(id,...path))).data(),(await getDoc(p(t,...path))).data());
+   for(const key of ['apply-combined','undo-combined'])assert.deepEqual((await getDoc(p(id,'itineraryChanges',key))).data(),{...(await getDoc(p(t,'itineraryChanges',key))).data(),restoredFrom:t});
+   assert.equal(Object.hasOwn((await getDoc(p(id))).data(),'scheduleRevision'),false);
+   const reexport=await backup.exportTrip(id,{full:true});assert.equal(reexport.schema,5);assert.equal(reexport.baseSchema,base);
+  };
+  await checkCopy('v5-combined-active',3);
+  await travel.activateScheduleGuard('v5-combined-active');
+  await assert.rejects(()=>travel.applyItineraryChange('v5-combined-active','apply-combined',request));
+  await assert.rejects(()=>travel.undoItineraryChange('v5-combined-active','another-undo','apply-combined',request.tripContext,1));
+  assert.equal((await getDoc(p('v5-combined-active'))).data().scheduleRevision,0);
+  const token=await account.beginFinalization(t);
+  // Existing contract: accounting checks freeze financial facts, not schedule clocks.
+  await assertFails(updateDoc(p(t,'expenses','linked'),{amount:1}));
+  await travel.saveSchedule(t,{...(await getDoc(p(t,'schedules','b'))).data(),time:'10:05'},'b');
+  const initialClosed=await account.confirmFinalization(t,token,'CONFIRM_GROUP_SETTLEMENT');
+  const frozen=(await getDoc(p(t,'accounting','closure'))).data();
+  await travel.saveSchedule(t,{...(await getDoc(p(t,'schedules','b'))).data(),time:'10:00'},'b');
+  assert.deepEqual((await getDoc(p(t,'accounting','closure'))).data(),frozen);
+  assert.equal(initialClosed.common,10000);
+  await account.reopenFinalization(t,token,'통합 시험 정정','REOPEN_GROUP_SETTLEMENT');
+  const account2=createGroupAccountingStore({...options,randomId:()=> 'v5-combined-check-2'});
+  const next=await account2.beginFinalization(t);await account2.confirmFinalization(t,next,'CONFIRM_GROUP_SETTLEMENT');
+  await checkCopy('v5-combined-closed',4);
+  const id='v5-combined-closed';
+  assert.deepEqual((await getDoc(p(id,'accounting','closure'))).data(),(await getDoc(p(t,'accounting','closure'))).data());
+  assert.deepEqual((await getDoc(p(id,'accountingClosureHistory',token))).data(),(await getDoc(p(t,'accountingClosureHistory',token))).data());
+  await assertFails(updateDoc(p(id,'expenses','linked'),{amount:1}));
+  await assertFails(deleteDoc(p(id,'accountingClosureHistory',token)));
+  await travel.setCompleted(id,true);
+  await assert.rejects(()=>travel.activateScheduleGuard(id));
+  await assert.rejects(()=>travel.saveSchedule(id,s,'a'));
+  assert.deepEqual((await getDoc(p(id,'accounting','closure'))).data(),(await getDoc(p(t,'accounting','closure'))).data());
+ });
+ await test('itinerary history page reads are bounded and stable for duplicate restored revisions',async()=>{
+ const t='history-page-fixture',session=async()=>({role:'master',uid:'master-uid'}),st=createTravelStore({db:firestore,f:master,session,randomId:()=> 'x'});
+ await env.withSecurityRulesDisabled(async ctx=>{const f=ctx.firestore(),batch=writeBatch(f);for(let n=0;n<35;n++)batch.set(doc(f,'trips',t,'itineraryChanges','h'+String(n).padStart(2,'0')),{toRevision:Math.floor(n/2)+1});await batch.commit();});
+ const first=await st.listItineraryChanges(t);assert.equal(first.length,30);const second=await st.listItineraryChanges(t,{before:first.at(-1)});assert.equal(second.length,5);assert.equal(new Set([...first,...second].map(r=>r.id)).size,35);assert.equal(first[0].toRevision,18);
+ });
+ await test('eight actual schedule patches and undo commit atomically under Rules',async()=>{
+ const t='eight-patch-fixture',session=async()=>({role:'master',uid:'master-uid'}),st=createTravelStore({db:firestore,f:master,session,randomId:()=>t});
+ await st.createTrip({groupId:groupA,name:'8 patch fixture',region:'',scope:'domestic',area:'',country:'',start:'2027-04-01',end:'2027-04-02',people:2,status:'계획중'});
+ const root=doc(master,'trips',t),ids=Array.from({length:9},(_,i)=>'s'+i);
+ const schedule=i=>({day:1,time:String(8+i).padStart(2,'0')+':00',place:'fixture '+i,category:'식당',budgetCategory:'식당',budget:0,address:'',phone:'',lat:null,lng:null,memo:'',expenseMemo:'',done:false,durationMinutes:15,manualMins:10});
+ for(let i=0;i<9;i++){const store=createTravelStore({db:firestore,f:master,session,randomId:()=>ids[i]});await store.saveSchedule(t,schedule(i));}
+ const snap=await st.getItinerarySnapshot(t,1),options={mode:'shift',offset:10,selected:ids.slice(0,8)};
+ assert.throws(()=>prepareItineraryChange(snap.snapshot,{...options,selected:ids}),/8개/);
+ const draft=prepareItineraryChange(snap.snapshot,options);assert.equal(draft.patches.length,8);
+ await st.applyItineraryChange(t,'eight-apply',{tripContext:snap.tripContext,draft});assert.equal((await getDoc(root)).data().scheduleRevision,10);
+ const after=await st.getItinerarySnapshot(t,1);for(let i=0;i<9;i++)assert.equal(after.snapshot.rows.find(r=>r.id===ids[i]).time,String(8+i).padStart(2,'0')+(i<8?':10':':00'));
+ await st.undoItineraryChange(t,'eight-undo','eight-apply',snap.tripContext,1);assert.equal((await getDoc(root)).data().scheduleRevision,11);
+ const undone=await st.getItinerarySnapshot(t,1);assert.deepEqual(undone.snapshot.rows,snap.snapshot.rows);
+ const history=await st.listItineraryChanges(t);assert.equal(history.length,2);
+ assert.equal(JSON.parse(history.find(r=>r.id==='eight-undo').planJson).patches.length,8);
  });
 }finally{await env.cleanup();}

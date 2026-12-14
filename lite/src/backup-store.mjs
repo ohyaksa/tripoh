@@ -9,17 +9,26 @@ const ordered=v=>Array.isArray(v)?v.map(ordered):plain(v)?Object.fromEntries(Obj
 const signature=v=>JSON.stringify(ordered(JSON.parse(JSON.stringify(v))));
 const documentSignature=s=>signature(s.exists()?s.data():null);
 const collectionSignature=s=>signature(s.docs.map(r=>[r.id,r.data()]).sort((a,b)=>a[0].localeCompare(b[0])));
+// Schema 5 carries guarded itinerary history independently of the old accounting archive version.
+export function itineraryHistoryData(d){
+ const keys=['kind','day','fromRevision','toRevision','requestJson','planJson','originalId'],allowed=[...keys,'restoredFrom'];
+ if(!plain(d)||keys.some(k=>!Object.hasOwn(d,k))||Object.keys(d).some(k=>!allowed.includes(k))||!['apply','undo'].includes(d.kind)||!Number.isInteger(d.day)||d.day<1||d.day>366||!Number.isSafeInteger(d.fromRevision)||d.fromRevision<0||!Number.isSafeInteger(d.toRevision)||d.toRevision!==d.fromRevision+1||typeof d.requestJson!=='string'||typeof d.planJson!=='string'||new TextEncoder().encode(d.requestJson).length>400000||new TextEncoder().encode(d.planJson).length>400000||(d.kind==='apply'?d.originalId!=='':!id(d.originalId))||(Object.hasOwn(d,'restoredFrom')&&!id(d.restoredFrom)))throw Error('일정 변경 이력 형식 확인');
+ let request,plan;try{request=JSON.parse(d.requestJson);plan=JSON.parse(d.planJson);}catch{throw Error('일정 변경 이력 자료 확인');}
+ if(request?.kind!==d.kind||request.day!==d.day||plan?.kind!==(d.kind==='apply'?'itinerary-change-preview':'itinerary-undo-preview')||plan?.before?.day!==d.day||plan?.after?.day!==d.day||plan?.before?.revision!==d.fromRevision||plan?.after?.revision!==d.toRevision||!Array.isArray(plan.patches)||!plan.patches.length||plan.patches.length>8||!Array.isArray(plan.before.rows)||!Array.isArray(plan.after.rows)||(d.kind==='apply'&&signature(request.draft)!==signature(plan))||(d.kind==='undo'&&request.originalId!==d.originalId))throw Error('일정 변경 이력 연결 확인');
+ return {...d};
+}
+export const archiveBaseSchema=v=>v.schema===5?v.baseSchema:v.schema;
 export function validateArchive(v){
- if(!plain(v)||v.format!=='tripoh-travel-archive'||![1,2,3,4].includes(v.schema)||!id(v.tripId)||!Array.isArray(v.records)||v.records.length>MAX_DOCS)throw Error('여행 백업 형식 확인');
- const paths=new Set();let root=0;
- for(const r of v.records){if(!plain(r)||!Array.isArray(r.path)||r.path.some(x=>!id(x))||r.path[0]!=='trips'||r.path[1]!==v.tripId||!plain(r.data))throw Error('여행 경로/자료 확인');const p=r.path;const extended=v.schema>=2&&(p.length===4&&['guestHistory','guideNotes'].includes(p[2])||p.length===6&&p[2]==='personalChecks'&&p[3]==='master'&&p[4]==='items'||p.length===8&&p[2]==='menus'&&p[4]==='items'&&p[6]==='guestOrders');const valid=extended||v.schema>=3&&isGroupArchivePath(p)||v.schema===4&&isClosureArchivePath(p)||p.length===2||p.length===4&&['schedules','expenses','notices','checklists','cars','menus'].includes(p[2])||p.length===6&&((p[2]==='schedules'&&p[4]==='photos'&&/^[1-5]$/.test(p[5]))||(p[2]==='expenses'&&p[4]==='receipts'&&/^[1-3]$/.test(p[5]))||(p[2]==='menus'&&p[4]==='items'))||p.length===8&&p[2]==='menus'&&p[4]==='items'&&p[6]==='orders';
+ if(!plain(v)||v.format!=='tripoh-travel-archive'||![1,2,3,4,5].includes(v.schema)||!id(v.tripId)||!Array.isArray(v.records)||v.records.length>MAX_DOCS)throw Error('여행 백업 형식 확인');
+ const base=archiveBaseSchema(v);if(v.schema===5&&![2,3,4].includes(base))throw Error('일정 이력 백업 기반 형식 확인');const paths=new Set();let root=0;
+ for(const r of v.records){if(!plain(r)||!Array.isArray(r.path)||r.path.some(x=>!id(x))||r.path[0]!=='trips'||r.path[1]!==v.tripId||!plain(r.data))throw Error('여행 경로/자료 확인');const p=r.path;const extended=base>=2&&(p.length===4&&['guestHistory','guideNotes'].includes(p[2])||p.length===6&&p[2]==='personalChecks'&&p[3]==='master'&&p[4]==='items'||p.length===8&&p[2]==='menus'&&p[4]==='items'&&p[6]==='guestOrders');const itinerary=v.schema===5&&p.length===4&&p[2]==='itineraryChanges';if(itinerary)itineraryHistoryData(r.data);const valid=extended||itinerary||base>=3&&isGroupArchivePath(p)||base===4&&isClosureArchivePath(p)||p.length===2||p.length===4&&['schedules','expenses','notices','checklists','cars','menus'].includes(p[2])||p.length===6&&((p[2]==='schedules'&&p[4]==='photos'&&/^[1-5]$/.test(p[5]))||(p[2]==='expenses'&&p[4]==='receipts'&&/^[1-3]$/.test(p[5]))||(p[2]==='menus'&&p[4]==='items'))||p.length===8&&p[2]==='menus'&&p[4]==='items'&&p[6]==='orders';
   if(!valid)throw Error('허용되지 않은 백업 경로');const key=p.join('/');if(paths.has(key))throw Error('중복 백업 경로');paths.add(key);if(p.length===2)root++;
  }
  if(root!==1)throw Error('여행 원본 문서 없음');
  for(const r of v.records)if(r.path.length>2&&r.path[2]!=='personalChecks'&&!paths.has(r.path.slice(0,-2).join('/')))throw Error('상위 기록 누락');
- const group=v.schema>=3?inspectGroupArchive(v.records):null;if(v.schema===4&&!group?.closure)throw Error('확정 이력 누락');if(v.schema>=3&&!group)throw Error('공동정산 백업 설정 누락');
+ const rootData=v.records.find(r=>r.path.length===2).data,guarded=Object.hasOwn(rootData,'scheduleRevision'),hist=v.records.filter(r=>r.path.length===4&&r.path[2]==='itineraryChanges');if(guarded&&(!Number.isSafeInteger(rootData.scheduleRevision)||rootData.scheduleRevision<0))throw Error('일정 변경번호 확인');if(v.schema!==5&&guarded)throw Error('일정 이력 포함 신규 백업이 필요합니다.');if(v.schema===5&&!guarded&&!hist.length)throw Error('일정 이력 백업 대상 없음');for(const h of hist){if(!h.data.restoredFrom&&(!guarded||h.data.toRevision>rootData.scheduleRevision))throw Error('일정 이력 변경번호 확인');if(h.data.kind==='undo'){const original=hist.find(x=>x.path[3]===h.data.originalId);if(!original||original.data.kind!=='apply'||original.data.toRevision!==h.data.fromRevision||((original.data.restoredFrom??'')!==(h.data.restoredFrom??'')))throw Error('되돌리기 원본 이력 누락');}}const group=base>=3?inspectGroupArchive(v.records):null;if(base===4&&!group?.closure)throw Error('확정 이력 누락');if(base>=3&&!group)throw Error('공동정산 백업 설정 누락');
  if(new TextEncoder().encode(JSON.stringify(v)).length>MAX_BYTES)throw Error('백업 용량 제한 초과');
- return {records:v.records.length,tripId:v.tripId,restorable:false,...(group?{group,restoreMode:'새 여행으로 전체 단계별 복원만 지원'}:{}),counts:Object.fromEntries([...new Set(v.records.map(r=>r.path.at(-2)))].map(k=>[k,v.records.filter(r=>r.path.at(-2)===k).length]))};
+ return {records:v.records.length,tripId:v.tripId,restorable:false,...(v.schema===5?{itineraryHistory:hist.length,guarded,restoreMode:'새 여행으로 이력 보존 복원 · 이전 여행 되돌리기 제외'}:{}),...(group?{group,...(v.schema===5?{}:{restoreMode:'새 여행으로 전체 단계별 복원만 지원'})}:{}),counts:Object.fromEntries([...new Set(v.records.map(r=>r.path.at(-2)))].map(k=>[k,v.records.filter(r=>r.path.at(-2)===k).length]))};
 }
 export function createBackupStore({db,f,session}){
  return {async exportTrip(t,{active=()=>true,full=false}={}){
@@ -39,7 +48,7 @@ export function createBackupStore({db,f,session}){
   const closure=locked?await readClosure():null,history=locked?await readHistory():null;ensure();
   if(closure?.exists()&&closure.data().state!=='closed')throw Error('정산 확인 중에는 백업할 수 없습니다. 확인을 완료하거나 취소하세요.');
   const closureSignature=locked?documentSignature(closure):null,historySignature=locked?collectionSignature(history):null;
-  const root=await db.getDocFromServer(db.doc(f,...path));if(!root.exists())throw Error('여행 없음');add(path,root.data());const beganAt=new Date().toISOString();
+  const rootRef=db.doc(f,...path),root=await db.getDocFromServer(rootRef);if(!root.exists())throw Error('여행 없음');const guarded=Object.hasOwn(root.data(),'scheduleRevision');const rootSignature=documentSignature(root);add(path,root.data());const beganAt=new Date().toISOString();const itineraryIds=await list([...path,'itineraryChanges']);const itineraryIncluded=guarded||itineraryIds.length>0;if(itineraryIncluded&&!full)throw Error('일정 변경 이력이 있는 여행은 전체 백업을 사용하세요.');
   const ss=await list([...path,'schedules']),es=await list([...path,'expenses']);for(const k of ['notices','checklists','cars'])await list([...path,k]);
   const menus=await list([...path,'menus']);const itemIds=new Map();
   for(const s of ss)await list([...path,'schedules',s,'photos']);
@@ -54,8 +63,8 @@ export function createBackupStore({db,f,session}){
    }
   }
   if(full){ensure();if(documentSignature(await readConfig())!==cfgSignature)throw Error('백업 중 공동정산 설정이 변경되었습니다. 다시 백업하세요.');if(locked&&(documentSignature(await readClosure())!==closureSignature||collectionSignature(await readHistory())!==historySignature))throw Error('백업 중 정산 확인 상태가 변경되었습니다. 다시 백업하세요.');}
-  ensure();const after=await session();if(after.role!=='master'||after.uid!==u.uid)throw Error('계정이 변경되었습니다.');
-  const value={format:'tripoh-travel-archive',schema:closureIncluded?4:groupIncluded?3:full?2:1,tripId:t,beganAt,finishedAt:new Date().toISOString(),complete:false,consistency:'sequential-server-reads',excludes:[...(full?['otherMembersPersonalChecks','liveGuestTokens']:['personalChecks','guestInvites']),'members','groups','system','shareRegistry','sharedTrips','privateExpenses',...(!full?['groupAccounting']:[])],records};
-  validateArchive(value);if(value.schema===4)await verifyArchivedClosure(value.records);ensure();const finalUser=await session();if(finalUser.uid!==u.uid||finalUser.role!=='master')throw Error('계정 변경');return value;
+  ensure();if(documentSignature(await db.getDocFromServer(rootRef))!==rootSignature)throw Error('백업 중 여행 또는 일정 변경번호가 달라졌습니다. 다시 백업하세요.');const after=await session();if(after.role!=='master'||after.uid!==u.uid)throw Error('계정이 변경되었습니다.');
+  const baseSchema=closureIncluded?4:groupIncluded?3:full?2:1;const value={format:'tripoh-travel-archive',schema:itineraryIncluded?5:baseSchema,...(itineraryIncluded?{baseSchema}:{}),tripId:t,beganAt,finishedAt:new Date().toISOString(),complete:false,consistency:'sequential-server-reads',excludes:[...(full?['otherMembersPersonalChecks','liveGuestTokens']:['personalChecks','guestInvites']),'members','groups','system','shareRegistry','sharedTrips','privateExpenses',...(!full?['groupAccounting']:[])],records};
+  validateArchive(value);if(archiveBaseSchema(value)===4)await verifyArchivedClosure(value.records);ensure();const finalUser=await session();if(finalUser.uid!==u.uid||finalUser.role!=='master')throw Error('계정 변경');return value;
  }};
 }

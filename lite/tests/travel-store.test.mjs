@@ -16,3 +16,6 @@ test('V1.5 optional actual expense place and payer fields preserve immutable aut
 
 import {createTravelStore} from '../src/travel-store.mjs';
 test('offline trip projection fetches schedules but no expense collection',async()=>{const calls=[];const db={doc:(_, ...p)=>p.join('/'),collection:(_, ...p)=>p.join('/'),getDocFromServer:async p=>{calls.push(p);return {exists:()=>true,id:'t1',data:()=>({name:'fixture'})};},getDocsFromServer:async p=>{calls.push(p);return {docs:[]};}};const store=createTravelStore({db,f:{},session:async()=>({role:'master'}),randomId:()=>''});assert.deepEqual(await store.getOfflineTrip('t1'),{trip:{name:'fixture',id:'t1'},schedules:[]});assert.deepEqual(calls,['trips/t1','trips/t1/schedules']);});
+
+
+test('optional planning values preserve old shape, validate zero/null and fixed clock',()=>{const s={day:1,time:'09:00',place:'가상',budget:0};assert.equal(Object.hasOwn(scheduleData(s),'durationMinutes'),false);assert.deepEqual([scheduleData({...s,durationMinutes:0}).durationMinutes,scheduleData({...s,bufferMinutes:''}).bufferMinutes,scheduleData({...s,timeFixed:true}).timeFixed],[0,null,true]);for(const bad of [{durationMinutes:-1},{bufferMinutes:1441},{durationMinutes:true},{durationMinutes:1.5},{timeFixed:'true'},{timeFixed:true,time:''}])assert.throws(()=>scheduleData({...s,...bad}));});

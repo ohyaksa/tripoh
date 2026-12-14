@@ -3,7 +3,7 @@ import {settlementKrw} from './expense-fx.mjs';
 import {validGuideKey,guideNoteData} from './guide-notes.mjs';
 import {inMemberGroup} from './core.mjs';
 // V33: bounded atomic core restore only. No silent loss, no identity guessing, no overwrite.
-import {validateArchive} from './backup-store.mjs';
+import {validateArchive,archiveBaseSchema,itineraryHistoryData} from './backup-store.mjs';
 import {tripData,scheduleData,expenseData} from './travel-store.mjs';
 import {checkData,carData} from './trip-extras.mjs';
 import {validImage} from './media-store.mjs';
@@ -69,11 +69,11 @@ const exact=(a,b)=>canonical(a)===canonical(b);
 function timestampData(v){if(v===null)return null;if(!v||!Number.isSafeInteger(v.seconds)||!Number.isInteger(v.nanoseconds)||v.nanoseconds<0||v.nanoseconds>=1e9||v.seconds< -62135596800||v.seconds>253402300799||Object.keys(v).some(k=>!['seconds','nanoseconds','type'].includes(k)))throw Error('원본 시간 형식 확인');return {seconds:v.seconds,nanoseconds:v.nanoseconds};}
 function normalizedRecord(raw,d,kind){const source={...raw};for(const k of ['savedAt','acceptedAt'])if(Object.hasOwn(source,k))source[k]=timestampData(source[k]);if(!exact(source,d))throw Error('원본 필드 또는 값의 추가 확인 필요: '+kind);return d;}
 export function planFullRestore(archive,{targetTripId,groupId,memberIds=[]}={}){
- validateArchive(archive);if(archive.schema>=3)inspectGroupArchive(archive.records,{memberIds});if(!id(targetTripId)||targetTripId===archive.tripId||!id(groupId))throw Error('새 여행 ID 및 대상 그룹 확인');
+ validateArchive(archive);const base=archiveBaseSchema(archive);if(base>=3)inspectGroupArchive(archive.records,{memberIds});if(!id(targetTripId)||targetTripId===archive.tripId||!id(groupId))throw Error('새 여행 ID 및 대상 그룹 확인');
  const original=archive.records.find(r=>r.path.length===2).data;if(original.groupId!==groupId)throw Error('동일 그룹에서만 복원할 수 있습니다.');
  const people=new Set(['master',...memberIds]),person=x=>{if(!people.has(x))throw Error('원래 작성자 또는 배정 회원 확인 필요: '+x);return x;};
  const normalized=withArchive(original,tripData(original));if(Object.hasOwn(original,'shareEpoch')){if(!Number.isSafeInteger(original.shareEpoch)||original.shareEpoch<0)throw Error('공유 상태 확인');normalized.shareEpoch=original.shareEpoch;}
- normalizedRecord(original,normalized,'trip');const root={...normalized,shareEpoch:0,archived:original.archived===true};
+ if(archive.schema===5&&Object.hasOwn(original,'scheduleRevision'))normalized.scheduleRevision=original.scheduleRevision;normalizedRecord(original,normalized,'trip');const {scheduleRevision,...rootFields}=normalized;const root={...rootFields,shareEpoch:0,archived:original.archived===true};
  const source=new Map(archive.records.map(r=>[r.path.slice(2).join('/'),r.data])),exists=(...p)=>source.has(p.join('/')),writes=[];
  for(const r of archive.records.filter(r=>r.path.length>2)){const p=r.path.slice(2),d=r.data,k=p[0],len=p.length;let v,rank=0;
   if(k==='schedules'&&len===2){v=withArchive(d,scheduleData(d));rank=1;}
@@ -89,10 +89,11 @@ export function planFullRestore(archive,{targetTripId,groupId,memberIds=[]}={}){
   else if(k==='menus'&&len===6&&p[2]==='items'&&p[4]==='orders'){person(p[5]);if(p[5]!=='master'&&!/^[a-f0-9]{48}$/.test(p[5]))throw Error('주문자 ID 확인');v={name:str(d.name,80,true),qty:quantity(d.qty)};rank=4;}
   else if(k==='menus'&&len===6&&p[2]==='items'&&p[4]==='guestOrders'){const g=source.get('guestHistory/'+p[5]);if(!g||g.name!==d.name)throw Error('초대 주문자 이력 불일치');v={name:str(d.name,80,true),qty:quantity(d.qty)};rank=4;}
   else if(len===4&&((k==='schedules'&&p[2]==='photos')||(k==='expenses'&&p[2]==='receipts'))){if(!validImage(d,k==='expenses'))throw Error('사진·영수증 원본 규격 확인');v={image:d.image,width:d.width,height:d.height};if(Object.hasOwn(d,'savedAt')){v.savedAt=timestampData(d.savedAt);if(v.savedAt===null)throw Error('사진 시간 확인');}rank=3;}
-  else if(archive.schema===4&&isClosureArchivePath(r.path)){v=k==='accounting'?normalizedClosure(d):normalizedClosureHistory(d);rank=k==='accounting'?9:8;}
-  else if(archive.schema>=3&&isGroupArchivePath(r.path)){v=d;rank=k==='accounting'?5:k==='accountingExpenseVoids'||k==='accountingTransferVoids'?7:6;}
+  else if(archive.schema===5&&k==='itineraryChanges'&&len===2){v={...itineraryHistoryData(d),restoredFrom:d.restoredFrom??archive.tripId};rank=1;}
+  else if(base===4&&isClosureArchivePath(r.path)){v=k==='accounting'?normalizedClosure(d):normalizedClosureHistory(d);rank=k==='accounting'?9:8;}
+  else if(base>=3&&isGroupArchivePath(r.path)){v=d;rank=k==='accounting'?5:k==='accountingExpenseVoids'||k==='accountingTransferVoids'?7:6;}
   else throw Error('지원하지 않는 복원 자료: '+p.join('/'));
-  writes.push({path:['trips',targetTripId,...p],data:isClosureArchivePath(r.path)?v:normalizedRecord(d,v,k),rank});
+  writes.push({path:['trips',targetTripId,...p],data:isClosureArchivePath(r.path)||k==='itineraryChanges'?v:normalizedRecord(d,v,k),rank});
  }
  writes.sort((a,b)=>a.rank-b.rank||a.path.join('/').localeCompare(b.path.join('/')));
  return {format:'tripoh-staged-restore-plan',sourceTripId:archive.tripId,targetTripId,groupId,root,records:writes.length+1,writes,excludes:archive.schema>=2?['otherMembersPersonalChecks','liveGuestTokens','members','groups','system','shareRegistry','sharedTrips','privateExpenses']:['personalChecks','guestInvites','members','groups','system','shareRegistry','sharedTrips']};
@@ -114,7 +115,7 @@ const fromDb=v=>{const d=JSON.parse(JSON.stringify(v));if(d.state==='closed'&&d.
 const toDb=(db,v)=>{const d={...v};const ts=t=>new db.Timestamp(t.seconds,t.nanoseconds);if(d.state==='closed'&&d.snapshot)return {...d,startedAt:ts(d.startedAt),closedAt:ts(d.closedAt)};if(d.closure&&d.reopenedAt)return {...d,closure:toDb(db,d.closure),reopenedAt:ts(d.reopenedAt)};for(const k of ['savedAt','acceptedAt'])if(d[k]!=null)d[k]=new db.Timestamp(d[k].seconds,d[k].nanoseconds);return d;};
 export function createFullRestoreStore({db,f,session,randomId}){
  const master=async()=>{const s=await session();if(s.role!=='master'||!s.uid)throw Error('마스터만 복원 가능');return s;},ref=(...p)=>db.doc(f,...p);
- async function inspect(archive,groupId,targetTripId=randomId()){await master();const group=await db.getDocFromServer(ref('groups',groupId));if(!group.exists())throw Error('대상 그룹 없음');const roster=await db.getDocsFromServer(db.collection(f,'members'));const plan=planFullRestore(archive,{groupId,targetTripId,memberIds:roster.docs.map(d=>d.data()).filter(m=>inMemberGroup(m,groupId)).map(m=>m.memberId)});if(archive.schema===4)await verifyArchivedClosure(archive.records);return {...plan,hash:await planHash(plan)};}
+ async function inspect(archive,groupId,targetTripId=randomId()){await master();const group=await db.getDocFromServer(ref('groups',groupId));if(!group.exists())throw Error('대상 그룹 없음');const roster=await db.getDocsFromServer(db.collection(f,'members'));const plan=planFullRestore(archive,{groupId,targetTripId,memberIds:roster.docs.map(d=>d.data()).filter(m=>inMemberGroup(m,groupId)).map(m=>m.memberId)});if(archiveBaseSchema(archive)===4)await verifyArchivedClosure(archive.records);return {...plan,hash:await planHash(plan)};}
  async function restore(archive,groupId,targetTripId,confirmation,{active=()=>true,onProgress=()=>{}}={}){
   if(confirmation!=='RESTORE_NEW_TRIP')throw Error('새 여행 복원 명시 확인 필요');const user=await master(),p=await inspect(archive,groupId,targetTripId),job=ref('restoreJobs',targetTripId),root=ref('trips',targetTripId),marker={ownerUid:user.uid,hash:p.hash,records:p.records,root:p.root,state:'open'};
   const ensure=async()=>{if(!active()||(await master()).uid!==user.uid)throw Error('복원 일시 중지 · 같은 파일과 복원 ID로 이어서 실행하세요.');};

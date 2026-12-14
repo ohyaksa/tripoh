@@ -6,7 +6,7 @@ export function mountGuestOrders(root,api,key,{error,active=()=>true}){let seq=0
  async function load(){
   const stamp=++seq;root.replaceChildren();add(root,'p','공유 메뉴 조회 중');const menus=await api.guests.catalog(key);const current=()=>active()&&stamp===seq;if(!current())return;root.replaceChildren();
   if(!menus.length){add(root,'p','등록된 메뉴판이 없습니다. 마스터에게 메뉴판 공유를 요청하세요.');return;}
-  add(root,'h3','식당·카페 메뉴 주문');add(root,'small','수량을 선택하고 이 메뉴 저장을 누르면, 저장된 주문만 별도 내역에 표시됩니다.');
+  add(root,'h3','식당·카페 메뉴 주문');add(root,'small','수량을 선택하고 저장을 누르면, 저장된 주문만 별도 내역에 표시됩니다.');
   for(const menu of menus){
    const a=add(root,'article');a.className='guest-menu-card';add(a,'h3',menu.day+'일차 '+menu.time+' · '+menu.place);add(a,'small',menu.open?'주문 가능':'주문 마감');
    let saved=null,pending=null,version=0;
@@ -21,7 +21,7 @@ export function mountGuestOrders(root,api,key,{error,active=()=>true}){let seq=0
      for(const item of menu.items){
       const row=add(body,'article');add(row,'strong',item.name+' · '+won(item.price));const qrow=add(row,'div');qrow.className='qty-controls compact-order';const q=add(qrow,'input');q.type='number';q.min='0';q.max='99';q.step='1';q.value=String(saved.get(item.id)??0);q.setAttribute('aria-label',item.name+' 주문 수량');inputs.push({q,enabled:menu.open&&item.enabled});if(!menu.open||!item.enabled){q.disabled=true;add(row,'small','주문 변경 불가');continue;}
       const minus=button(qrow,'−',()=>{if(!busy)q.value=String(Math.max(0,(Number(q.value)||0)-1));},error),plus=button(qrow,'+',()=>{if(!busy)q.value=String(Math.min(99,(Number(q.value)||0)+1));},error);minus.setAttribute('aria-label',item.name+' 감소');plus.setAttribute('aria-label',item.name+' 증가');const msg=add(row,'small');
-      button(qrow,'이 메뉴 저장',async()=>{if(busy||!current())return;const value=quantity(q.value);busy=true;inputs.forEach(x=>x.q.disabled=true);try{if(pending)await pending;await api.guests.save(key,menu.id,item.id,value);if(!current())return;saved.set(item.id,value);update();msg.textContent='저장 완료';}catch(e){if(current())msg.textContent='저장 실패 · 기존 저장 내역은 유지됩니다.';throw e;}finally{busy=false;inputs.forEach(x=>{if(x.q.isConnected)x.q.disabled=!x.enabled;});}},error);
+      const saveOrder=button(qrow,'저장',async()=>{if(busy||!current())return;const value=quantity(q.value);busy=true;inputs.forEach(x=>x.q.disabled=true);try{if(pending)await pending;await api.guests.save(key,menu.id,item.id,value);if(!current())return;saved.set(item.id,value);update();msg.textContent='저장 완료';}catch(e){if(current())msg.textContent='저장 실패 · 기존 저장 내역은 유지됩니다.';throw e;}finally{busy=false;inputs.forEach(x=>{if(x.q.isConnected)x.q.disabled=!x.enabled;});}},error);saveOrder.setAttribute('aria-label','이 메뉴 저장');saveOrder.classList.add('order-save');
      }
     }catch(e){if(current()&&n===version){body.replaceChildren();add(body,'p','주문 조회 실패 · 메뉴를 다시 열어 주세요.');error(e);}}
    };

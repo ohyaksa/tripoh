@@ -35,3 +35,15 @@
 
 ### 선물 같은 여행 안내서
 여행 전 설렘, 여행 중 편리함과 웃음, 여행 후 추억. 각 여행의 사람·일정·이야기·사진이 모여 세상에 하나뿐인 안내서가 된다. 새 기능의 존재보다 여행자의 실제 경험을 우선한다.
+
+
+## 00_7 V47.0.1 audit — 2026-12-13
+Rechecked TO-UX-001–005 against current travel home/detail, schedule editor/view, ledger/FX/group settings/settlement, notices/checks/cars, menu orders, member/share, backup, offline and preferences modules. This is source review plus existing browser evidence, not a complete visual/device audit. Preserve role, ledger calculation, database, and existing data contracts. Allow a blank schedule time (existing store and rules already support it); select blank time when adding within the untimed band; constrain new schedule day to trip duration while preserving existing out-of-range day for historical editing; move optional travel-stage override into existing collapsed place details. Participant count feedback and treasurer precheck precede draft save; essential permanent lock warning stays visible and longer context is expandable. Remove inaccurate development-only startup message, replace with concrete retry/preserve-local-data guidance. Existing tested layout fixes retained. No production changes. Remaining review includes actual complete rendered forms, empty/error cases, large-text controls, member/guest role-specific interactions, time-zone consistency outside the existing itinerary clock, and physical device acceptance. Do not claim all UI elements verified from code review alone.
+
+
+## 00_7 sequential interaction audit — owner request 2026-12-13
+Prefer one horizontal row for related controls (quantity, save; navigation; save/cancel where appropriate) without sacrificing accessible hit targets or large-text fallback. Same-trip next itinerary navigation reuses the already loaded data when no server change, editor or write is pending; different trips or detected changes retain existing read and safety gates. Do not claim measured seconds from tap/read counts. Short order save label with explicit accessible action name; narrow screen wraps only if needed. Browser sequence fixtures cover actual clicks on next itinerary from schedule and ledger, existing linked expense shortcut, and guest order controls at narrow width. Production data/rules unchanged. Further cross-role screen and performance scenarios remain pending.
+
+
+## Approved 00_7 convenience development — 2026-12-13
+Owner approved sequential schedule creation, schedule copy, and context-sensitive quick travel actions. New schedules only: explicit save+next awaits successful write and refresh, then opens a blank schedule on the same day with time unspecified; normal save remains. Copy only planned place/date/time/category/budget/address/phone/coordinates/memo/guide stage into a new editable form; never copy done, linked expense records, images, menu orders, IDs, leg overrides or alternate candidates. During ongoing trips show contextual map, authorized expense, existing photo panel and master-only visit completion. Existing safety/role checks and explicit saves preserved; no new services or production changes. Fast expense entry and bulk time adjustment are proposals only, not approved.
