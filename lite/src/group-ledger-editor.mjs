@@ -1,12 +1,13 @@
+import {mountWonInput,readWon,setWon,normalizeWonFields} from './money-input.mjs';
 import {mountExpenseFx,expenseDisplay,appendExpenseFxDetails} from './expense-fx-ui.mjs';
 import {expenseTags,transferTags,mountLedgerTags} from './group-ledger-colors.mjs';
 // Editor for an already activated accounting configuration. Never activates a trip.
 const add=(p,t,text)=>{const e=document.createElement(t);if(text!==undefined)e.textContent=text;p.append(e);return e;};
 const button=(p,t,fn)=>{const b=add(p,'button',t);b.type='button';b.onclick=fn;return b;};
-const field=(p,label,type,value='')=>{const l=add(p,'label',label),e=add(l,'input');e.type=type;e.value=value;e.setAttribute('aria-label',label);if(type==='number'){e.min='1';e.step='1';e.inputMode='numeric';}return e;};
+const field=(p,label,type,value='')=>{const l=add(p,'label',label),e=add(l,'input');e.type=type;e.value=value;e.setAttribute('aria-label',label);if(type==='number')mountWonInput(e,{min:1});return e;};
 const select=(p,label,choices,value='')=>{const l=add(p,'label',label),e=add(l,'select');e.setAttribute('aria-label',label);for(const [k,t] of choices){const o=add(e,'option',t);o.value=k;}if(choices.some(([k])=>k===value))e.value=value;return e;};
 const dateToday=()=>{const d=new Date();return [d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-');};
-const amount=e=>{if(!/^\d+$/.test(e.value)||!Number.isSafeInteger(Number(e.value))||Number(e.value)<=0||Number(e.value)>1e12)throw Error('원화 금액을 정확하게 입력하세요.');return Number(e.value);};
+const amount=e=>readWon(e,{min:1});
 const won=n=>Number(n).toLocaleString('ko-KR')+'원';
 const EXP={advance:'내가 대신 낸 공동비용',commonFund:'모아 둔 돈으로 함께 쓴 비용',personalFund:'모아 둔 돈으로 개인 물건 구입',exclude:'공동정산에 넣지 않음'};
 const TRANS={contribution:'회비 받기',refund:'남은 회비 돌려주기',reimbursement:'대신 낸 돈 돌려주기',personalRepayment:'공금으로 쓴 개인비용 돌려받기',direct:'참가자끼리 실제 송금'};
