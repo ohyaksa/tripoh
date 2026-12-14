@@ -1,5 +1,6 @@
 // V43: local SVG symbols, accessible button names, no external asset dependency.
 const paths=Object.freeze({
+ ticket:'M4 6h16v4a2 2 0 0 0 0 4v4H4v-4a2 2 0 0 0 0-4z M13 7v2 M13 11v2 M13 15v2',
  crown:'M3 7l4 4 5-7 5 7 4-4-2 12H5z',
  member:'M16 8a4 4 0 1 1-8 0 4 4 0 0 1 8 0z M4 21v-2a8 8 0 0 1 16 0v2',
  login:'M14 3h6v18h-6 M3 12h12 M10 7l5 5-5 5',
