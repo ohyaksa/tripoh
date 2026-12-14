@@ -716,4 +716,15 @@ try{
  const history=await st.listItineraryChanges(t);assert.equal(history.length,2);
  assert.equal(JSON.parse(history.find(r=>r.id==='eight-undo').planJson).patches.length,8);
  });
+ await test('lodging creation is atomic, bounded, replay-safe, and preserves total cost',async()=>{
+ const t='lodging-fixture',session=async()=>({role:'master',uid:'master-uid'}),st=createTravelStore({db:firestore,f:master,session,randomId:()=>t});
+ await st.createTrip({groupId:groupA,name:'lodging fixture',region:'',scope:'domestic',area:'',country:'',start:'2027-04-01',end:'2027-04-20',people:2,status:'계획중'});
+ const root=doc(master,'trips',t),input={day:1,time:'15:00',place:'가상 호텔',category:'숙박',budgetCategory:'숙박비',budget:150000,address:'주소',phone:'',lat:null,lng:null,memo:'',expenseMemo:'',done:false};
+ const opts={nights:14,checkout:'10:30'};const ids=await st.saveLodgingSchedules(t,input,opts,'booking-1');assert.equal(ids.length,28);assert.equal((await getDoc(root)).data().scheduleRevision,1);
+ const rows=(await getDocs(collection(master,'trips',t,'schedules'))).docs.map(x=>x.data());assert.equal(rows.length,28);assert.equal(rows.reduce((a,r)=>a+r.budget,0),150000);assert.ok(rows.some(r=>r.day===15&&r.time==='10:30'&&r.guideStage==='checkout'));
+ assert.deepEqual(await st.saveLodgingSchedules(t,input,opts,'booking-1'),ids);assert.equal((await getDoc(root)).data().scheduleRevision,1);
+ await assert.rejects(st.saveLodgingSchedules(t,{...input,budget:1},opts,'booking-1'));await assert.rejects(st.saveLodgingSchedules(t,{...input,day:19},{nights:2},'outside'));
+ assert.equal((await getDocs(collection(master,'trips',t,'schedules'))).size,28);
+ const memberStore=createTravelStore({db:firestore,f:member,session:async()=>({role:'member'}),randomId:()=> 'unused'});await assert.rejects(memberStore.saveLodgingSchedules(t,input,{nights:1},'member'));
+ });
 }finally{await env.cleanup();}

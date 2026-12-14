@@ -107,7 +107,7 @@ export function tripSearchRegions(trip={}){
  return values.filter(Boolean).filter((v,i,a)=>a.findIndex(x=>normSearch(x)===normSearch(v))===i).filter((v,i,a)=>!a.some((x,j)=>j!==i&&normSearch(x).length>normSearch(v).length&&normSearch(x).includes(normSearch(v))));
 }
 export function regionalPlaceQuery(value,trip={},regional=true){
- const q=cleanSearch(value);if(!q)return '';
+ const q=cleanSearch(value).replace(/ · (?:체크인|체크아웃|숙소 출발|숙소 복귀)$/,'');if(!q)return '';
  if(!regional)return q;
  const missing=tripSearchRegions(trip).filter(v=>!normSearch(q).includes(normSearch(v)));
  return [...missing,q].join(' ');
