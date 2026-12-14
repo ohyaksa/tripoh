@@ -106,9 +106,32 @@ export function tripSearchRegions(trip={}){
  const values=domestic?[area||region]:[country||(!area||!broadRegion.has(region)?region:''),area];
  return values.filter(Boolean).filter((v,i,a)=>a.findIndex(x=>normSearch(x)===normSearch(v))===i).filter((v,i,a)=>!a.some((x,j)=>j!==i&&normSearch(x).length>normSearch(v).length&&normSearch(x).includes(normSearch(v))));
 }
+// Domestic grouping labels are not literal locality names. Rank returned addresses
+// rather than corrupting the provider keyword. This is a preference, not a hard filter.
+const domesticRegionPrefixes=Object.freeze({
+ '수도권':['서울','경기','인천'],
+ '강원도':['강원'],
+ '충청권':['충북','충남','충청','대전','세종'],
+ '전라도':['전북','전남','전라','광주'],
+ '경상도':['경북','경남','경상','부산','대구','울산'],
+ '제주도':['제주']
+});
+export function domesticSearchGroup(trip={}){
+ if(mapProvider(trip.scope)!=='kakao')return '';
+ const label=cleanSearch(trip.area)||cleanSearch(trip.region);
+ return Object.hasOwn(domesticRegionPrefixes,label)?label:'';
+}
+export function prioritizeDomesticResults(rows,trip={},regional=true){
+ const group=regional?domesticSearchGroup(trip):'';
+ if(!group)return {rows,group:'',matched:0};
+ const prefixes=domesticRegionPrefixes[group];
+ const matches=p=>[p.address_name,p.road_address_name].some(a=>prefixes.some(prefix=>cleanSearch(a).startsWith(prefix)));
+ const first=rows.filter(matches),rest=rows.filter(p=>!matches(p));
+ return {rows:[...first,...rest],group,matched:first.length};
+}
 export function regionalPlaceQuery(value,trip={},regional=true){
  const q=cleanSearch(value).replace(/ · (?:체크인|체크아웃|숙소 출발|숙소 복귀)$/,'');if(!q)return '';
- if(!regional)return q;
+ if(!regional||domesticSearchGroup(trip))return q;
  const missing=tripSearchRegions(trip).filter(v=>!normSearch(q).includes(normSearch(v)));
  return [...missing,q].join(' ');
 }
@@ -128,11 +151,11 @@ export function mountKakaoPicker(form,{active=()=>form.isConnected,onPlaceSelect
  const current=n=>valid()&&seq===n;
  const request=(start)=>new Promise((resolve,reject)=>{let done=false;const finish=(err,v)=>{if(done)return;done=true;clearTimeout(timer);err?reject(err):resolve(v);};const timer=setTimeout(()=>finish(Error('카카오 검색 응답 지연 · 다시 시도하거나 외부 지도 이용')),10000);try{start((data,code)=>{if(code===maps.services.Status.OK&&data?.length)finish(null,data);else if(code===maps.services.Status.ZERO_RESULT||code===maps.services.Status.OK)finish(null,[]);else finish(Error('카카오 검색 실패 · 무료 쿼터, 도메인 또는 네트워크 확인'));});}catch(e){finish(e);}});
  const button=(label,fn)=>{const b=add(wrap,'button',label);b.type='button';b.onclick=()=>run(fn);return b;};
- const search=button('장소명 검색',async n=>{const q=keyword.value.trim()||get('place').value.trim();if(!q)throw Error('장소명을 입력하세요.');const scoped=regional(),searchQuery=regionalPlaceQuery(q,trip,scoped);const data=await request(cb=>new maps.services.Places().keywordSearch(searchQuery,cb));if(!current(n))return;if(!data.length){status.textContent='장소 검색 결과 없음'+(scoped?' · 지역 우선 해제 후 다시 검색할 수 있습니다.':'');return;}status.textContent=(scoped?'여행 지역 검색 · ':'')+'장소를 선택하면 장소명·주소·전화·좌표가 입력됩니다.';for(const p of data.slice(0,6)){const lat=Number(p.y),lng=Number(p.x);if(!validCoords({lat,lng})||!p.place_name)continue;const row=add(results,'div');row.className='place-result';const b=add(row,'button',p.place_name);b.type='button';add(row,'small',p.road_address_name||p.address_name||'');if(p.phone)add(row,'small',p.phone);if(p.category_name)add(row,'small',p.category_name);b.onclick=()=>{if(!current(n))return;setCoords(lat,lng);get('place').value=p.place_name;get('address').value=p.road_address_name||p.address_name||'';get('phone').value=p.phone||'';keyword.value=p.place_name;onPlaceSelected({category_group_code:p.category_group_code,category_name:p.category_name});results.replaceChildren();status.textContent='장소 선택 완료 · 저장 버튼을 누르면 반영됩니다.';};}});
+ const search=button('장소명 검색',async n=>{const q=keyword.value.trim()||get('place').value.trim();if(!q)throw Error('장소명을 입력하세요.');const scoped=regional(),raw=regionalPlaceQuery(q,trip,false),searchQuery=regionalPlaceQuery(q,trip,scoped);let data=await request(cb=>new maps.services.Places().keywordSearch(searchQuery,cb));if(!current(n))return;let widened=false;if(!data.length&&searchQuery!==raw){status.textContent='세부 지역 검색 결과 없음 · 장소명으로 다시 검색 중…';data=await request(cb=>new maps.services.Places().keywordSearch(raw,cb));if(!current(n))return;widened=true;}if(!data.length){status.textContent='장소 검색 결과 없음 · 상호명 또는 주소를 확인하세요.';return;}const ranked=prioritizeDomesticResults(data,trip,scoped);const prefix=ranked.group?(ranked.matched?ranked.group+' 주소 우선 · ':'해당 권역 후보 없음 · 전국 검색 결과 · '):widened?'전국 검색 결과 · ':scoped?'여행 지역 검색 · ':'';status.textContent=prefix+'장소를 선택하면 장소명·주소·전화·좌표가 입력됩니다.';for(const p of ranked.rows.slice(0,6)){const lat=Number(p.y),lng=Number(p.x);if(!validCoords({lat,lng})||!p.place_name)continue;const row=add(results,'div');row.className='place-result';const b=add(row,'button',p.place_name);b.type='button';add(row,'small',p.road_address_name||p.address_name||'');if(p.phone)add(row,'small',p.phone);if(p.category_name)add(row,'small',p.category_name);b.onclick=()=>{if(!current(n))return;setCoords(lat,lng);get('place').value=p.place_name;get('address').value=p.road_address_name||p.address_name||'';get('phone').value=p.phone||'';keyword.value=p.place_name;onPlaceSelected({category_group_code:p.category_group_code,category_name:p.category_name});results.replaceChildren();status.textContent='장소 선택 완료 · 저장 버튼을 누르면 반영됩니다.';};}});
  button('주소로 좌표 찾기',async n=>{const q=get('address').value.trim();if(!q)throw Error('주소를 입력하세요.');const data=await request(cb=>new maps.services.Geocoder().addressSearch(q,cb));if(!current(n))return;if(!data.length){status.textContent='주소 검색 결과 없음';return;}setCoords(Number(data[0].y),Number(data[0].x));status.textContent='주소 좌표 입력 완료';});
  button('지도 열기·위치 선택',()=>{host.style.display='block';const a=get('lat').value,b=get('lng').value,s={lat:a===''?NaN:Number(a),lng:b===''?NaN:Number(b)};const center=validCoords(s)?s:{lat:36.9997,lng:128.3435};if(!map){map=new maps.Map(host,{center:point(maps,center),level:validCoords(s)?5:9});maps.event.addListener(map,'click',event=>{if(!valid())return;const n=++seq,lat=event.latLng.getLat(),lng=event.latLng.getLng();setCoords(lat,lng);request(cb=>new maps.services.Geocoder().coord2Address(lng,lat,cb)).then(data=>{if(!current(n))return;if(data[0]){get('address').value=data[0].road_address?.address_name||data[0].address?.address_name||'';status.textContent='지도 좌표·주소 입력 완료';}else status.textContent='좌표 입력 완료 · 주소 검색 결과 없음';}).catch(e=>{if(current(n))status.textContent='좌표 입력 완료 · '+e.message;});});}map.relayout();if(validCoords(s))setCoords(s.lat,s.lng);status.textContent='지도에서 위치를 누르세요.';});
  keyword.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();search.click();}};
- const external=add(wrap,'button','외부 카카오맵 검색');external.type='button';external.onclick=()=>openPlaceSearch(regionalPlaceQuery(keyword.value.trim()||get('place').value.trim(),trip,regional()),'domestic',status);
+ const external=add(wrap,'button','외부 카카오맵 검색');external.type='button';external.onclick=()=>{openPlaceSearch(regionalPlaceQuery(keyword.value.trim()||get('place').value.trim(),trip,regional()),'domestic',status);};
  wrap.ontoggle=()=>{if(!wrap.open)seq++;else if(map)map.relayout();};
  if(!hasKakaoConfig()){status.textContent='내장 카카오맵 키 미연결: 외부 카카오맵에서 검색 후 장소·주소를 입력할 수 있습니다.';for(const b of wrap.querySelectorAll('button'))if(b!==external)b.disabled=true;}
 }
