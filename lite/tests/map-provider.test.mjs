@@ -30,3 +30,7 @@ import {parseKakaoShare} from '../src/map-provider.mjs';
 test('consumer share parser: two supplied structures, newline variants, bad links and incomplete data',()=>{const samples=[['메디신월드약국','경기 수원시 팔달구 정조로715번길 18 1층 (매교동)','https://kko.to/vlTn8HmL0i'],['은미식당','경기 수원시 팔달구 정조로709번길 65 (매교동)','https://kko.to/tKQIbKUJN8']];for(const [name,address,url] of samples){const expected={name,address,url};assert.deepEqual(parseKakaoShare('[카카오맵] '+name+'\n'+address+'\n\n'+url),expected);assert.deepEqual(parseKakaoShare('\uFEFF[카카오맵] '+name+'\r\n'+address+'\r\n'+url+'\r\n'),expected);}assert.throws(()=>parseKakaoShare('[카카오맵] 식당\n주소\nhttps://kko.to.evil.example/a'));assert.throws(()=>parseKakaoShare('[카카오맵] 식당\nhttps://kko.to/a'));assert.throws(()=>parseKakaoShare('[카카오맵] 식당\n주소\nhttps://evil@kko.to/a'));});
 
 test('saved Kakao link is opened directly, never an unsafe URL',()=>{const link='https://kko.to/tKQIbKUJN8';assert.equal(locationLink({place:'점심',kakaoPlaceUrl:link},'domestic'),link);assert.notEqual(locationLink({place:'점심',kakaoPlaceUrl:'javascript:alert(1)'},'domestic'),'javascript:alert(1)');});
+
+test('Kakao saved URL is a place link and not a calculated route',()=>{const link='https://kko.to/tKQIbKUJN8';const route=externalRoutes(null,{place:'점심',kakaoPlaceUrl:link},'domestic').find(x=>x.id==='kakao');assert.equal(route.url,link);assert.equal(route.kind,'장소 연결');});
+
+import {externalRoutes} from '../src/map-provider.mjs';

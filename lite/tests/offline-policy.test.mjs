@@ -30,3 +30,5 @@ test('offline launch cannot extend authorization and malformed photos rejected',
  assert.throws(()=>buildSnapshot({...args,now:now+OFFLINE_WINDOW_MS}));
  assert.throws(()=>buildSnapshot({...args,data:{...data,photos:[{image:'https://example.test/private'}]}}));
 });
+
+test('only validated Kakao links enter authorized member snapshots, never guest snapshots',()=>{const link='https://kko.to/tKQIbKUJN8';const payload={...data,schedules:[{day:1,place:'점심',kakaoPlaceUrl:link},{day:1,place:'기타',kakaoPlaceUrl:'https://kko.to.evil.example/a'}]};const member=buildSnapshot({...args,scope:{...scope,kind:'member'},data:payload});assert.equal(member.payload.schedules[0].kakaoPlaceUrl,link);assert.equal(Object.hasOwn(member.payload.schedules[1],'kakaoPlaceUrl'),false);assert.equal(Object.hasOwn(buildSnapshot({...args,data:payload}).payload.schedules[0],'kakaoPlaceUrl'),false);});
