@@ -24,6 +24,7 @@ const $=id=>document.getElementById(id), status=t=>{const line=$('status');line.
 const el=(tag,text)=>{const e=document.createElement(tag);e.textContent=String(text??'');return e;};
 const add=(p,tag,text)=>{const e=el(tag,text);p.append(e);return e;};
 applyDisplayPreferences();
+for(const [id,key,label,short] of [['travelPanel','ticket','여행','여행'],['masterPanel','member','회원','회원'],['sharePanel','share','공유','공유'],['backupPanel','folder','자료관리','자료'],['helpPanel','help','도움말','도움말'],['settingsPanel','settings','설정','설정']]){const b=$('mainNav').querySelector('[data-panel='+id+']');if(b){b.classList.remove('icon-only');iconButton(b,key,label,short);}}
 const privatePanels=['travelPanel','masterPanel','sharePanel','backupPanel','helpPanel','settingsPanel'];
 let settingsView=null,offlineStorageManager=null;
 const INSTALL_KEY='tripoh-home-install-confirmed-v1';

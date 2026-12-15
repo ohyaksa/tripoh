@@ -141,6 +141,17 @@ function regionControl(root,trip){
  const label=add(root,'label');label.className='group-choice';const input=add(label,'input');input.type='checkbox';input.checked=true;input.setAttribute('aria-label','여행 지역 우선 검색');label.append(document.createTextNode('여행 지역 우선: '+regions.join(' · ')));
  return ()=>input.checked;
 }
+// User-pasted consumer-map share text only. Never resolve short URLs or persist raw payloads.
+export function parseKakaoShare(value){
+ if(typeof value!=='string'||value.length>4096)throw Error('공유 문구 길이를 확인하세요.');
+ const lines=value.replace(/^\uFEFF/,'').split(/\r?\n|\r/).map(x=>x.trim()).filter(Boolean);
+ const match=/^\[카카오맵\]\s*(.+)$/.exec(lines[0]??'');
+ if(!match||lines.length!==3)throw Error('카카오맵 장소 공유 문구 전체를 붙여넣으세요.');
+ const name=match[1].trim(),address=lines[1];let u;
+ try{u=new URL(lines[2]);}catch{throw Error('카카오맵 공유 링크를 확인하세요.');}
+ if(!name||name.length>120||address.length>300||/https?:\/\//i.test(address)||u.protocol!=='https:'||u.username||u.password||u.port||!['kko.to','map.kakao.com','place.map.kakao.com'].includes(u.hostname)||u.pathname==='/')throw Error('카카오맵 공유 형식을 확인하세요.');
+ return {name,address,url:u.href};
+}
 export function mountKakaoPicker(form,{active=()=>form.isConnected,onPlaceSelected=()=>{},trip={}}={}){
  const get=n=>form.elements.namedItem(n);const wrap=add(form,'details');wrap.open=true;wrap.className='place-search';add(wrap,'summary','장소·주소 검색 / 지도에서 선택');
  const regional=regionControl(wrap,trip);const keyword=add(wrap,'input');keyword.type='search';keyword.placeholder='상호명 또는 장소명';keyword.setAttribute('aria-label','장소 검색어');const status=add(wrap,'small','장소와 주소 검색은 카카오 서비스에 검색어를 전송합니다.');status.setAttribute('role','status');const results=add(wrap,'div');const host=add(wrap,'div');host.style.cssText='width:100%;height:240px;display:none';
@@ -158,8 +169,11 @@ export function mountKakaoPicker(form,{active=()=>form.isConnected,onPlaceSelect
  keyword.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();search.click();}};
  const external=add(wrap,'button','외부 카카오맵 검색');external.type='button';external.onclick=()=>{openPlaceSearch(regionalPlaceQuery(keyword.value.trim()||get('place').value.trim(),trip,regional()),'domestic',status);};
  const useName=add(wrap,'button','확인한 장소명 사용');useName.type='button';useName.onclick=()=>{if(!valid()||busy)return;const name=cleanSearch(keyword.value);if(!name){status.textContent='외부 지도에서 확인한 장소명을 검색란에 입력하세요.';return;}const place=get('place');const related=['address','phone','lat','lng'].map(get).filter(Boolean);if(place.value.trim()!==name&&related.some(e=>e.value.trim())){if(!confirm('다른 장소명으로 변경합니다. 기존 주소·전화·좌표를 비울까요?'))return;for(const e of related)e.value='';if(marker){marker.setMap(null);marker=null;}}seq++;results.replaceChildren();place.value=name;place.dispatchEvent(new Event('input',{bubbles:true}));status.textContent='확인한 장소명 입력 완료 · 주소·좌표는 아직 확인되지 않았습니다. 필요한 경우 주소를 입력해 좌표를 찾으세요.';revealField('address');};
- wrap.ontoggle=()=>{if(!wrap.open)seq++;else if(map)map.relayout();};
- if(!hasKakaoConfig()){status.textContent='내장 카카오맵 키 미연결: 외부 카카오맵에서 검색 후 장소·주소를 입력할 수 있습니다.';for(const b of wrap.querySelectorAll('button'))if(b!==external&&b!==useName)b.disabled=true;}
+ const share=add(wrap,'details');share.className='kakao-share-import';add(share,'summary','카카오맵 공유 정보 가져오기');const raw=add(share,'textarea');raw.rows=3;raw.maxLength=4096;raw.placeholder='[카카오맵] 장소명 / 주소 / 공유 링크';raw.setAttribute('aria-label','카카오맵 공유 문구');const analyze=add(share,'button','공유 정보 확인');analyze.type='button';const preview=add(share,'div');preview.setAttribute('role','status');raw.oninput=()=>preview.replaceChildren();
+ analyze.onclick=()=>{preview.replaceChildren();try{const parsed=parseKakaoShare(raw.value);add(preview,'strong',parsed.name);add(preview,'small',parsed.address);const link=add(preview,'a','카카오맵 장소 확인');link.href=parsed.url;link.target='_blank';link.rel='noopener noreferrer';add(preview,'small','사용자가 제공한 공유 문구 · 자동 저장하지 않음. 이용정책 확인 전에는 장소명·주소를 자동 저장하거나 좌표를 추출하지 않습니다.');const copyLink=add(preview,'button','연결 링크 복사');copyLink.type='button';copyLink.onclick=async()=>{try{await navigator.clipboard.writeText(parsed.url);status.textContent='연결 링크 복사 완료';}catch{status.textContent='링크를 길게 눌러 복사하세요.';}};}catch(e){add(preview,'small',e.message);}};
+ share.addEventListener('toggle',()=>{if(!share.open){raw.value='';preview.replaceChildren();}});
+ wrap.ontoggle=()=>{if(!wrap.open){seq++;raw.value='';preview.replaceChildren();}else if(map)map.relayout();};
+ if(!hasKakaoConfig()){status.textContent='내장 카카오맵 키 미연결: 외부 카카오맵에서 검색 후 장소·주소를 입력할 수 있습니다.';for(const b of wrap.querySelectorAll('button'))if(b!==external&&b!==useName&&!share.contains(b))b.disabled=true;}
 }
 
 export function placeSearchUrl(q,scope){const name=String(q??'').trim();if(!name)throw Error('검색할 장소명을 입력하세요.');return mapProvider(scope)==='kakao'?'https://map.kakao.com/link/search/'+encodeURIComponent(name):'https://www.google.com/maps/search/?'+new URLSearchParams({api:'1',query:name});}
