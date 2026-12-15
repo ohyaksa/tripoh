@@ -1,9 +1,10 @@
+import {validKakaoPlaceUrl} from './core.mjs';
 import {GUIDES,guideTimeline} from './travel-guide.mjs';
 import {guideTopics,validGuideKey,guideNoteData} from './guide-notes.mjs';
 import {orderedSchedules} from './travel-home.mjs';
 import {validImage} from './media-store.mjs';
 export const MAX_OFFLINE_BYTES=16*1024*1024;
-export const offlineChoices=Object.freeze([['schedules','전체 여행 일정'],['places','장소 주소 및 대표전화'],['guides','상황별 여행 안내'],['notes','그룹대표 공용 메모'],['photos','공유 허용 메모 사진'],['notices','공지사항·공용 준비물']]);
+export const offlineChoices=Object.freeze([['schedules','전체 여행 일정'],['places','장소 주소·대표전화·지도 링크'],['guides','상황별 여행 안내'],['notes','그룹대표 공용 메모'],['photos','공유 허용 메모 사진'],['notices','공지사항·공용 준비물']]);
 const escape=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const para=s=>'<p>'+escape(s)+'</p>';
 const section=(title,body)=>'<section><h2>'+escape(title)+'</h2>'+(body||'<p>등록된 정보 없음</p>')+'</section>';
@@ -12,7 +13,7 @@ export function buildOfflineGuide(data,selected=offlineChoices.map(x=>x[0]),now=
  if(!trip||!Array.isArray(selected)||!selected.length||selected.some(x=>!offlineChoices.some(c=>c[0]===x)))throw Error('안내서 자료 범위 확인');
  const has=k=>selected.includes(k),rows=orderedSchedules(schedules),parts=[];
  const text=v=>escape(v);
- if(has('schedules')||has('places'))parts.push(section('여행 일정'+(has('places')?' · 장소 정보':''),rows.map(s=>'<article><strong>'+text(s.day+'일차 '+(s.time||'시간 미정')+' '+s.place)+'</strong>'+(has('schedules')?para(s.category??''):'')+(has('places')&&!publicOnly?para([s.address,s.phone].filter(Boolean).join(' · ')):'')+'</article>').join('')+(has('places')&&publicOnly?para('공유 링크에 없는 주소·대표전화는 포함되지 않습니다.'):'') ));
+ if(has('schedules')||has('places'))parts.push(section('여행 일정'+(has('places')?' · 장소 정보':''),rows.map(s=>'<article><strong>'+text(s.day+'일차 '+(s.time||'시간 미정')+' '+s.place)+'</strong>'+(has('schedules')?para(s.category??''):'')+(has('places')&&!publicOnly?para([s.address,s.phone].filter(Boolean).join(' · '))+(validKakaoPlaceUrl(s.kakaoPlaceUrl)?'<p><a href="'+escape(s.kakaoPlaceUrl)+'" target="_blank" rel="noopener noreferrer">카카오맵 장소 연결 (인터넷 필요)</a></p>':''):'')+'</article>').join('')+(has('places')&&publicOnly?para('공유 링크에 없는 주소·대표전화는 포함되지 않습니다.'):'') ));
  if(has('guides')){const stages=new Set(guideTimeline({...trip,status:'계획중',archived:false},rows).map(x=>x.key));stages.add(['overseas','global'].includes(trip.scope)?'overseasStay':'domesticStay');parts.push(section('상황별 여행 안내',[...stages].map(k=>'<article><strong>'+text(GUIDES[k].title)+'</strong>'+GUIDES[k].items.map(para).join('')+'</article>').join('')+para('예정 일정 기반 안내입니다. 실제 방문·운항·교통 상황은 확인하지 않습니다.')));}
  if(has('notes')||has('photos')){const visible=notes.filter(x=>validGuideKey(x.id)&&x.published===true).map(x=>({id:x.id,...guideNoteData(x)}));parts.push(section('그룹대표 공용 정보',visible.map(x=>{const [stage,topic]=x.id.split('-');const title=GUIDES[stage].title+' · '+guideTopics(stage).find(t=>t.id===topic).label;return '<article><strong>'+text(title)+'</strong>'+para(x.checked?'공용 정보 확인 완료':'공용 정보 미확인')+(has('notes')?para(x.memo):'')+(has('photos')?x.photos.filter(p=>validImage(p,true)).map(p=>'<img alt="공유 메모 사진" src="'+text(p.image)+'">').join(''):'')+'</article>';}).join('')));}
  if(has('notices'))parts.push(section('공지사항 · 공용 준비물',notices.map(n=>'<article><strong>'+text(n.title)+'</strong>'+para(n.body)+'</article>').join('')+(publicOnly?para('공유 링크에 없는 공용 준비물은 포함되지 않습니다.'):checks.map(c=>para((c.done?'[완료] ':'[미확인] ')+c.title)).join(''))));

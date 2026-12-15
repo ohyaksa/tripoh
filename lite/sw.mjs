@@ -1,9 +1,28 @@
 /* V44.1: public offline landing only. Never cache live HTML, tokens, Firebase, or trip data. */
 const scope=new URL(self.registration.scope);
 const cachePrefix='tripoh-pwa-shell:'+scope.pathname+':';
-const cacheName=cachePrefix+'v48-rc2';
+const cacheName=cachePrefix+'v48-rc3';
 const assets=['offline.html','manifest.webmanifest','icons/tripoh-192.png','icons/tripoh-512.png','icons/tripoh-180.png','icons/tripoh-maskable-512.png','icons/tripoh-invite.jpg','src/offline-view.mjs','src/offline-store.mjs','src/offline-policy.mjs','src/offline-expense-ui.mjs','src/offline-note-ui.mjs','src/offline-queue.mjs','src/travel-store.mjs','src/expense-fx.mjs','src/guide-notes.mjs','src/core.mjs','src/trip-watch.mjs','src/media-store.mjs','src/ui-icons.mjs','src/money-input.mjs'].map(p=>new URL(p,scope).href);
 const entry=new Set([scope.href,new URL('index.html',scope).href]);
+const receiveUrl=new URL('receive-kakao-share',scope).href;
+// Only the exact connection URL is passed in a fragment, never raw shared text or title.
+const placeUrl=v=>typeof v==='string'&&v.length<=256&&/^https:\/\/(?:kko\.to\/[A-Za-z0-9_-]{1,128}|place\.map\.kakao\.com\/[0-9]{1,24}|map\.kakao\.com\/link\/map\/[0-9]{1,24})$/.test(v);
+async function receiveShare(request){
+ const target=new URL('index.html',scope);
+ try{
+  const type=request.headers.get('content-type')??'';
+  if(!type.toLowerCase().startsWith('application/x-www-form-urlencoded'))throw Error('share type');
+  const reader=request.body?.getReader();if(!reader)throw Error('share body');const chunks=[];let bytes=0;try{for(;;){const {done,value}=await reader.read();if(done)break;bytes+=value.byteLength;if(bytes>12288){await reader.cancel();throw Error('share length');}chunks.push(value);}}finally{reader.releaseLock();}
+  const body=new Uint8Array(bytes);let offset=0;for(const chunk of chunks){body.set(chunk,offset);offset+=chunk.byteLength;}const data=new TextDecoder('utf-8',{fatal:true}).decode(body);
+  const params=new URLSearchParams(data);
+  const raw=[...params.getAll('url'),...params.getAll('text')];
+  if(raw.some(v=>v.length>4096))throw Error('share length');
+  const links=[...new Set(raw.flatMap(v=>v.split(/\s+/).filter(placeUrl)))];
+  if(links.length!==1)throw Error('share link');
+  target.hash='kakao-place='+encodeURIComponent(links[0]);
+ }catch{target.hash='kakao-error=1';}
+ return Response.redirect(target.href,303);
+}
 self.addEventListener('install',event=>{
  event.waitUntil((async()=>{
   const cache=await caches.open(cacheName);
@@ -25,6 +44,7 @@ self.addEventListener('activate',event=>{
 });
 self.addEventListener('fetch',event=>{
  const request=event.request;
+ if(request.method==='POST'&&request.url===receiveUrl){event.respondWith(receiveShare(request));return;}
  if(request.method!=='GET')return;
  const target=new URL(request.url);target.hash='';
  if(request.mode!=='navigate'){

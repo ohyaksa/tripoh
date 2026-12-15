@@ -238,7 +238,8 @@ service cloud.firestore {
   }
   function scheduleShape(d) {
    return d.keys().hasAll(['day','time','place','category','budgetCategory','budget','address','phone','lat','lng','memo','expenseMemo','done'])
-    && d.keys().hasOnly(['day','time','place','category','budgetCategory','budget','address','phone','lat','lng','memo','expenseMemo','done','archived','manualKm','manualMins','alternatives','guideStage','durationMinutes','bufferMinutes','timeFixed']) && archiveFields(d)
+    && d.keys().hasOnly(['day','time','place','category','budgetCategory','budget','address','phone','lat','lng','memo','expenseMemo','done','archived','manualKm','manualMins','alternatives','guideStage','durationMinutes','bufferMinutes','timeFixed','kakaoPlaceUrl']) && archiveFields(d)
+    && (d.get('kakaoPlaceUrl','')=='' || (textOk(d.kakaoPlaceUrl,256) && d.kakaoPlaceUrl.matches('^https://(kko[.]to/[A-Za-z0-9_-]{1,128}|place[.]map[.]kakao[.]com/[0-9]{1,24}|map[.]kakao[.]com/link/map/[0-9]{1,24})$')))
     && (d.get('durationMinutes',null)==null || (d.durationMinutes is int && d.durationMinutes>=0 && d.durationMinutes<=1440))
     && (d.get('bufferMinutes',null)==null || (d.bufferMinutes is int && d.bufferMinutes>=0 && d.bufferMinutes<=1440))
     && d.get('timeFixed',false) is bool && (d.get('timeFixed',false)==false || d.time.matches('^([01][0-9]|2[0-3]):[0-5][0-9]$'))

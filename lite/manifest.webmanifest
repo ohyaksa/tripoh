@@ -28,5 +28,15 @@
       "purpose": "maskable"
     }
   ],
-  "description": "소중한 사람들을 위한 작은 여행 선물."
+  "description": "소중한 사람들을 위한 작은 여행 선물.",
+  "share_target": {
+    "action": "./receive-kakao-share",
+    "method": "POST",
+    "enctype": "application/x-www-form-urlencoded",
+    "params": {
+      "title": "title",
+      "text": "text",
+      "url": "url"
+    }
+  }
 }

@@ -1,3 +1,4 @@
+import {validKakaoPlaceUrl} from './core.mjs';
 // TripOh map provider, based on the legacy domestic Kakao / overseas Google split.
 // V40: owner-approved original public Web SDK key; no paid fallback or REST/admin key.
 export const mapProvider=scope=>['domestic','kr'].includes(scope)?'kakao':['overseas','global'].includes(scope)?'google':null;
@@ -5,6 +6,7 @@ export const validCoords=s=>!!s&&Number.isFinite(s.lat)&&Number.isFinite(s.lng)&
 const query=s=>[s.place,s.address].filter(Boolean).join(' ')||'지도';
 const kakaoPoint=s=>encodeURIComponent(String(s.place||s.address||'장소').replaceAll(',',' '))+','+s.lat+','+s.lng;
 export function locationLink(s,scope='overseas'){
+ if(mapProvider(scope)==='kakao'&&validKakaoPlaceUrl(s?.kakaoPlaceUrl))return s.kakaoPlaceUrl;
  if(mapProvider(scope)==='kakao')return 'https://map.kakao.com/link/'+(validCoords(s)?'map/'+kakaoPoint(s):'search/'+encodeURIComponent(query(s)));
  return 'https://www.google.com/maps/search/?'+new URLSearchParams({api:'1',query:validCoords(s)?s.lat+','+s.lng:query(s)});
 }
@@ -53,7 +55,7 @@ export function tmapAppRoute(a,b,platform){
 export function externalRoutes(a,b,scope,platform='desktop'){
  const provider=mapProvider(scope),both=validCoords(a)&&validCoords(b);
  const domestic=[
-  {id:'kakao',name:'카카오맵',url:a?legLink(a,b,'domestic'):validCoords(b)?'https://map.kakao.com/link/to/'+kakaoPoint(b):locationLink(b,'domestic'),kind:both?'구간 길찾기':validCoords(b)?'목적지 길찾기':'장소 검색'},
+  {id:'kakao',name:'카카오맵',url:validKakaoPlaceUrl(b?.kakaoPlaceUrl)?b.kakaoPlaceUrl:a?legLink(a,b,'domestic'):validCoords(b)?'https://map.kakao.com/link/to/'+kakaoPoint(b):locationLink(b,'domestic'),kind:validKakaoPlaceUrl(b?.kakaoPlaceUrl)?'장소 연결':both?'구간 길찾기':validCoords(b)?'목적지 길찾기':'장소 검색'},
   {id:'naver',name:'네이버지도',url:platform!=='desktop'&&validCoords(b)?naverAppRoute(a,b):naverWebRoute(a,b),app:platform!=='desktop'&&validCoords(b),fallback:naverWebRoute(a,b),kind:both?'구간 길찾기':platform!=='desktop'&&validCoords(b)?'목적지 길찾기':'장소 검색'},
   {id:'tmap',name:'티맵',url:tmapAppRoute(a,b,platform),app:true,install:platform==='android'?'https://play.google.com/store/apps/details?id=com.skt.tmap.ku':platform==='ios'?'https://apps.apple.com/app/id431589174':null,kind:both?'구간 길찾기':'목적지 길찾기',unavailable:!validCoords(b)?'도착지 좌표 필요':'스마트폰 티맵 앱 필요'}
  ];
@@ -106,9 +108,32 @@ export function tripSearchRegions(trip={}){
  const values=domestic?[area||region]:[country||(!area||!broadRegion.has(region)?region:''),area];
  return values.filter(Boolean).filter((v,i,a)=>a.findIndex(x=>normSearch(x)===normSearch(v))===i).filter((v,i,a)=>!a.some((x,j)=>j!==i&&normSearch(x).length>normSearch(v).length&&normSearch(x).includes(normSearch(v))));
 }
+// Domestic grouping labels are not literal locality names. Rank returned addresses
+// rather than corrupting the provider keyword. This is a preference, not a hard filter.
+const domesticRegionPrefixes=Object.freeze({
+ '수도권':['서울','경기','인천'],
+ '강원도':['강원'],
+ '충청권':['충북','충남','충청','대전','세종'],
+ '전라도':['전북','전남','전라','광주'],
+ '경상도':['경북','경남','경상','부산','대구','울산'],
+ '제주도':['제주']
+});
+export function domesticSearchGroup(trip={}){
+ if(mapProvider(trip.scope)!=='kakao')return '';
+ const label=cleanSearch(trip.area)||cleanSearch(trip.region);
+ return Object.hasOwn(domesticRegionPrefixes,label)?label:'';
+}
+export function prioritizeDomesticResults(rows,trip={},regional=true){
+ const group=regional?domesticSearchGroup(trip):'';
+ if(!group)return {rows,group:'',matched:0};
+ const prefixes=domesticRegionPrefixes[group];
+ const matches=p=>[p.address_name,p.road_address_name].some(a=>prefixes.some(prefix=>cleanSearch(a).startsWith(prefix)));
+ const first=rows.filter(matches),rest=rows.filter(p=>!matches(p));
+ return {rows:[...first,...rest],group,matched:first.length};
+}
 export function regionalPlaceQuery(value,trip={},regional=true){
  const q=cleanSearch(value).replace(/ · (?:체크인|체크아웃|숙소 출발|숙소 복귀)$/,'');if(!q)return '';
- if(!regional)return q;
+ if(!regional||domesticSearchGroup(trip))return q;
  const missing=tripSearchRegions(trip).filter(v=>!normSearch(q).includes(normSearch(v)));
  return [...missing,q].join(' ');
 }
@@ -118,23 +143,40 @@ function regionControl(root,trip){
  const label=add(root,'label');label.className='group-choice';const input=add(label,'input');input.type='checkbox';input.checked=true;input.setAttribute('aria-label','여행 지역 우선 검색');label.append(document.createTextNode('여행 지역 우선: '+regions.join(' · ')));
  return ()=>input.checked;
 }
+// User-pasted consumer-map share text only. Never resolve short URLs or persist raw payloads.
+export function parseKakaoShare(value){
+ if(typeof value!=='string'||value.length>4096)throw Error('공유 문구 길이를 확인하세요.');
+ const lines=value.replace(/^\uFEFF/,'').split(/\r?\n|\r/).map(x=>x.trim()).filter(Boolean);
+ const match=/^\[카카오맵\]\s*(.+)$/.exec(lines[0]??'');
+ if(!match||lines.length!==3)throw Error('카카오맵 장소 공유 문구 전체를 붙여넣으세요.');
+ const name=match[1].trim(),address=lines[1];let u;
+ try{u=new URL(lines[2]);}catch{throw Error('카카오맵 공유 링크를 확인하세요.');}
+ if(!name||name.length>120||address.length>300||/https?:\/\//i.test(address)||u.protocol!=='https:'||u.username||u.password||u.port||!['kko.to','map.kakao.com','place.map.kakao.com'].includes(u.hostname)||u.pathname==='/')throw Error('카카오맵 공유 형식을 확인하세요.');
+ return {name,address,url:u.href};
+}
 export function mountKakaoPicker(form,{active=()=>form.isConnected,onPlaceSelected=()=>{},trip={}}={}){
  const get=n=>form.elements.namedItem(n);const wrap=add(form,'details');wrap.open=true;wrap.className='place-search';add(wrap,'summary','장소·주소 검색 / 지도에서 선택');
  const regional=regionControl(wrap,trip);const keyword=add(wrap,'input');keyword.type='search';keyword.placeholder='상호명 또는 장소명';keyword.setAttribute('aria-label','장소 검색어');const status=add(wrap,'small','장소와 주소 검색은 카카오 서비스에 검색어를 전송합니다.');status.setAttribute('role','status');const results=add(wrap,'div');const host=add(wrap,'div');host.style.cssText='width:100%;height:240px;display:none';
  let maps,map,marker,seq=0,busy=false;
+ const applyLink=url=>{const field=get('kakaoPlaceUrl');if(!field||!validKakaoPlaceUrl(url))return false;if(field.value!==url&&['address','phone','lat','lng'].map(get).some(e=>e?.value.trim())){if(!confirm('새 장소 링크 연결 시 기존 주소·전화·좌표를 비울까요? 취소하면 변경하지 않습니다.'))return false;for(const k of ['address','phone','lat','lng'])if(get(k))get(k).value='';}field.value=url;field.dispatchEvent(new Event('input',{bubbles:true}));status.textContent='카카오맵 링크 연결 완료 · 일정 제목은 독립적으로 입력하세요. 저장 전 확인 필요';revealField('kakaoPlaceUrl');return true;};
+ const revealField=name=>{const e=get(name);if(!e)return;for(let p=e.parentElement;p&&p!==form;p=p.parentElement)if(p.tagName==='DETAILS')p.open=true;e.focus();};
  const valid=()=>active()&&form.isConnected&&wrap.open;
- const setCoords=(lat,lng)=>{if(!validCoords({lat,lng}))throw Error('좌표 확인');get('lat').value=lat.toFixed(6);get('lng').value=lng.toFixed(6);if(map){const pos=new maps.LatLng(lat,lng);if(marker)marker.setPosition(pos);else marker=new maps.Marker({map,position:pos});map.setCenter(pos);}};
+ const setCoords=(lat,lng)=>{if(!validCoords({lat,lng}))throw Error('좌표 확인');if(map){const pos=new maps.LatLng(lat,lng);if(marker)marker.setPosition(pos);else marker=new maps.Marker({map,position:pos});map.setCenter(pos);}};
  const run=async fn=>{if(busy||!valid())return;busy=true;const n=++seq;results.replaceChildren();status.textContent='카카오 지도 요청 중…';try{maps=await loadKakao();if(!valid()||n!==seq)return;await fn(n);}catch(e){if(valid()&&n===seq)status.textContent=e.message;}finally{busy=false;}};
  const current=n=>valid()&&seq===n;
  const request=(start)=>new Promise((resolve,reject)=>{let done=false;const finish=(err,v)=>{if(done)return;done=true;clearTimeout(timer);err?reject(err):resolve(v);};const timer=setTimeout(()=>finish(Error('카카오 검색 응답 지연 · 다시 시도하거나 외부 지도 이용')),10000);try{start((data,code)=>{if(code===maps.services.Status.OK&&data?.length)finish(null,data);else if(code===maps.services.Status.ZERO_RESULT||code===maps.services.Status.OK)finish(null,[]);else finish(Error('카카오 검색 실패 · 무료 쿼터, 도메인 또는 네트워크 확인'));});}catch(e){finish(e);}});
  const button=(label,fn)=>{const b=add(wrap,'button',label);b.type='button';b.onclick=()=>run(fn);return b;};
- const search=button('장소명 검색',async n=>{const q=keyword.value.trim()||get('place').value.trim();if(!q)throw Error('장소명을 입력하세요.');const scoped=regional(),searchQuery=regionalPlaceQuery(q,trip,scoped);const data=await request(cb=>new maps.services.Places().keywordSearch(searchQuery,cb));if(!current(n))return;if(!data.length){status.textContent='장소 검색 결과 없음'+(scoped?' · 지역 우선 해제 후 다시 검색할 수 있습니다.':'');return;}status.textContent=(scoped?'여행 지역 검색 · ':'')+'장소를 선택하면 장소명·주소·전화·좌표가 입력됩니다.';for(const p of data.slice(0,6)){const lat=Number(p.y),lng=Number(p.x);if(!validCoords({lat,lng})||!p.place_name)continue;const row=add(results,'div');row.className='place-result';const b=add(row,'button',p.place_name);b.type='button';add(row,'small',p.road_address_name||p.address_name||'');if(p.phone)add(row,'small',p.phone);if(p.category_name)add(row,'small',p.category_name);b.onclick=()=>{if(!current(n))return;setCoords(lat,lng);get('place').value=p.place_name;get('address').value=p.road_address_name||p.address_name||'';get('phone').value=p.phone||'';keyword.value=p.place_name;onPlaceSelected({category_group_code:p.category_group_code,category_name:p.category_name});results.replaceChildren();status.textContent='장소 선택 완료 · 저장 버튼을 누르면 반영됩니다.';};}});
- button('주소로 좌표 찾기',async n=>{const q=get('address').value.trim();if(!q)throw Error('주소를 입력하세요.');const data=await request(cb=>new maps.services.Geocoder().addressSearch(q,cb));if(!current(n))return;if(!data.length){status.textContent='주소 검색 결과 없음';return;}setCoords(Number(data[0].y),Number(data[0].x));status.textContent='주소 좌표 입력 완료';});
- button('지도 열기·위치 선택',()=>{host.style.display='block';const a=get('lat').value,b=get('lng').value,s={lat:a===''?NaN:Number(a),lng:b===''?NaN:Number(b)};const center=validCoords(s)?s:{lat:36.9997,lng:128.3435};if(!map){map=new maps.Map(host,{center:point(maps,center),level:validCoords(s)?5:9});maps.event.addListener(map,'click',event=>{if(!valid())return;const n=++seq,lat=event.latLng.getLat(),lng=event.latLng.getLng();setCoords(lat,lng);request(cb=>new maps.services.Geocoder().coord2Address(lng,lat,cb)).then(data=>{if(!current(n))return;if(data[0]){get('address').value=data[0].road_address?.address_name||data[0].address?.address_name||'';status.textContent='지도 좌표·주소 입력 완료';}else status.textContent='좌표 입력 완료 · 주소 검색 결과 없음';}).catch(e=>{if(current(n))status.textContent='좌표 입력 완료 · '+e.message;});});}map.relayout();if(validCoords(s))setCoords(s.lat,s.lng);status.textContent='지도에서 위치를 누르세요.';});
+ const search=button('장소명 검색',async n=>{const q=keyword.value.trim()||get('place').value.trim();if(!q)throw Error('장소명을 입력하세요.');const scoped=regional(),raw=regionalPlaceQuery(q,trip,false),searchQuery=regionalPlaceQuery(q,trip,scoped);let data=await request(cb=>new maps.services.Places().keywordSearch(searchQuery,cb));if(!current(n))return;let widened=false;if(!data.length&&searchQuery!==raw){status.textContent='세부 지역 검색 결과 없음 · 장소명으로 다시 검색 중…';data=await request(cb=>new maps.services.Places().keywordSearch(raw,cb));if(!current(n))return;widened=true;}if(!data.length){status.textContent='카카오 API 검색 결과 없음 · 카카오맵 앱에는 표시될 수 있습니다. 외부 지도에서 확인 후 장소명 사용 또는 주소 검색을 이용하세요.';return;}const ranked=prioritizeDomesticResults(data,trip,scoped);const prefix=ranked.group?(ranked.matched?ranked.group+' 주소 우선 · ':'해당 권역 후보 없음 · 전국 검색 결과 · '):widened?'전국 검색 결과 · ':scoped?'여행 지역 검색 · ':'';status.textContent=prefix+'카카오맵 제공 · 장소 링크만 연결할 수 있습니다.';for(const p of ranked.rows.slice(0,6)){const lat=Number(p.y),lng=Number(p.x);if(!validCoords({lat,lng})||!p.place_name)continue;const row=add(results,'div');row.className='place-result';const b=add(row,'button',p.place_name);b.type='button';add(row,'small',p.road_address_name||p.address_name||'');if(p.phone)add(row,'small',p.phone);if(p.category_name)add(row,'small',p.category_name);b.onclick=()=>{if(!current(n))return;const url=String(p.place_url??'').replace(/^http:\/\//,'https://');if(!validKakaoPlaceUrl(url)){status.textContent='장소 연결 URL 없음 · 외부 카카오맵에서 확인하세요.';return;}if(get('kakaoPlaceUrl')){if(applyLink(url))results.replaceChildren();}else{const a=add(row,'a','카카오맵 장소 열기');a.href=url;a.target='_blank';a.rel='noopener noreferrer';status.textContent='지출 장소는 직접 입력하세요.';}};}});
+ button('주소로 좌표 찾기',async n=>{const q=get('address').value.trim();if(!q){revealField('address');throw Error('외부 지도에서 확인한 도로명 주소를 입력한 후 다시 눌러 주세요.');}const data=await request(cb=>new maps.services.Geocoder().addressSearch(q,cb));if(!current(n))return;if(!data.length){status.textContent='주소 검색 결과 없음';return;}const lat=Number(data[0].y),lng=Number(data[0].x);setCoords(lat,lng);status.textContent='카카오맵 좌표 참고용 '+lat.toFixed(6)+', '+lng.toFixed(6)+' · 저장하지 않음';});
+ button('지도 열기·위치 선택',()=>{host.style.display='block';const a=get('lat').value,b=get('lng').value,s={lat:a===''?NaN:Number(a),lng:b===''?NaN:Number(b)};const center=validCoords(s)?s:{lat:36.9997,lng:128.3435};if(!map){map=new maps.Map(host,{center:point(maps,center),level:validCoords(s)?5:9});maps.event.addListener(map,'click',event=>{if(!valid())return;const n=++seq,lat=event.latLng.getLat(),lng=event.latLng.getLng();setCoords(lat,lng);request(cb=>new maps.services.Geocoder().coord2Address(lng,lat,cb)).then(data=>{if(!current(n))return;if(data[0]){status.textContent='카카오맵 위치 참고용 · '+(data[0].road_address?.address_name||data[0].address?.address_name||'')+' · 저장하지 않음';}else status.textContent='지도 위치 확인 · 주소 검색 결과 없음';}).catch(e=>{if(current(n))status.textContent='지도 위치 확인 · '+e.message;});});}map.relayout();if(validCoords(s))setCoords(s.lat,s.lng);status.textContent='지도에서 위치를 누르세요.';});
  keyword.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();search.click();}};
- const external=add(wrap,'button','외부 카카오맵 검색');external.type='button';external.onclick=()=>openPlaceSearch(regionalPlaceQuery(keyword.value.trim()||get('place').value.trim(),trip,regional()),'domestic',status);
- wrap.ontoggle=()=>{if(!wrap.open)seq++;else if(map)map.relayout();};
- if(!hasKakaoConfig()){status.textContent='내장 카카오맵 키 미연결: 외부 카카오맵에서 검색 후 장소·주소를 입력할 수 있습니다.';for(const b of wrap.querySelectorAll('button'))if(b!==external)b.disabled=true;}
+ const external=add(wrap,'button','외부 카카오맵 검색');external.type='button';external.onclick=()=>{openPlaceSearch(regionalPlaceQuery(keyword.value.trim()||get('place').value.trim(),trip,regional()),'domestic',status);};
+ const useName=add(wrap,'button','확인한 장소명 사용');useName.type='button';useName.onclick=()=>{if(!valid()||busy)return;const name=cleanSearch(keyword.value);if(!name){status.textContent='외부 지도에서 확인한 장소명을 검색란에 입력하세요.';return;}const place=get('place');const related=['address','phone','lat','lng','kakaoPlaceUrl'].map(get).filter(Boolean);if(place.value.trim()!==name&&related.some(e=>e.value.trim())){if(!confirm('다른 장소명으로 변경합니다. 기존 주소·전화·좌표·지도 링크를 비울까요?'))return;for(const e of related)e.value='';if(marker){marker.setMap(null);marker=null;}}seq++;results.replaceChildren();place.value=name;place.dispatchEvent(new Event('input',{bubbles:true}));status.textContent='직접 입력한 일정명 사용 · 주소·좌표는 아직 확인되지 않았습니다. 지도 조회 결과는 참고용입니다.';revealField('address');};
+ const share=add(wrap,'details');share.className='kakao-share-import';add(share,'summary','카카오맵 공유 정보 가져오기');const raw=add(share,'textarea');raw.rows=3;raw.maxLength=4096;raw.placeholder='[카카오맵] 장소명 / 주소 / 공유 링크';raw.setAttribute('aria-label','카카오맵 공유 문구');const analyze=add(share,'button','공유 정보 확인');analyze.type='button';const preview=add(share,'div');preview.setAttribute('role','status');raw.oninput=()=>preview.replaceChildren();
+ analyze.onclick=()=>{preview.replaceChildren();try{const parsed=parseKakaoShare(raw.value);add(preview,'strong',parsed.name);add(preview,'small',parsed.address);const link=add(preview,'a','카카오맵 장소 확인');link.href=parsed.url;link.target='_blank';link.rel='noopener noreferrer';add(preview,'small','공유 문구는 현재 화면 참고용입니다. 장소 링크만 일정에 연결할 수 있으며, 원문·주소·좌표는 자동 저장하지 않습니다.');if(get('kakaoPlaceUrl')&&validKakaoPlaceUrl(parsed.url)){const use=add(preview,'button','일정에 링크 연결');use.type='button';use.onclick=()=>{if(!valid()||busy)return;if(applyLink(parsed.url)){raw.value='';preview.replaceChildren();}};}const copyLink=add(preview,'button','연결 링크 복사');copyLink.type='button';copyLink.onclick=async()=>{try{await navigator.clipboard.writeText(parsed.url);status.textContent='연결 링크 복사 완료';}catch{status.textContent='링크를 길게 눌러 복사하세요.';}};}catch(e){add(preview,'small',e.message);}};
+ share.addEventListener('toggle',()=>{if(!share.open){raw.value='';preview.replaceChildren();}});
+ wrap.ontoggle=()=>{if(!wrap.open){seq++;raw.value='';preview.replaceChildren();}else if(map)map.relayout();};
+ if(!hasKakaoConfig()){status.textContent='내장 카카오맵 키 미연결: 외부 카카오맵에서 검색 후 장소·주소를 입력할 수 있습니다.';for(const b of wrap.querySelectorAll('button'))if(b!==external&&b!==useName&&!share.contains(b))b.disabled=true;}
 }
 
 export function placeSearchUrl(q,scope){const name=String(q??'').trim();if(!name)throw Error('검색할 장소명을 입력하세요.');return mapProvider(scope)==='kakao'?'https://map.kakao.com/link/search/'+encodeURIComponent(name):'https://www.google.com/maps/search/?'+new URLSearchParams({api:'1',query:name});}
