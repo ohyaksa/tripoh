@@ -11,6 +11,7 @@ export function memberInput({email,name,groupId,groupIds,memberId,active=true}) 
   const row={email,name,groupId,memberId,active};if(groupIds!==undefined){if(!Array.isArray(groupIds)||groupIds.length<1||groupIds.length>MAX_MEMBER_GROUPS||groupIds.some(g=>typeof g!=='string'||!/^[-\w]{1,80}$/.test(g))||new Set(groupIds).size!==groupIds.length||!groupIds.includes(groupId))throw Error('소속 그룹은 중복 없이 1~8개를 지정하세요.');row.groupIds=groupIds.slice();}return row;
 }
 export function randomId(){const b=crypto.getRandomValues(new Uint8Array(24));return Array.from(b,x=>x.toString(16).padStart(2,'0')).join('')}
+export const validKakaoPlaceUrl=v=>typeof v==='string'&&v.length<=256&&/^https:\/\/(?:kko\.to\/[A-Za-z0-9_-]{1,128}|place\.map\.kakao\.com\/[0-9]{1,24}|map\.kakao\.com\/link\/map\/[0-9]{1,24})$/.test(v);
 export const validToken = x=>typeof x==='string'&&/^[a-f0-9]{48}$/.test(x);
 const str=(v,max=160)=>String(v??'').slice(0,max);
 const money=v=>{const n=Number(v);return Number.isSafeInteger(n)&&n>=0?n:0;};

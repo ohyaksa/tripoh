@@ -71,7 +71,7 @@ try{
   await assertFails(setDoc(doc(master,'trips',id,'schedules','legacy'),s));
   await st.saveSchedule(id,s);assert.equal((await getDoc(root)).data().scheduleRevision,1);
   const legacy=doc(master,'trips','b-legacy-trip');await setDoc(legacy,t);
-  await assertSucceeds(setDoc(doc(master,'trips','b-legacy-trip','schedules','old'),s));
+  await assertSucceeds(setDoc(doc(master,'trips','b-legacy-trip','schedules','old'),s));await assertSucceeds(setDoc(doc(master,'trips','b-legacy-trip','schedules','linked'),{...s,kakaoPlaceUrl:'https://kko.to/tKQIbKUJN8'}));await assertFails(setDoc(doc(master,'trips','b-legacy-trip','schedules','bad-link'),{...s,kakaoPlaceUrl:'https://kko.to.evil.example/a'}));
   await updateDoc(legacy,{name:'changed'});
   await assert.rejects(()=>st.activateScheduleGuard('b-legacy-trip',{expectedRoot:t}),/변경/);
   assert.equal(Object.hasOwn((await getDoc(legacy)).data(),'scheduleRevision'),false);

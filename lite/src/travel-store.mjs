@@ -1,5 +1,5 @@
 import {fxMatchesAmount,normalizeExpenseFx,reviseFx} from './expense-fx.mjs';
-import {memberGroups} from './core.mjs';
+import {memberGroups,validKakaoPlaceUrl} from './core.mjs';
 import {watchTripCore} from './trip-watch.mjs';
 // V26: authenticated, server-read trip repository. No fallback to local demo data.
 // Session checks improve UX; Firestore Rules are the security boundary.
@@ -22,10 +22,11 @@ export function replacementData(old,index){
  if(old.archived===true||!Array.isArray(old.alternatives)||!Number.isInteger(index)||index<0||index>=old.alternatives.length)throw Error('선택한 대안 장소를 다시 확인하세요.');
  const chosen=alternativeData(old.alternatives[index]),prior=alternativeData({...old,name:old.place});
  const alternatives=old.alternatives.map((a,i)=>i===index?prior:alternativeData(a));
- const {durationMinutes,bufferMinutes,timeFixed,...previous}=old;return scheduleData({...previous,...chosen,place:chosen.name,done:false,manualKm:null,manualMins:null,expenseMemo:'',guideStage:'',alternatives});
+ const {durationMinutes,bufferMinutes,timeFixed,kakaoPlaceUrl,...previous}=old;return scheduleData({...previous,...(kakaoPlaceUrl!==undefined?{kakaoPlaceUrl:''}:{}),...chosen,place:chosen.name,done:false,manualKm:null,manualMins:null,expenseMemo:'',guideStage:'',alternatives});
 }
 export function scheduleData(input){
  const d={day:Number(input.day),time:text(input.time,12),place:text(input.place,160),category:text(input.category,80),budgetCategory:text(input.budgetCategory,80),budget:cash(input.budget),address:text(input.address,300),phone:text(input.phone,60),lat:input.lat==null||input.lat===''?null:Number(input.lat),lng:input.lng==null||input.lng===''?null:Number(input.lng),memo:text(input.memo,2000),expenseMemo:text(input.expenseMemo,2000),done:input.done===true};
+ if(Object.hasOwn(input,'kakaoPlaceUrl')){const v=input.kakaoPlaceUrl;if(typeof v!=='string'||(v!==''&&!validKakaoPlaceUrl(v)))throw Error('카카오맵 장소 링크 확인');d.kakaoPlaceUrl=v;}
  for(const [key,max,integer] of [['manualKm',40075,false],['manualMins',10080,true]]){if(Object.hasOwn(input,key)){const raw=input[key],v=raw===''||raw==null?null:Number(raw);if(v!==null&&(!Number.isFinite(v)||v<0||v>max||(integer&&!Number.isInteger(v))))throw Error('수동 이동 거리·시간 확인');d[key]=v;}}
  for(const key of ['durationMinutes','bufferMinutes'])if(Object.hasOwn(input,key)){const raw=input[key];const v=raw===null||raw===''?null:typeof raw==='boolean'?NaN:Number(raw);if(v!==null&&(!Number.isInteger(v)||v<0||v>1440))throw Error('체류·여유시간 확인');d[key]=v;}
  if(Object.hasOwn(input,'timeFixed')){if(typeof input.timeFixed!=='boolean'||input.timeFixed&&!/^([01]\d|2[0-3]):[0-5]\d$/.test(d.time))throw Error('고정 시각 확인');d.timeFixed=input.timeFixed;}
