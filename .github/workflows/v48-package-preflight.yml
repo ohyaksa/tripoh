@@ -1,4 +1,4 @@
-name: TripOh V48 RC3 candidate package-only preflight
+name: TripOh V48 RC3 merged package-only preflight
 on:
   push:
     branches: [chat/00-8-v48-package-preflight-20261214]
@@ -16,7 +16,7 @@ jobs:
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
-          ref: a6d284c274e9ba8659a203cdbc8e555be07e0b6d
+          ref: 724dcf255a5300c4a1969b01f4b6fecf6e1b385e
           path: candidate
           persist-credentials: false
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
@@ -28,9 +28,9 @@ jobs:
       - name: Verify pinned source and produce review-only package
         run: |
           set -euo pipefail
-          test "$(git -C candidate rev-parse HEAD)" = a6d284c274e9ba8659a203cdbc8e555be07e0b6d
+          test "$(git -C candidate rev-parse HEAD)" = 724dcf255a5300c4a1969b01f4b6fecf6e1b385e
           test "$(git -C packager rev-parse HEAD)" = fb1d185c70bbd986233ee8e92e28207c275e45a3
-          python3 packager/scripts/package.py --source candidate --sha a6d284c274e9ba8659a203cdbc8e555be07e0b6d --output "$RUNNER_TEMP/tripoh-package" | tee "$RUNNER_TEMP/package-report"
+          python3 packager/scripts/package.py --source candidate --sha 724dcf255a5300c4a1969b01f4b6fecf6e1b385e --output "$RUNNER_TEMP/tripoh-package" | tee "$RUNNER_TEMP/package-report"
           cat "$RUNNER_TEMP/package-report" >> "$GITHUB_STEP_SUMMARY"
       - name: Build Pages artifact without deployment
         uses: actions/upload-pages-artifact@7b1f4a764d45c48632c6b24a0339c27f5614fb0b
