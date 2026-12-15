@@ -12,7 +12,8 @@ async function receiveShare(request){
  try{
   const type=request.headers.get('content-type')??'';
   if(!type.toLowerCase().startsWith('application/x-www-form-urlencoded'))throw Error('share type');
-  const data=await request.text();if(data.length>12288)throw Error('share length');
+  const reader=request.body?.getReader();if(!reader)throw Error('share body');const chunks=[];let bytes=0;try{for(;;){const {done,value}=await reader.read();if(done)break;bytes+=value.byteLength;if(bytes>12288){await reader.cancel();throw Error('share length');}chunks.push(value);}}finally{reader.releaseLock();}
+  const body=new Uint8Array(bytes);let offset=0;for(const chunk of chunks){body.set(chunk,offset);offset+=chunk.byteLength;}const data=new TextDecoder('utf-8',{fatal:true}).decode(body);
   const params=new URLSearchParams(data);
   const raw=[...params.getAll('url'),...params.getAll('text')];
   if(raw.some(v=>v.length>4096))throw Error('share length');
