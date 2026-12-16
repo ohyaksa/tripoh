@@ -33,7 +33,20 @@ const paths=Object.freeze({
  link:'M10 14l4-4 M8 16l-1 1a4 4 0 0 1-6-6l5-5a4 4 0 0 1 6 0 M16 8l1-1a4 4 0 0 1 6 6l-5 5a4 4 0 0 1-6 0',
  weather:'M12 2v2 M4 6l2 2 M18 8l2-2 M8 11a5 5 0 0 1 10-1 M5 20a4 4 0 1 1 1-8 5 5 0 0 1 9 2 3 3 0 1 1 3 6z',
  navigation:'M3 3l18 7-8 3-3 8z',
- download:'M12 3v12 M7 10l5 5 5-5 M4 16v5h16v-5'
+ download:'M12 3v12 M7 10l5 5 5-5 M4 16v5h16v-5',
+ lodging:'M3 5v15 M21 20v-9H3 M3 15h18 M6 11V7h5v4 M11 11V7h7v4',
+ cup:'M3 7h13v6a5 5 0 0 1-5 5H8a5 5 0 0 1-5-5z M16 8h2a3 3 0 0 1 0 6h-2 M2 21h19 M7 2v2 M12 2v2',
+ scenery:'M2 20L9 9l4 6 3-4 6 9z M18 3a3 3 0 1 0 0 6 3 3 0 0 0 0-6',
+ groceries:'M3 3h3l3 12h10l3-9H7 M10 18a2 2 0 1 0 0 4 2 2 0 0 0 0-4 M18 18a2 2 0 1 0 0 4 2 2 0 0 0 0-4',
+ shopping:'M4 8h16l1 13H3z M8 9V6a4 4 0 0 1 8 0v3',
+ transport:'M5 3h14a2 2 0 0 1 2 2v14H3V5a2 2 0 0 1 2-2z M3 12h18 M6 19v3 M18 19v3 M7 16h1 M16 16h1 M12 3v9',
+ connection:'M4 5a12 12 0 0 1 16 0 M7 9a8 8 0 0 1 10 0 M10 13a3 3 0 0 1 4 0 M12 17v.1 M20 14v5l-3 3-3-3v-5l3-1z',
+ rest:'M3 5v14 M7 7v9h14v3 M3 12h18 M9 4h7v5 M3 19h18',
+ home:'M2 11l10-8 10 8 M5 10v11h14V10 M9 21v-7h6v7',
+ souvenir:'M12 2l3 6 7 1-5 5 1 7-6-3-6 3 1-7-5-5 7-1z',
+ gift:'M3 9h18v4H3z M5 13v9h14v-9 M12 9v13 M12 9C1 9 5-1 12 9C19-1 23 9 12 9',
+ sharedBuy:'M4 9h13l1 11H3z M7 9V6a3 3 0 0 1 6 0v3 M16 4h6 M19 1v6',
+ misc:'M5 5h5v5H5z M14 5h5v5h-5z M5 14h5v5H5z M14 14h5v5h-5z'
 });
 export function iconButton(button,key,label,short=''){
  const d=paths[key];if(!d)return button;
@@ -84,4 +97,28 @@ export function mountContextPopup(parent,{title,label=title,icon='help',short=''
  trigger.addEventListener('click',open);close.addEventListener('click',dismiss);
  if(native){panel.addEventListener('close',restore);panel.addEventListener('cancel',e=>{e.preventDefault();dismiss();});}
  return {host,trigger,panel,body,open,close:dismiss};
+}
+
+
+// Existing persisted Korean category values are authoritative; icons are presentation only.
+const categoryDesign=Object.freeze({
+ schedule:Object.freeze({'관광':'scenery','식당':'utensils','카페':'cup','숙박':'lodging','장보기':'groceries','쇼핑':'shopping','교통비':'transport','통신,보험':'connection','휴게소':'rest','출발/귀가':'home','기타':'misc'}),
+ ledger:Object.freeze({'식당':'utensils','카페/간식':'cup','장보기':'groceries','교통비':'transport','숙박비':'lodging','관광비/입장료':'ticket','통신/보험비':'connection','기념품':'souvenir','쇼핑':'shopping','지인 선물비용':'gift','타인 물건 구입비용':'sharedBuy','기타비용':'misc'})
+});
+export function categoryIconKey(kind,value){const map=categoryDesign[kind];return map&&Object.hasOwn(map,value)?map[value]:'misc';}
+export function categoryIcon(kind,value,{decorative=false}={}){
+ const key=categoryIconKey(kind,value),svg=document.createElementNS('http://www.w3.org/2000/svg','svg');
+ svg.setAttribute('viewBox','0 0 24 24');svg.setAttribute('fill','none');svg.setAttribute('stroke','currentColor');svg.setAttribute('stroke-width','1.9');svg.setAttribute('stroke-linecap','round');svg.setAttribute('stroke-linejoin','round');svg.setAttribute('focusable','false');
+ svg.classList.add('category-symbol');svg.dataset.categoryIcon=key;svg.dataset.categoryKind=kind;
+ if(decorative)svg.setAttribute('aria-hidden','true');else{svg.setAttribute('role','img');svg.setAttribute('aria-label',String(value||'미분류'));const title=document.createElementNS(svg.namespaceURI,'title');title.textContent=String(value||'미분류');svg.append(title);}
+ const p=document.createElementNS(svg.namespaceURI,'path');p.setAttribute('d',paths[key]);svg.append(p);return svg;
+}
+export function mountCategoryPicker(select,kind,label){
+ // Keep the original native select, exact option values, validation and FormData behavior.
+ const owner=select.parentElement;const row=document.createElement('div');row.className='category-select-row';owner.insertBefore(row,select);row.append(select);
+ const popup=mountContextPopup(row,{title:label,label:label+' 아이콘 선택',icon:categoryIconKey(kind,select.value)});
+ popup.host.classList.add('category-picker');const list=document.createElement('div');list.className='category-picker-grid';popup.body.append(list);
+ function refresh(){iconButton(popup.trigger,categoryIconKey(kind,select.value),label+' 아이콘 선택');popup.trigger.title=label+' · '+select.value;}
+ function fill(){list.replaceChildren();for(const opt of Array.from(select.options)){const b=document.createElement('button');b.type='button';b.className='category-choice';b.disabled=opt.disabled||select.disabled;b.setAttribute('aria-pressed',String(opt.value===select.value));b.append(categoryIcon(kind,opt.value,{decorative:true}),document.createTextNode(opt.textContent));b.onclick=()=>{if(select.disabled||opt.disabled)return;select.value=opt.value;select.dispatchEvent(new Event('input',{bubbles:true}));select.dispatchEvent(new Event('change',{bubbles:true}));refresh();popup.close();};list.append(b);}}
+ popup.trigger.addEventListener('click',fill);select.addEventListener('change',refresh);refresh();return {refresh,popup};
 }

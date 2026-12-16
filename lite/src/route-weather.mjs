@@ -59,7 +59,7 @@ export function renderRoute(root,schedules,{start,weather=true,scope,inline=fals
 }
 
 export function mountScheduleRouteTools(a,s,{previous=null,scope,start,weather=true}={}){
- const platform=navPlatform(navigator.userAgent,navigator.maxTouchPoints);const places=add(a,'div');for(const mode of provider?[scope]:['domestic','overseas']){const l=add(places,'a',mapProvider(mode)==='kakao'?'카카오맵 장소 보기':'Google Maps 장소 보기');l.href=locationLink(s,mode);l.target='_blank';l.rel='noopener noreferrer';l.style.marginRight='12px';}
+ const provider=mapProvider(scope),platform=navPlatform(navigator.userAgent,navigator.maxTouchPoints);const places=add(a,'div');for(const mode of provider?[scope]:['domestic','overseas']){const l=add(places,'a',mapProvider(mode)==='kakao'?'카카오맵 장소 보기':'Google Maps 장소 보기');l.href=locationLink(s,mode);l.target='_blank';l.rel='noopener noreferrer';l.style.marginRight='12px';}
    const nav=add(a,'details');add(nav,'summary',previous?'외부 길찾기 선택 · 이전 일정 → 이 장소':'외부 길찾기 선택 · 목적지');const choices=externalRoutes(previous,s,scope,platform);
    for(const choice of choices){const row=add(nav,'div');row.style.cssText='display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:6px 0';if(choice.url){const link=add(row,'a',choice.name);link.href=choice.url;link.style.cssText='display:inline-block;padding:9px 12px;border:1px solid #9bb5aa;border-radius:8px;text-decoration:none';if(!choice.app){link.target='_blank';link.rel='noopener noreferrer';}add(row,'small',choice.kind);}else add(row,'small',choice.name+' · '+choice.unavailable);
     if(choice.app&&choice.fallback){const l=add(row,'a','웹 지도');l.href=choice.fallback;l.target='_blank';l.rel='noopener noreferrer';}
