@@ -72,7 +72,7 @@ service cloud.firestore {
     && (get(sharedPath(t)).data.schema == 1 || (get(sharedPath(t)).data.schema == 2 && shareBound(t)));
   }
   function shareShape(d) {
-   return d.active is bool && d.trip is map && d.trip.keys().hasOnly(['name','region','start','end','scope']) && d.trip.get('scope','unknown') in ['domestic','overseas','unknown']
+   return d.active is bool && d.trip is map && d.trip.keys().hasOnly(['name','region','start','end','scope','routeText']) && textOk(d.trip.get('routeText',''),12000) && d.trip.get('scope','unknown') in ['domestic','overseas','unknown']
     && d.schedules is list && d.expenses is list && d.notices is list && d.stats is map
     && d.keys().hasAll(['schema','active','trip','schedules','expenses','notices','stats'])
     && ((d.schema == 1 && d.keys().hasOnly(['schema','active','trip','schedules','expenses','notices','stats']))
@@ -194,7 +194,7 @@ service cloud.firestore {
     && getAfter(tripPath(t)).data.get('archived',false)==false && getAfter(tripPath(t)).data.status!='여행완료';
   }
   function validTripStatus(d,o) {
-   return o.status!='여행완료' || (d.status=='완료 대기중' && d.diff(o).affectedKeys().hasOnly(['status']));
+   return o.status!='여행완료' || (d.status=='완료 대기중' && d.diff(o).affectedKeys().hasOnly(['status','routeWrite']));
   }
   function archiveFields(d) { return d.get('archived',false) is bool; }
   function tripEpoch(d) { return d.get('shareEpoch',0); }
@@ -212,16 +212,60 @@ service cloud.firestore {
   function dateOk(v) { return v is string && v.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$'); }
   function scheduleRevisionOk(d) { return !d.keys().hasAny(['scheduleRevision']) || (d.scheduleRevision is int && d.scheduleRevision>=0 && d.scheduleRevision<9007199254740991); }
   function revisionUpdate(d,o) {
-   let eligible=o.get('archived',false)==false && o.status!='여행완료' && d.diff(o).affectedKeys().hasOnly(['scheduleRevision']);
+   let eligible=o.get('archived',false)==false && o.status!='여행완료' && d.diff(o).affectedKeys().hasOnly(['scheduleRevision','routeWrite']);
    return scheduleRevisionOk(d) && ((!o.keys().hasAny(['scheduleRevision']) && (!d.keys().hasAny(['scheduleRevision']) || (d.scheduleRevision==0 && eligible))) || (o.keys().hasAny(['scheduleRevision']) && d.keys().hasAny(['scheduleRevision']) && (d.scheduleRevision==o.scheduleRevision || (d.scheduleRevision==o.scheduleRevision+1 && eligible))));
   }
   function scheduleWriteGuard(t) {
    let before=get(tripPath(t)).data; let after=getAfter(tripPath(t)).data;
    return before.get('archived',false)==false && before.status!='여행완료' && after.get('archived',false)==false && after.status!='여행완료' && ((!before.keys().hasAny(['scheduleRevision']) && !after.keys().hasAny(['scheduleRevision'])) || (before.keys().hasAny(['scheduleRevision']) && after.keys().hasAny(['scheduleRevision']) && after.scheduleRevision==before.scheduleRevision+1));
   }
+  // A route index changes atomically with its children. No hard deletes or ID recycling.
+  function validRouteIndex(r) {
+   return r is map && r.keys().hasOnly(['revision','destinations','visits','cover'])
+    && (!r.keys().hasAny(['cover']) || (r.cover is map && r.cover.keys().hasOnly(['scheduleId','slot']) && idOk(r.cover.scheduleId) && r.cover.slot in ['1','2','3','4','5']))
+    && r.revision is int && r.revision>=1 && r.revision<9007199254740991
+    && r.destinations is list && r.destinations.size()>=1 && r.destinations.size()<=128
+    && r.visits is list && r.visits.size()<=366
+    && r.destinations.toSet().size()==r.destinations.size() && r.visits.toSet().size()==r.visits.size();
+  }
+  function validRouteRoot(d) {
+   return !d.keys().hasAny(['route','routeWrite']) ||
+    (d.keys().hasAll(['route','routeWrite','scheduleRevision']) && validRouteIndex(d.route)
+     && d.routeWrite is int && d.routeWrite>=1 && d.routeWrite<9007199254740991);
+  }
+  function routeUpdate(d,o) {
+   return !d.keys().hasAny(['route']) ? !o.keys().hasAny(['route']) :
+    (d.routeWrite==o.get('routeWrite',0)+1 &&
+     (d.route==o.get('route',null) ||
+      (o.status!='여행완료' && !o.get('archived',false) && d.status!='여행완료' && !d.get('archived',false)
+       && d.route.revision==o.get('route',{}).get('revision',0)+1
+       && d.route.destinations.hasAll(o.get('route',{}).get('destinations',[]))
+       && d.route.visits.hasAll(o.get('route',{}).get('visits',[])))));
+  }
+  function destPath(t,k) { return /databases/$(database)/documents/trips/$(t)/destinations/$(k); }
+  function visitPath(t,k) { return /databases/$(database)/documents/trips/$(t)/visits/$(k); }
+  function linkOk(t,d) {
+   let a=d.get('destinationId',null);
+   let b=d.get('visitId',null);
+   return a==null ? b==null : (idOk(a) && existsAfter(destPath(t,a)) &&
+    (b==null || (idOk(b) && getAfter(visitPath(t,b)).data.destinationId==a)));
+  }
+  function arrivalOk(t,d) {
+   let a=d.get('arrival',null);
+   return a==null || (a is map && a.keys().hasOnly(['date','time','destinationId']) && dateOk(a.date)
+    && a.time.matches('^([01][0-9]|2[0-3]):[0-5][0-9]$') && idOk(a.destinationId)
+    && d.get('destinationId',null)!=null && d.time!='' && existsAfter(destPath(t,a.destinationId)));
+  }
+  function validPaymentRoute(t,d,prev) {
+   return linkOk(t,d) && (!exists(tripPath(t)) ? (restoreOpen(t) || !d.keys().hasAny(['destinationId','visitId','routeRevision','recordRevision'])) :
+    (get(tripPath(t)).data.keys().hasAny(['route']) ?
+     (d.routeRevision==get(tripPath(t)).data.route.revision && d.recordRevision is int &&
+      d.recordRevision==prev.get('recordRevision',0)+1) :
+     !d.keys().hasAny(['destinationId','visitId','routeRevision','recordRevision'])));
+  }
   function tripShape(d) {
    return d.keys().hasAll(['groupId','name','region','scope','area','country','start','end','people','status'])
-    && d.keys().hasOnly(['groupId','name','region','scope','area','country','start','end','people','status','archived','shareEpoch','scheduleRevision']) && scheduleRevisionOk(d) && archiveFields(d) && tripEpoch(d) is int && tripEpoch(d)>=0
+    && d.keys().hasOnly(['groupId','name','region','scope','area','country','start','end','people','status','archived','shareEpoch','scheduleRevision','route','routeWrite']) && validRouteRoot(d) && scheduleRevisionOk(d) && archiveFields(d) && tripEpoch(d) is int && tripEpoch(d)>=0
     && idOk(d.groupId) && exists(/databases/$(database)/documents/groups/$(d.groupId))
     && textOk(d.name,160) && d.name.size()>0 && textOk(d.region,160)
     && d.scope in ['domestic','overseas','kr'] && textOk(d.area,80) && textOk(d.country,80)
@@ -238,7 +282,7 @@ service cloud.firestore {
   }
   function scheduleShape(d) {
    return d.keys().hasAll(['day','time','place','category','budgetCategory','budget','address','phone','lat','lng','memo','expenseMemo','done'])
-    && d.keys().hasOnly(['day','time','place','category','budgetCategory','budget','address','phone','lat','lng','memo','expenseMemo','done','archived','manualKm','manualMins','alternatives','guideStage','durationMinutes','bufferMinutes','timeFixed','kakaoPlaceUrl']) && archiveFields(d)
+    && d.keys().hasOnly(['day','time','place','category','budgetCategory','budget','address','phone','lat','lng','memo','expenseMemo','done','archived','manualKm','manualMins','alternatives','guideStage','durationMinutes','bufferMinutes','timeFixed','kakaoPlaceUrl','destinationId','visitId','arrival']) && archiveFields(d)
     && (d.get('kakaoPlaceUrl','')=='' || (textOk(d.kakaoPlaceUrl,256) && d.kakaoPlaceUrl.matches('^https://(kko[.]to/[A-Za-z0-9_-]{1,128}|place[.]map[.]kakao[.]com/[0-9]{1,24}|map[.]kakao[.]com/link/map/[0-9]{1,24})$')))
     && (d.get('durationMinutes',null)==null || (d.durationMinutes is int && d.durationMinutes>=0 && d.durationMinutes<=1440))
     && (d.get('bufferMinutes',null)==null || (d.bufferMinutes is int && d.bufferMinutes>=0 && d.bufferMinutes<=1440))
@@ -286,7 +330,7 @@ service cloud.firestore {
   }
   function expenseShape(d) {
    return d.keys().hasAll(['stage','cat','place','amount','scheduleId','memo','authorMemberId'])
-    && d.keys().hasOnly(['stage','cat','place','amount','scheduleId','memo','authorMemberId','archived','spentDate','spentTime','address','phone','payer','lat','lng','fx']) && archiveFields(d)
+    && d.keys().hasOnly(['stage','cat','place','amount','scheduleId','memo','authorMemberId','archived','spentDate','spentTime','address','phone','payer','lat','lng','fx','destinationId','visitId','routeRevision','recordRevision']) && archiveFields(d)
     && textOk(d.stage,40) && textOk(d.cat,80) && textOk(d.place,160) && d.place.size()>0
     && moneyOk(d.amount) && (d.scheduleId == '' || idOk(d.scheduleId))
     && textOk(d.memo,2000) && idOk(d.authorMemberId)
@@ -319,8 +363,8 @@ service cloud.firestore {
   }
   match /trips/{tripId} {
    allow get,list: if master() || (google() && groupMember(resource.data.groupId));
-   allow create: if master() && idOk(tripId) && tripShape(request.resource.data) && tripEpoch(request.resource.data)==0 && ((!exists(restorePath(tripId)) && request.resource.data.get('archived',false)==false && request.resource.data.status!='여행완료' && request.resource.data.get('scheduleRevision',0)==0) || (!request.resource.data.keys().hasAny(['scheduleRevision']) && restoreRoot(tripId,request.resource.data)));
-   allow update: if master() && tripShape(request.resource.data) && request.resource.data.groupId == resource.data.groupId && validTripArchive(request.resource.data,resource.data) && validTripStatus(request.resource.data,resource.data) && revisionUpdate(request.resource.data,resource.data) && acTripChange(tripId,resource.data,request.resource.data);
+   allow create: if master() && idOk(tripId) && tripShape(request.resource.data) && tripEpoch(request.resource.data)==0 && ((!exists(restorePath(tripId)) && request.resource.data.get('archived',false)==false && request.resource.data.status!='여행완료' && request.resource.data.get('scheduleRevision',0)==0) || ((!request.resource.data.keys().hasAny(['scheduleRevision']) || request.resource.data.keys().hasAny(['route'])) && restoreRoot(tripId,request.resource.data)));
+   allow update: if master() && routeUpdate(request.resource.data,resource.data) && tripShape(request.resource.data) && request.resource.data.groupId == resource.data.groupId && validTripArchive(request.resource.data,resource.data) && validTripStatus(request.resource.data,resource.data) && revisionUpdate(request.resource.data,resource.data) && acTripChange(tripId,resource.data,request.resource.data);
    // Whole-trip removal and cross-group transfer intentionally denied until explicit safe cascade design.
    function ownsTripIdentity(t,m) {
     return (master() && m == 'master') || (google() && exists(tripPath(t)) && groupMember(get(tripPath(t)).data.groupId) && get(memberPath()).data.memberId == m);
@@ -772,10 +816,52 @@ service cloud.firestore {
        && !get(/databases/$(database)/documents/trips/$(tripId)/itineraryChanges/$(request.resource.data.originalId)).data.keys().hasAny(['restoredFrom'])
        && get(/databases/$(database)/documents/trips/$(tripId)/itineraryChanges/$(request.resource.data.originalId)).data.toRevision==request.resource.data.fromRevision));
    }
+   function routeParent(t) {
+    return existsAfter(tripPath(t)) ? getAfter(tripPath(t)).data : get(restorePath(t)).data.root;
+   }
+   function routeEdit(t) {
+    return exists(tripPath(t)) ?
+     (editableTrip(t) && getAfter(tripPath(t)).data.route.revision==get(tripPath(t)).data.get('route',{}).get('revision',0)+1) :
+     (newEditableTrip(t) || restoreOpen(t));
+   }
+   function destShape(t,k,d) {
+    let p=routeParent(t);
+    return idOk(k) && k in p.route.destinations
+     && d.keys().hasOnly(['countryCode','region','city','zone','currency','archived'])
+     && d.countryCode is string && d.countryCode.matches('^(AD|AE|AF|AG|AI|AL|AM|AO|AQ|AR|AS|AT|AU|AW|AX|AZ|BA|BB|BD|BE|BF|BG|BH|BI|BJ|BL|BM|BN|BO|BQ|BR|BS|BT|BV|BW|BY|BZ|CA|CC|CD|CF|CG|CH|CI|CK|CL|CM|CN|CO|CR|CU|CV|CW|CX|CY|CZ|DE|DJ|DK|DM|DO|DZ|EC|EE|EG|EH|ER|ES|ET|FI|FJ|FK|FM|FO|FR|GA|GB|GD|GE|GF|GG|GH|GI|GL|GM|GN|GP|GQ|GR|GS|GT|GU|GW|GY|HK|HM|HN|HR|HT|HU|ID|IE|IL|IM|IN|IO|IQ|IR|IS|IT|JE|JM|JO|JP|KE|KG|KH|KI|KM|KN|KP|KR|KW|KY|KZ|LA|LB|LC|LI|LK|LR|LS|LT|LU|LV|LY|MA|MC|MD|ME|MF|MG|MH|MK|ML|MM|MN|MO|MP|MQ|MR|MS|MT|MU|MV|MW|MX|MY|MZ|NA|NC|NE|NF|NG|NI|NL|NO|NP|NR|NU|NZ|OM|PA|PE|PF|PG|PH|PK|PL|PM|PN|PR|PS|PT|PW|PY|QA|RE|RO|RS|RU|RW|SA|SB|SC|SD|SE|SG|SH|SI|SJ|SK|SL|SM|SN|SO|SR|SS|ST|SV|SX|SY|SZ|TC|TD|TF|TG|TH|TJ|TK|TL|TM|TN|TO|TR|TT|TV|TW|TZ|UA|UG|UM|US|UY|UZ|VA|VC|VE|VG|VI|VN|VU|WF|WS|YE|YT|ZA|ZM|ZW)$') && (p.scope=='overseas'||d.countryCode=='KR')
+     && textOk(d.region,160) && textOk(d.city,160) && d.archived is bool
+     && (d.zone==null || (textOk(d.zone,80) && d.zone.matches('^(UTC|[A-Za-z_]+/[A-Za-z0-9_+/-]+)$')))
+     && (d.currency==null || (d.currency is string && d.currency in ['KRW','JPY','USD','EUR','CNY','TWD','HKD','MOP','THB','VND','PHP','SGD','MYR','IDR','GBP','AUD','NZD','CAD','CHF','INR','AED','SAR','TRY','MXN','BRL','CZK','HUF','PLN','SEK','NOK','DKK','ZAR']));
+   }
+   function visitShape(t,k,d) {
+    let p=routeParent(t);
+    return idOk(k) && k in p.route.visits && d.keys().hasOnly(['destinationId','start','end','state','archived'])
+     && d.archived is bool && idOk(d.destinationId) && d.destinationId in p.route.destinations
+     && (d.archived ? existsAfter(destPath(t,d.destinationId)) : getAfter(destPath(t,d.destinationId)).data.archived==false)
+     && d.state in ['confirmed','planned','undecided'] && (d.state!='confirmed'||(d.start!=null && d.end!=null))
+     && (d.start==null||(dateOk(d.start)&&d.start>=p.start&&d.start<=p.end))
+     && (d.end==null||(dateOk(d.end)&&d.end>=p.start&&d.end<=p.end))
+     && (d.start==null || d.end==null || d.start<=d.end);
+   }
+   match /destinations/{key} {
+    allow get,list: if tripAccess(tripId);
+    allow create: if master() && routeEdit(tripId) && destShape(tripId,key,request.resource.data);
+    allow update: if master() && exists(tripPath(tripId)) && routeEdit(tripId)
+     && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['archived','zone','currency'])
+     && destShape(tripId,key,request.resource.data);
+   }
+   match /visits/{key} {
+    allow get,list: if tripAccess(tripId);
+    allow create: if master() && routeEdit(tripId) && visitShape(tripId,key,request.resource.data);
+    allow update: if master() && exists(tripPath(tripId)) && routeEdit(tripId)
+     && request.resource.data.destinationId==resource.data.destinationId && visitShape(tripId,key,request.resource.data);
+   }
    match /schedules/{scheduleId} {
     allow get,list: if tripAccess(tripId);
-    allow create: if master() && (scheduleWriteGuard(tripId) || newEditableTrip(tripId) || restoreOpen(tripId)) && idOk(scheduleId) && scheduleShape(request.resource.data);
-    allow update: if master() && scheduleWriteGuard(tripId) && idOk(scheduleId) && scheduleShape(request.resource.data) && (resource.data.get('timeFixed',false)==false || (request.resource.data.day==resource.data.day && request.resource.data.time==resource.data.time));
+    allow create: if master() && (scheduleWriteGuard(tripId) || newEditableTrip(tripId) || restoreOpen(tripId)) && idOk(scheduleId) && linkOk(tripId,request.resource.data) && arrivalOk(tripId,request.resource.data) && scheduleShape(request.resource.data);
+    allow update: if master() && scheduleWriteGuard(tripId) && idOk(scheduleId) && linkOk(tripId,request.resource.data) && arrivalOk(tripId,request.resource.data) && scheduleShape(request.resource.data) && (!(resource.data.get('done',false) || resource.data.get('timeFixed',false)) ||
+      !request.resource.data.diff(resource.data).affectedKeys().hasAny(['destinationId','visitId','arrival','archived','day','time']))
+     && (resource.data.get('timeFixed',false)==false || (request.resource.data.day==resource.data.day && request.resource.data.time==resource.data.time));
     match /photos/{slot} {
      allow get,list: if tripAccess(tripId);
      allow create: if restoreOpen(tripId) && exists(schedulePath(tripId,scheduleId)) && slot in ['1','2','3','4','5'] && restoredPhotoShape(request.resource.data) && request.resource.data.width<=800 && request.resource.data.height<=800;
@@ -803,7 +889,7 @@ service cloud.firestore {
         (google() && expenseMember(t,d) && d.scheduleId==old.scheduleId && old.get('archived',false)==false && old.cat==d.cat && memberExpenseLink(t,d)));
     }
     allow get,list: if tripAccess(tripId);
-    allow create: if idOk(expenseId) && acLedgerOpen(tripId) && canCreateExpense(tripId,request.resource.data) && expenseShape(request.resource.data) && expenseFxValid(request.resource.data);
+    allow create: if idOk(expenseId) && acLedgerOpen(tripId) && validPaymentRoute(tripId,request.resource.data,{}) && canCreateExpense(tripId,request.resource.data) && expenseShape(request.resource.data) && expenseFxValid(request.resource.data);
     // Mutually exclusive live/staged paths avoid evaluating live-trip rules
     // against a nonexistent root, and avoid comparing historical maps twice.
     function restoreFxAppend(old,d) {
@@ -815,7 +901,7 @@ service cloud.firestore {
        && moneyOk(d.amount) && fxShape(d.fx,d.amount);
     }
     allow update: if exists(tripPath(tripId))
-      ? (acLedgerOpen(tripId) && canUpdateExpense(tripId,resource.data,request.resource.data) && expenseShape(request.resource.data) && expenseFxUpdate(resource.data,request.resource.data))
+      ? (acLedgerOpen(tripId) && validPaymentRoute(tripId,request.resource.data,resource.data) && canUpdateExpense(tripId,resource.data,request.resource.data) && expenseShape(request.resource.data) && expenseFxUpdate(resource.data,request.resource.data))
       : restoreFxAppend(resource.data,request.resource.data);
     match /receipts/{slot} {
      allow get,list: if receiptAccess(expenseId);

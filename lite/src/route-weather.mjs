@@ -1,3 +1,4 @@
+import {wallTime} from './route-time.mjs';
 import {compactAction} from './ui-icons.mjs';
 import {mapProvider,locationLink,legLink,hasKakaoConfig,renderKakaoMap,validCoords,externalRoutes,navPlatform,mountCurrentLocation,googleDayLinks} from './map-provider.mjs';
 export {locationLink,legLink} from './map-provider.mjs';
@@ -15,10 +16,10 @@ export function forecastAllowed(date,today){const gap=(Date.parse(date+'T00:00:0
 const cache=new Map(),pendingForecasts=new Map();
 export async function forecast(s,date,today=localDate(),fetcher=fetch){
  if(!forecastAllowed(date,today)||!pointsFor([s]).length)throw Error('좌표가 있고 7일 이내인 일정만 예보를 조회할 수 있습니다.');
- const key=[s.lat,s.lng,date].join('|'),prior=cache.get(key);if(prior&&Date.now()-prior.at<30*60*1000)return prior.data;
+ const key=[s.lat,s.lng,date,s.routeZone].join('|'),prior=cache.get(key);if(prior&&Date.now()-prior.at<30*60*1000)return prior.data;
  if(pendingForecasts.has(key))return pendingForecasts.get(key);
  const task=(async()=>{
- const url='https://api.open-meteo.com/v1/forecast?'+new URLSearchParams({latitude:String(s.lat),longitude:String(s.lng),daily:'weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max',timezone:'auto',start_date:date,end_date:date});
+ const url='https://api.open-meteo.com/v1/forecast?'+new URLSearchParams({latitude:String(s.lat),longitude:String(s.lng),daily:'weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max',timezone:s.routeZone||'auto',start_date:date,end_date:date});
  const response=await fetcher(url,{signal:AbortSignal.timeout(12000),referrerPolicy:'no-referrer'});if(!response.ok)throw Error('날씨 조회 실패');
  const json=await response.json(),d=json.daily,i=d?.time?.indexOf(date)??-1;
  if(i<0||![d.temperature_2m_min?.[i],d.temperature_2m_max?.[i],d.weather_code?.[i]].every(Number.isFinite))throw Error('예보 자료 없음');
@@ -38,6 +39,12 @@ export function renderRoute(root,schedules,{start,weather=true,scope,inline=fals
  const render=()=>{if((!inline&&!panel.open)||rendered)return;rendered=true;
   if(!inline)mountCurrentLocation(box,scope);
   const days=[...new Set(rows.map(s=>s.day))];
+  const international=rows.filter(s=>s.routeCountry);
+  if(international.length){
+   const transitions=international.filter((s,i)=>i&&s.routeCountry!==international[i-1].routeCountry);
+   add(box,'small',international.map(s=>s.routePlace).filter((x,i,a)=>i===0||a[i-1]!==x).join(' → '));
+   if(transitions.length)add(box,'small','국가 간 이동 '+transitions.length+'회 · 일차별 지도에서 경로 확인');
+  }
   for(const day of days){const r=rows.filter(s=>s.day===day),p=pointsFor(r);add(box,'h4',day+'일차');if(provider==='google'){for(const route of googleDayLinks(r)){const a=add(box,'a',route.from===route.to?'Google Maps 장소 보기':'Google Maps '+route.from+'~'+route.to+'번 경로 보기');a.href=route.url;a.target='_blank';a.rel='noopener noreferrer';a.style.cssText='display:block;padding:10px;margin:4px 0;border:1px solid #b9cbc4;border-radius:8px';}add(box,'small','무료 Google Maps 연결 · 실제 경로는 Google Maps에서 계산됩니다.');}if(p.length){
    const useKakao=provider==='kakao'&&hasKakaoConfig();const k=provider==='kakao'?add(box,'div'):null;
    if(k&&!useKakao)add(k,'small','카카오 지도 SDK 연결 전 · 외부 카카오맵 이용 가능');
@@ -65,6 +72,6 @@ export function mountScheduleRouteTools(a,s,{previous=null,scope,start,weather=t
     if(choice.app&&choice.fallback){const l=add(row,'a','웹 지도');l.href=choice.fallback;l.target='_blank';l.rel='noopener noreferrer';}
     if(choice.install){const l=add(row,'a','앱 설치');l.href=choice.install;l.target='_blank';l.rel='noopener noreferrer';}}
    if(platform!=='desktop'&&choices.some(c=>c.app))add(nav,'small','앱이 열리지 않으면 설치 여부를 확인하세요. 티맵은 앱 연결 방식이며 실제 경로는 외부 앱에서 계산합니다.');
-   if(weather&&start&&pointsFor([s]).length){const date=tripDate(start,s.day);if(forecastAllowed(date,localDate())){const b=add(a,'button','날씨 조회');b.type='button';compactAction(b,'날씨 조회');const out=add(a,'p');b.onclick=async()=>{b.disabled=true;try{const w=await forecast(s,date);out.textContent=w.date+' · 최저 '+w.min+'℃ / 최고 '+w.max+'℃ · '+(w.rain===null?'강수확률 없음':'강수확률 '+w.rain+'%')+' (Open-Meteo 예보)';}catch(e){out.textContent=e.message;}finally{b.disabled=false;}};}}
+   if(weather&&start&&pointsFor([s]).length){const date=tripDate(start,s.day);const today=s.routeZone?wallTime(Date.now(),s.routeZone).slice(0,10):localDate();if(forecastAllowed(date,today)){const b=add(a,'button','날씨 조회');b.type='button';compactAction(b,'날씨 조회');const out=add(a,'p');b.onclick=async()=>{b.disabled=true;try{const w=await forecast(s,date,today);out.textContent=w.date+' · 최저 '+w.min+'℃ / 최고 '+w.max+'℃ · '+(w.rain===null?'강수확률 없음':'강수확률 '+w.rain+'%')+' (Open-Meteo 예보)';}catch(e){out.textContent=e.message;}finally{b.disabled=false;}};}}
  return {nav,places};
 }

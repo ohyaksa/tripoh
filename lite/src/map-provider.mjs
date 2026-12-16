@@ -4,7 +4,7 @@ import {validKakaoPlaceUrl} from './core.mjs';
 // V40: owner-approved original public Web SDK key; no paid fallback or REST/admin key.
 export const mapProvider=scope=>['domestic','kr'].includes(scope)?'kakao':['overseas','global'].includes(scope)?'google':null;
 export const validCoords=s=>!!s&&Number.isFinite(s.lat)&&Number.isFinite(s.lng)&&Math.abs(s.lat)<=90&&Math.abs(s.lng)<=180;
-const query=s=>[s.place,s.address].filter(Boolean).join(' ')||'지도';
+const query=s=>[s.routePlace,s.place,s.address].filter(Boolean).join(' ')||'지도';
 const kakaoPoint=s=>encodeURIComponent(String(s.place||s.address||'장소').replaceAll(',',' '))+','+s.lat+','+s.lng;
 export function locationLink(s,scope='overseas'){
  if(mapProvider(scope)==='kakao'&&validKakaoPlaceUrl(s?.kakaoPlaceUrl))return s.kakaoPlaceUrl;
@@ -139,6 +139,10 @@ export function regionalPlaceQuery(value,trip={},regional=true){
  return [...missing,q].join(' ');
 }
 function regionControl(root,trip){
+ if(trip.route){
+  const label=add(root,'label'),input=add(label,'input');input.type='checkbox';input.checked=true;
+  label.append(document.createTextNode('선택한 여행지 우선 검색'));return ()=>input.checked;
+ }
  const regions=tripSearchRegions(trip);
  if(!regions.length){add(root,'small','여행 지역 미등록 · 장소명 그대로 검색');return ()=>false;}
  const label=add(root,'label');label.className='group-choice';const input=add(label,'input');input.type='checkbox';input.checked=true;input.setAttribute('aria-label','여행 지역 우선 검색');label.append(document.createTextNode('여행 지역 우선: '+regions.join(' · ')));
@@ -182,7 +186,7 @@ export function mountKakaoPicker(form,{active=()=>form.isConnected,onPlaceSelect
 
 export function placeSearchUrl(q,scope){const name=String(q??'').trim();if(!name)throw Error('검색할 장소명을 입력하세요.');return mapProvider(scope)==='kakao'?'https://map.kakao.com/link/search/'+encodeURIComponent(name):'https://www.google.com/maps/search/?'+new URLSearchParams({api:'1',query:name});}
 function openPlaceSearch(q,scope,status){try{const url=placeSearchUrl(q,scope);const a=add(document.body,'a');a.href=url;a.target='_blank';a.rel='noopener noreferrer';a.click();a.remove();status.textContent='외부 지도에서 검색합니다. 선택한 장소·주소는 직접 입력하세요.';}catch(e){status.textContent=e.message;}}
-export function mountExternalPlaceSearch(form,scope,trip={},{onUseName=null}={}){const wrap=add(form,'div');wrap.className='place-search';add(wrap,'strong','해외 장소 검색');const regional=regionControl(wrap,trip);const q=add(wrap,'input');q.type='search';q.setAttribute('aria-label','장소 검색어');q.placeholder='장소명 또는 주소';const b=add(wrap,'button','Google Maps 검색');b.type='button';compactAction(b,'Google Maps 검색');const status=add(wrap,'small','무료 외부 지도 검색 · 검색 결과 자동 입력은 지원하지 않습니다.');b.onclick=()=>openPlaceSearch(regionalPlaceQuery(q.value.trim()||form.elements.namedItem('place').value,trip,regional()),scope,status);if(onUseName){const use=add(wrap,'button','확인한 장소명 입력');use.type='button';compactAction(use,'확인한 장소명 입력');use.onclick=()=>{const name=q.value.trim();if(!name){status.textContent='지도에서 확인한 장소명을 입력하세요.';return;}if(onUseName(name)===false)return;status.textContent='입력한 장소명으로 분류를 추천했습니다. 주소·좌표는 직접 확인하세요.';};}q.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();b.click();}};return wrap;}
+export function mountExternalPlaceSearch(form,scope,trip={},{onUseName=null}={}){const wrap=add(form,'div');wrap.className='place-search';add(wrap,'strong','해외 장소 검색');const regional=regionControl(wrap,trip);const q=add(wrap,'input');q.type='search';q.setAttribute('aria-label','장소 검색어');q.placeholder='장소명 또는 주소';const b=add(wrap,'button','Google Maps 검색');b.type='button';compactAction(b,'Google Maps 검색');const status=add(wrap,'small','무료 외부 지도 검색 · 검색 결과 자동 입력은 지원하지 않습니다.');b.onclick=()=>openPlaceSearch(regionalPlaceQuery(q.value.trim()||form.elements.namedItem('place').value,trip,regional()),trip.scope??scope,status);if(onUseName){const use=add(wrap,'button','확인한 장소명 입력');use.type='button';compactAction(use,'확인한 장소명 입력');use.onclick=()=>{const name=q.value.trim();if(!name){status.textContent='지도에서 확인한 장소명을 입력하세요.';return;}if(onUseName(name)===false)return;status.textContent='입력한 장소명으로 분류를 추천했습니다. 주소·좌표는 직접 확인하세요.';};}q.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();b.click();}};return wrap;}
 
 export function mountCurrentLocation(root,scope){
  const box=add(root,'div'),button=add(box,'button','현재 위치 확인');button.type='button';const status=add(box,'small');status.setAttribute('role','status');const result=add(box,'div');let seq=0;

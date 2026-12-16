@@ -79,13 +79,14 @@ export async function beginOfflineDeviceSession({preserve=false}={}){
 export async function pendingOfflineSelection(generation){
  return transact((os,result,fail)=>get(os,DEVICE,device=>{result(device?.generation===generation&&device.scope?{scope:device.scope,guestBinding:device.guestBinding??null,guestVersion:device.guestVersion??null}:null);},fail));
 }
-export async function renewActiveOfflineSnapshot({generation,scope,now,guestBinding=null,guestVersion=null,memberNoteInput=false,memberExpenseInput=false}){
+export async function renewActiveOfflineSnapshot({generation,scope,now,routeRevision=null,guestBinding=null,guestVersion=null,memberNoteInput=false,memberExpenseInput=false}){
  const key=snapshotScopeKey(scope);
  return changed(transact((os,result,fail)=>get(os,DEVICE,device=>{
   if(device?.generation!==generation||!device.scope||snapshotScopeKey(device.scope)!==key)throw Error('기기 또는 여행이 변경되었습니다.');
   if(scope.kind==='guest'&&(!guestBinding||!guestVersion||device.guestBinding!==guestBinding||device.guestVersion!==guestVersion))throw Error('공개 자료가 변경되었습니다. 다시 준비하세요.');
   get(os,key,stored=>{
    if(!stored||stored.locked||!Number.isSafeInteger(now)||now<stored.lastObservedAt||now<stored.authorizedAt){result({ok:false,reason:'refresh-required'});return;}
+   if(scope.kind==='member'&&(stored.payload.trip.routeRevision??null)!==routeRevision){result({ok:false,reason:'refresh-required'});return;}
    // Server-verified renewal of authorization, not of downloaded data freshness.
    // An explicitly earlier authorization end must not be extended by this path.
    if(stored.expiresAt<stored.authorizedAt+OFFLINE_WINDOW_MS){result({ok:false,reason:'refresh-required'});return;}

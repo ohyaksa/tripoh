@@ -1,4 +1,4 @@
-// TO-DEC-009-004 C / 005 A: pure multi-destination contract, not yet wired to Firestore.
+// TO-DEC-009-004 C / 005 A. Pure contract shared by the editor, repository and archives.
 export const DESTINATION_SCHEMA=1;
 export const MAX_DESTINATIONS=128, MAX_VISITS=366;
 const fail=m=>{throw Error(m);};

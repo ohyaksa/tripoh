@@ -1,3 +1,5 @@
+**통합 개발 인수 기준은 [MULTI-002](docs/TO-0009-WORK-002.md)에 기록했다. 아래 내용은 PR #24의 초기 이력이다.**
+
 # TO-00-009-MULTI-001 v2.0 — implementation checkpoint 01
 Approval TO-DEC-009-004 C and TO-DEC-009-005 A. Base RC4 7a097261b8afc81570ad34971b8ca63651994c35.
 This commit is a pure contract prototype, NOT production schema activation or completed UI.
