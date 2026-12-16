@@ -7,6 +7,12 @@ const browser=await chromium.launch({headless:true});
 try{
  const page=await browser.newPage({viewport:{width:320,height:720},isMobile:true,hasTouch:true,timezoneId:'UTC',serviceWorkers:'block'});
  const errors=[];
+ // Model the browser keeping unversioned RC3 modules while it receives the new HTML.
+ // RC3 does not export the RC4 phase or route helpers. A stale import must fail.
+ const stalePaths=new Set(['preference-timeline','preferences-ui','route-weather','ledger-stats',
+  'preferences','extras-ui','travel-ui','trip-phase','ui','pwa-shell','ui-icons','travel-store',
+  'map-provider','lodging-plan-ui','group-accounting-panel','group-ledger-editor','guest-ui',
+  'menu-media-ui','offline-sync-panel','travel-home','preference-display'].map(n=>'/src/'+n+'.mjs'));
  page.on('pageerror',e=>{errors.push(e.message);console.error(e.stack);});page.on('dialog',d=>{errors.push(d.message());d.dismiss();});
  page.setDefaultTimeout(7000);
  await page.clock.setFixedTime(new Date('2027-03-30T14:59:00Z'));
@@ -35,6 +41,10 @@ try{
   if(u.hostname==='api.open-meteo.com')return r.fulfill({json:{daily:{time:['2027-04-01'],temperature_2m_min:[6],temperature_2m_max:[15],weather_code:[1],precipitation_probability_max:[10]}}});
   if(u.origin!=='http://localhost:5601')return r.abort();
   const path=u.pathname;
+  if(stalePaths.has(path)&&u.searchParams.get('online')!=='v48-rc4'){
+   errors.push('unversioned release dependency '+path);
+   return r.fulfill({contentType:'text/javascript',body:'export const staleRC3=true;'});
+  }
   if(path==='/index.html')return r.fulfill({contentType:'text/html',body:await readFile(new URL('../index.html',import.meta.url))});
   if(!/^\/(src\/)?[\w-]+\.mjs$/.test(path))return r.abort();
   const body=path==='/firebase-config.mjs'?'export default {projectId:"demo-tripoh-lite"}':
