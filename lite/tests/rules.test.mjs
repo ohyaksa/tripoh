@@ -88,9 +88,18 @@ try{
  await assertSucceeds(setDoc(root,t));await assertSucceeds(setDoc(sr,s));await assertFails(updateDoc(root,{scheduleRevision:3}));await assertFails(updateDoc(doc(member,'trips','guard-fixture'),{scheduleRevision:0}));
  const st=createTravelStore({db:firestore,f:master,session:async()=>({role:'master'}),randomId:()=> 's2'});assert.equal(await st.activateScheduleGuard('guard-fixture'),0);assert.equal(await rev(),0);await assertFails(updateDoc(sr,{time:'10:00'}));await assertFails(setDoc(doc(master,'trips','guard-fixture','schedules','bad'),s));await assertFails(updateDoc(root,{scheduleRevision:3}));await assertFails(updateDoc(root,{scheduleRevision:firestore.deleteField()}));
  await st.saveSchedule('guard-fixture',{...s,timeFixed:true,durationMinutes:60,bufferMinutes:0},'s1');assert.equal(await rev(),1);assert.equal((await getDoc(sr)).data().timeFixed,true);await assert.rejects(()=>st.saveSchedule('guard-fixture',{...s,time:'10:00',timeFixed:false},'s1'),/고정/);const fixed=writeBatch(master);fixed.update(root,{scheduleRevision:2});fixed.update(sr,{time:'10:00',timeFixed:false});await assertFails(fixed.commit());assert.equal(await rev(),1);
- await st.saveSchedule('guard-fixture',{...s,time:'11:00'});assert.equal(await rev(),2);await st.setScheduleDone('guard-fixture','s2',true);assert.equal(await rev(),3);await st.archiveRecord('guard-fixture','s2','schedules',true);assert.equal(await rev(),4);
- const b=writeBatch(master);b.update(root,{scheduleRevision:5});b.update(sr,{durationMinutes:1441});await assertFails(b.commit());assert.equal(await rev(),4);
- await st.setCompleted('guard-fixture',true);await assert.rejects(()=>st.saveSchedule('guard-fixture',s,'s1'));assert.equal(await rev(),4);
+ await st.saveSchedule('guard-fixture',{...s,time:'11:00'});assert.equal(await rev(),2);await st.setScheduleDone('guard-fixture','s2',true);assert.equal(await rev(),3);
+ await assert.rejects(()=>st.archiveRecord('guard-fixture','s1','schedules',true),/시간 고정/);
+ await assert.rejects(()=>st.archiveRecord('guard-fixture','s2','schedules',true),/방문 완료/);
+ assert.equal(await rev(),3);
+ for(const key of ['s1','s2']){
+  const row=(await getDoc(doc(master,'trips','guard-fixture','schedules',key))).data();
+  assert.notEqual(row.archived,true);assert.equal(key==='s1'?row.timeFixed:row.done,true);
+ }
+ await st.setScheduleDone('guard-fixture','s2',false);assert.equal(await rev(),4);
+ await st.archiveRecord('guard-fixture','s2','schedules',true);assert.equal(await rev(),5);
+ const b=writeBatch(master);b.update(root,{scheduleRevision:6});b.update(sr,{durationMinutes:1441});await assertFails(b.commit());assert.equal(await rev(),5);
+ await st.setCompleted('guard-fixture',true);await assert.rejects(()=>st.saveSchedule('guard-fixture',s,'s1'));assert.equal(await rev(),5);
  });
  await test('guarded itinerary apply receipt, replay, concurrent insert rejection and undo are atomic',async()=>{
  const t={groupId:groupA,name:'atomic fixture',region:'',scope:'domestic',area:'',country:'',start:'2027-04-01',end:'2027-04-03',people:2,status:'계획중'},s={day:1,time:'09:00',place:'A',category:'식당',budgetCategory:'식당',budget:0,address:'',phone:'',lat:null,lng:null,memo:'',expenseMemo:'',done:false,durationMinutes:30,manualMins:10};
@@ -132,9 +141,15 @@ try{
   const oldExpense={...expense,scheduleId:'alt-old',authorMemberId:'master'};
   await assertSucceeds(setDoc(path(master,'v26-a','expenses','alt-exp'),oldExpense));
   const aStore=createTravelStore({db:firestore,f:master,session:async()=>({role:'master'}),randomId:()=> 'alt-new'});
+  await assert.rejects(()=>aStore.replaceWithAlternative('v26-a','alt-old',0,candidate),/방문 완료/);
+  const kept=(await getDoc(path(master,'v26-a','schedules','alt-old'))).data();
+  assert.equal(kept.done,true);assert.notEqual(kept.archived,true);
+  assert.equal((await getDoc(path(master,'v26-a','schedules','alt-new'))).exists(),false);
+  assert.equal((await getDoc(path(master,'v26-a','expenses','alt-exp'))).data().scheduleId,'alt-old');
+  await aStore.setScheduleDone('v26-a','alt-old',false);
   assert.equal(await aStore.replaceWithAlternative('v26-a','alt-old',0,candidate),'alt-new');
   const oldAlt=(await getDoc(path(master,'v26-a','schedules','alt-old'))).data(),newAlt=(await getDoc(path(master,'v26-a','schedules','alt-new'))).data();
-  assert.equal(oldAlt.archived,true);assert.equal(oldAlt.done,true);assert.equal(newAlt.place,'대안');assert.equal(newAlt.done,false);assert.equal((await getDoc(path(master,'v26-a','expenses','alt-exp'))).data().scheduleId,'alt-old');
+  assert.equal(oldAlt.archived,true);assert.equal(oldAlt.done,false);assert.equal(newAlt.place,'대안');assert.equal(newAlt.done,false);assert.equal((await getDoc(path(master,'v26-a','expenses','alt-exp'))).data().scheduleId,'alt-old');
   await assert.rejects(()=>aStore.replaceWithAlternative('v26-a','alt-old',0,candidate),/일정 상태 또는 신규 ID 확인|선택한 대안 장소/);
   await assertSucceeds(setDoc(path(master,'v26-b','schedules','other'),schedule));
   await assertFails(updateDoc(path(member,'v26-a','schedules','s1'),{budget:5000}));
