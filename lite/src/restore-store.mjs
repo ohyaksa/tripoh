@@ -1,3 +1,4 @@
+import {destinationData,visitData} from './multi-destination.mjs';
 import {inspectGroupArchive,isGroupArchivePath,isClosureArchivePath,normalizedClosure,normalizedClosureHistory,verifyArchivedClosure} from './group-archive.mjs';
 import {settlementKrw} from './expense-fx.mjs';
 import {validGuideKey,guideNoteData} from './guide-notes.mjs';
@@ -73,10 +74,14 @@ export function planFullRestore(archive,{targetTripId,groupId,memberIds=[]}={}){
  const original=archive.records.find(r=>r.path.length===2).data;if(original.groupId!==groupId)throw Error('동일 그룹에서만 복원할 수 있습니다.');
  const people=new Set(['master',...memberIds]),person=x=>{if(!people.has(x))throw Error('원래 작성자 또는 배정 회원 확인 필요: '+x);return x;};
  const normalized=withArchive(original,tripData(original));if(Object.hasOwn(original,'shareEpoch')){if(!Number.isSafeInteger(original.shareEpoch)||original.shareEpoch<0)throw Error('공유 상태 확인');normalized.shareEpoch=original.shareEpoch;}
- if(archive.schema===5&&Object.hasOwn(original,'scheduleRevision'))normalized.scheduleRevision=original.scheduleRevision;normalizedRecord(original,normalized,'trip');const {scheduleRevision,...rootFields}=normalized;const root={...rootFields,shareEpoch:0,archived:original.archived===true};
+ if(archive.schema>=5&&Object.hasOwn(original,'scheduleRevision'))normalized.scheduleRevision=original.scheduleRevision;if(archive.schema===6)Object.assign(normalized,{route:original.route,routeWrite:original.routeWrite});normalizedRecord(original,normalized,'trip');const {scheduleRevision,...rootFields}=normalized;const root={...rootFields,...(archive.schema===6?{scheduleRevision}:{}),shareEpoch:0,archived:original.archived===true};
  const source=new Map(archive.records.map(r=>[r.path.slice(2).join('/'),r.data])),exists=(...p)=>source.has(p.join('/')),writes=[];
  for(const r of archive.records.filter(r=>r.path.length>2)){const p=r.path.slice(2),d=r.data,k=p[0],len=p.length;let v,rank=0;
-  if(k==='schedules'&&len===2){v=withArchive(d,scheduleData(d));rank=1;}
+  if(archive.schema===6&&k==='destinations'&&len===2){
+   const {id,...row}=destinationData({...d,id:p[1]});v=row;rank=-2;
+  }else if(archive.schema===6&&k==='visits'&&len===2){
+   const {id,order,...row}=visitData({...d,id:p[1],order:root.route.visits.indexOf(p[1])},root);v=row;rank=-1;
+  }else if(k==='schedules'&&len===2){v=withArchive(d,scheduleData(d));rank=1;}
   else if(k==='expenses'&&len===2){if(d.scheduleId&&!exists('schedules',d.scheduleId))throw Error('연결 일정 누락');v=withArchive(d,expenseData(d,person(d.authorMemberId)));rank=2;}
   else if(k==='guideNotes'&&len===2){if(!validGuideKey(p[1]))throw Error('상황 메모 항목 확인');v=guideNoteData(d);rank=1;}
   else if(k==='notices'&&len===2){if(!/^[1-5]$/.test(p[1]))throw Error('공지 슬롯 확인');v={title:str(d.title,30,true),body:str(d.body,300),date:dates(str(d.date,10,true))};rank=1;}
@@ -89,7 +94,7 @@ export function planFullRestore(archive,{targetTripId,groupId,memberIds=[]}={}){
   else if(k==='menus'&&len===6&&p[2]==='items'&&p[4]==='orders'){person(p[5]);if(p[5]!=='master'&&!/^[a-f0-9]{48}$/.test(p[5]))throw Error('주문자 ID 확인');v={name:str(d.name,80,true),qty:quantity(d.qty)};rank=4;}
   else if(k==='menus'&&len===6&&p[2]==='items'&&p[4]==='guestOrders'){const g=source.get('guestHistory/'+p[5]);if(!g||g.name!==d.name)throw Error('초대 주문자 이력 불일치');v={name:str(d.name,80,true),qty:quantity(d.qty)};rank=4;}
   else if(len===4&&((k==='schedules'&&p[2]==='photos')||(k==='expenses'&&p[2]==='receipts'))){if(!validImage(d,k==='expenses'))throw Error('사진·영수증 원본 규격 확인');v={image:d.image,width:d.width,height:d.height};if(Object.hasOwn(d,'savedAt')){v.savedAt=timestampData(d.savedAt);if(v.savedAt===null)throw Error('사진 시간 확인');}rank=3;}
-  else if(archive.schema===5&&k==='itineraryChanges'&&len===2){v={...itineraryHistoryData(d),restoredFrom:d.restoredFrom??archive.tripId};rank=1;}
+  else if(archive.schema>=5&&k==='itineraryChanges'&&len===2){v={...itineraryHistoryData(d),restoredFrom:d.restoredFrom??archive.tripId};rank=1;}
   else if(base===4&&isClosureArchivePath(r.path)){v=k==='accounting'?normalizedClosure(d):normalizedClosureHistory(d);rank=k==='accounting'?9:8;}
   else if(base>=3&&isGroupArchivePath(r.path)){v=d;rank=k==='accounting'?5:k==='accountingExpenseVoids'||k==='accountingTransferVoids'?7:6;}
   else throw Error('지원하지 않는 복원 자료: '+p.join('/'));

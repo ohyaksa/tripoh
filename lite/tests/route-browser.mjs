@@ -1,0 +1,57 @@
+import {chromium} from 'playwright';
+import {readFile} from 'node:fs/promises';
+import assert from 'node:assert/strict';
+const browser=await chromium.launch();
+const page=await browser.newPage({viewport:{width:360,height:780},hasTouch:true,isMobile:true,serviceWorkers:'block'});
+const errors=[];
+page.on('pageerror',e=>{errors.push(e.message);console.error(e);});
+page.setDefaultTimeout(6000);
+try{
+ const fixture=`
+ const me={uid:'u',role:'master',memberId:'m',name:'시험'};
+ let trip=null,plan=null,schedules=[];
+ const save=x=>{
+  const {plan:p,...fields}=x;plan=structuredClone(p);
+  trip={...fields,id:'t',scheduleRevision:0,...(plan?.destinations.length?{route:{revision:1},routeWrite:1}:{})};
+  window.current={trip,plan,schedules};return 't';
+ };
+ export async function connect(){return {watch(cb){queueMicrotask(()=>cb({uid:'u'}));},session:async()=>me,groups:async()=>[{id:'g',name:'가상 그룹'}],list:async()=>[],
+  travel:{listTrips:async()=>trip?[trip]:[],getTrip:async()=>({trip,plan,schedules,expenses:[]}),watchCore(){return ()=>{};},getTripAccess:async()=>trip,getRoute:async()=>plan,
+   createTrip:async x=>save(x),updateTrip:async(t,x)=>save(x),
+   saveSchedule:async(t,x)=>{schedules.push({...x,id:'s',day:Number(x.day),budget:Number(x.budget)});return 's';}},
+  extras:{load:async()=>({notices:[],checks:[],personal:[],cars:[]})}};}
+ `;
+ await page.route('**/*',async r=>{
+  const url=new URL(r.request().url()),file=url.pathname;
+  if(url.origin!=='http://localhost:5690')return r.abort();
+  if(file==='/index.html')return r.fulfill({contentType:'text/html',body:await readFile(new URL('../index.html',import.meta.url))});
+  if(!/^\/(src\/)?[\w-]+\.mjs$/.test(file))return r.abort();
+  const body=file==='/firebase-config.mjs'?'export default {};':file==='/src/firebase-adapter.mjs'?fixture:await readFile(new URL('..'+file,import.meta.url));
+  return r.fulfill({contentType:'text/javascript',body});
+ });
+ await page.goto('http://localhost:5690/index.html');
+ const b=name=>page.getByRole('button',{name,exact:true}).first(),field=k=>page.locator('.trip-editor [name="'+k+'"]'),input=k=>page.getByLabel(k,{exact:true});
+ const width=async()=>assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
+ await b('새 여행 등록').click();
+ await field('name').fill('가상 유럽');await field('scope').selectOption('overseas');
+ await field('start').fill('2030-06-01');await field('end').fill('2030-06-05');
+ await field('people').fill('3');await page.locator('.route-editor summary').first().click();
+ for(const [code,city] of [['IT','로마'],['CH','취리히']]){
+  await input('국가 검색').fill(code);await input('도시 검색 또는 직접 입력').fill(city);await b('여행지 추가').click();
+ }
+ await b('방문 추가').click();await input('방문 상태').selectOption('confirmed');
+ await input('방문 시작').fill('2030-06-01');await input('방문 종료').fill('2030-06-02');
+ await width();await b('저장').click();
+ await page.locator('.route-summary').waitFor();assert.equal(await page.evaluate(()=>current.plan.destinations.length),2);
+ const add=page.locator('.period-heading button').first();await add.click();
+ const link=input('연결 여행지와 방문 구간');
+ assert.match(await link.inputValue(),/^v/);
+ await field('place').fill('로마 시장');await field('budget').fill('5000');
+ await width();await b('저장').click();await page.locator('.schedule-card').first().waitFor({state:'attached'});
+ assert.equal(await page.evaluate(()=>current.schedules[0].visitId===current.plan.visits[0].id),true);
+ await page.locator('.manage-actions>summary').click();await b('여행 수정').click();
+ await page.locator('.route-editor summary').first().click();await b('방문 추가').click();
+ await b('저장').click();await page.waitForFunction(()=>window.current.plan.visits.length===2);
+ assert.equal(await page.evaluate(()=>current.trip.id),'t');await width();
+ assert.deepEqual(errors,[]);console.log('PASS: T26 360px create with two cities, confirmed visit, schedule binding, repeat visit, retained trip ID');
+}catch(e){console.error((await page.locator('body').innerText()).slice(0,1200));throw e;}finally{await browser.close();}

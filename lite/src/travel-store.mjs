@@ -1,3 +1,5 @@
+import {arrivalFields,assertLink,hydratePlan,emptyPlan,checkedPlan,linkFields,expenseVersion,routeDelta,routeIndex,versionPatch,requireFresh,routeConflict} from './route-plan.mjs';
+import {fingerprint} from './trip-watch.mjs';
 import {fxMatchesAmount,normalizeExpenseFx,reviseFx} from './expense-fx.mjs';
 import {memberGroups,validKakaoPlaceUrl} from './core.mjs';
 import {watchTripCore} from './trip-watch.mjs';
@@ -33,7 +35,7 @@ export function scheduleData(input){
  if(Object.hasOwn(input,'guideStage')){if(!["","preOverseas","leaveOverseas","krDeparture","foreignArrival","overseasStay","foreignDeparture","krArrival","airportUnknown","preDomestic","leaveDomestic","road","checkin","checkout","domesticStay","returnHome"].includes(input.guideStage))throw Error('여행 상황 확인');d.guideStage=input.guideStage;}
  if(Object.hasOwn(input,'alternatives')){if(!Array.isArray(input.alternatives)||input.alternatives.length>MAX_ALTERNATIVES)throw Error('대안 장소는 최대 3개입니다.');d.alternatives=input.alternatives.map(alternativeData);}
  if(!d.place||!Number.isInteger(d.day)||d.day<1||d.day>366||((d.lat===null)!==(d.lng===null))||(d.lat!==null&&(!Number.isFinite(d.lat)||!Number.isFinite(d.lng)||Math.abs(d.lat)>90||Math.abs(d.lng)>180)))throw Error('일정 정보 확인');
- return d;
+ return {...d,...linkFields(input),...arrivalFields(input)};
 }
 export function expenseData(input,authorMemberId){
  const d={stage:text(input.stage,40),cat:text(input.cat,80),place:text(input.place,160),amount:cash(input.amount),scheduleId:input.scheduleId?id(input.scheduleId):'',memo:text(input.memo,2000),authorMemberId:id(authorMemberId)};
@@ -43,7 +45,7 @@ export function expenseData(input,authorMemberId){
  if(Object.hasOwn(input,'lat')||Object.hasOwn(input,'lng')){const coord=v=>v==null||v===''?null:Number(v);d.lat=coord(input.lat);d.lng=coord(input.lng);if((d.lat===null)!==(d.lng===null)||d.lat!==null&&(!Number.isFinite(d.lat)||!Number.isFinite(d.lng)||Math.abs(d.lat)>90||Math.abs(d.lng)>180))throw Error('지출 장소 좌표 확인');}
  if(!d.place)throw Error('지출 장소 확인');
  if(Object.hasOwn(input,'fx'))d.fx=fxMatchesAmount(input.fx,d.amount);
- return d;
+ return {...d,...expenseVersion(input)};
 }
 // Exact canonical fields, not just amount/place. Never silently overwrite an existing operation ID.
 const sameExpense=(actual,expected)=>actual?.archived!==true&&Object.keys(actual??{}).filter(k=>k!=='archived').length===Object.keys(expected).length&&Object.keys(expected).every(k=>Object.hasOwn(actual,k)&&(k==='fx'?sameFx(actual[k],expected[k]):Object.is(actual[k],expected[k])));
@@ -57,14 +59,69 @@ export function createTravelStore({db,f,session,randomId}){
  const parent=async t=>{await session();const v=await read(doc('trips',id(t)));if(!v)throw Error('여행 없음');return v;};
  const create=async(r,d)=>db.runTransaction(f,async tx=>{if((await tx.get(r)).exists())throw Error('중복 ID');tx.set(r,d);});
  const editable=async(tx,r)=>{const s=await tx.get(r);if(!s.exists()||s.data().archived===true||s.data().status==='여행완료')throw Error('수정 가능한 여행이 아닙니다.');return s.data();};
- const bump=(tx,r,v)=>{if(Object.hasOwn(v,'scheduleRevision')){if(!Number.isSafeInteger(v.scheduleRevision)||v.scheduleRevision<0||v.scheduleRevision>=Number.MAX_SAFE_INTEGER-1)throw Error('일정 변경번호 확인');tx.update(r,{scheduleRevision:v.scheduleRevision+1});}};
+ const bump=(tx,r,v)=>{if(Object.hasOwn(v,'scheduleRevision')){if(!Number.isSafeInteger(v.scheduleRevision)||v.scheduleRevision<0||v.scheduleRevision>=Number.MAX_SAFE_INTEGER-1)throw Error('일정 변경번호 확인');tx.update(r,{scheduleRevision:v.scheduleRevision+1,...versionPatch(v)});}};
  // Recheck the current document inside the transaction, including on retry.
  const requireMovable=row=>{
   if(row.done===true)throw Error('방문 완료를 먼저 해제하세요.');
   if(row.timeFixed===true)throw Error('시간 고정을 먼저 해제하여 저장하세요.');
  };
+ const loadRoute=async trip=>{
+  if(!trip.route)return emptyPlan();
+  const [destinations,visits]=await Promise.all(['destinations','visits'].map(k=>list(col('trips',id(trip.id),k))));
+  const after=await parent(trip.id);
+  requireFresh(after,trip);
+  return hydratePlan(trip,destinations,visits);
+ };
+ const persistRoute=async(t,input,expected)=>{
+  const user=await master(),root=doc('trips',id(t)),base=tripData(input);
+  const next=checkedPlan(input.plan??emptyPlan(),base);
+  const old=expected?await loadRoute(expected):emptyPlan();
+  const edits=routeDelta(old,next);
+  if(!next.destinations.length&&!expected?.route)throw Error('여행지를 먼저 선택하세요.');
+  if(edits.length>450||new Set(edits.filter(e=>e.kind==='visits').map(e=>e.data.destinationId)).size>12)
+   throw Error('한 번에 변경하는 구간이 많습니다. 여행지 12곳 단위로 나누어 저장하세요.');
+  if(expected){
+   const rows=await list(col('trips',t,'schedules'));
+   if(rows.length&&expected.start!==base.start)throw Error('출발일을 바꾸면 기존 일정의 날짜가 이동합니다. 원래 출발일을 유지하고 일정을 먼저 검토하세요.');
+   for(const row of rows){
+    if(!row.archived&&row.day>1+(Date.parse(base.end)-Date.parse(base.start))/86400000)throw Error('기간 밖의 기존 일정이 있습니다. 기간을 유지하거나 일정을 먼저 조정하세요.');
+    assertLink(row,next,base,{history:row.archived});
+   }
+  }
+  const route=routeIndex(next,(expected?.route?.revision??0)+1);
+  if(expected?.route?.cover)route.cover=expected.route.cover;
+  return db.runTransaction(f,async tx=>{
+   const snap=await tx.get(root),v=snap.data();
+   if(expected){
+    if(!snap.exists()||v.archived||v.status==='여행완료'||v.groupId!==base.groupId)throw Error('수정할 수 없는 여행입니다.');
+    const {id:key,...original}=expected;
+    if(key!==t||fingerprint(v)!==fingerprint(original))throw routeConflict();
+    if(v.scheduleRevision==null)throw Error('자료관리에서 백업 후 일정 변경 보호를 먼저 활성화하세요.');
+   }else if(snap.exists())throw Error('이미 존재하는 여행입니다.');
+   if((await master()).uid!==user.uid)throw Error('계정 변경');
+   const data={...base,route,routeWrite:(v?.routeWrite??0)+1,scheduleRevision:v?.scheduleRevision??0};
+   if(expected)tx.update(root,data);else tx.set(root,data);
+   for(const {kind,id:key,data:row} of edits)tx.set(doc('trips',t,kind,key),row);
+   return t;
+  });
+ };
+ // Validate the actual merged row against the same transaction's current route.
+ // Read only referenced children; no query or unbounded extra reads inside a transaction.
+ const checkScheduleLinks=async(tx,t,v,rows)=>{
+  const dests=new Map(),visits=new Map();
+  const child=async(kind,k,cache)=>{
+   if(!v.route||!v.route[kind].includes(id(k)))throw Error('여행지 목록 연결 확인');
+   if(!cache.has(k)){const s=await tx.get(doc('trips',id(t),kind,k));if(!s.exists())throw Error('여행지 연결 자료 없음');cache.set(k,{...s.data(),id:k});}
+  };
+  for(const row of rows){
+   if(row.destinationId!=null)await child('destinations',row.destinationId,dests);
+   if(row.visitId!=null)await child('visits',row.visitId,visits);
+   if(row.arrival!=null)await child('destinations',row.arrival.destinationId,dests);
+   assertLink(row,{destinations:[...dests.values()],visits:[...visits.values()]},v);
+  }
+ };
  const scheduleMutation=async(t,fn)=>{const r=doc('trips',id(t));return db.runTransaction(f,async tx=>{const v=await editable(tx,r);const result=await fn(tx,v);bump(tx,r,v);return result;});};
- const itineraryContext=v=>({start:v.start,end:v.end,status:v.status,archived:v.archived===true,shareEpoch:v.shareEpoch??0,groupId:v.groupId});
+ const itineraryContext=v=>({...(v.route?{routeRevision:v.route.revision}:{}),start:v.start,end:v.end,status:v.status,archived:v.archived===true,shareEpoch:v.shareEpoch??0,groupId:v.groupId});
  const exact=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
  const validGuard=v=>Number.isSafeInteger(v.scheduleRevision)&&v.scheduleRevision>=0&&v.scheduleRevision<Number.MAX_SAFE_INTEGER-1;
  const payloadText=v=>{const s=JSON.stringify(v);if(new TextEncoder().encode(s).length>400000)throw Error('일정 변경 이력 크기 초과');return s;};
@@ -105,20 +162,46 @@ export function createTravelStore({db,f,session,randomId}){
   // Isolated opt-in activation; no UI calls this yet.
   async activateScheduleGuard(t,{expectedRoot=null,active=()=>true}={}){const user=await master();const r=doc('trips',id(t));const canonical=v=>JSON.stringify(Object.fromEntries(Object.keys(v).sort().map(k=>[k,v[k]])));return db.runTransaction(f,async tx=>{if(!active()||(await master()).uid!==user.uid)throw Error('현재 이용 범위 확인');const v=await editable(tx,r);if(Object.hasOwn(v,'scheduleRevision')){if(!validGuard(v))throw Error('일정 변경번호 확인');return v.scheduleRevision;}if(expectedRoot&&canonical(v)!==canonical(expectedRoot))throw Error('백업 이후 여행 정보가 변경되었습니다. 다시 백업하세요.');if(!active())throw Error('현재 이용 범위 확인');tx.update(r,{scheduleRevision:0});return 0;});},
   watchCore(t,baseline,onChange,onError){return watchTripCore({db,f,t:id(t),baseline,onChange,onError});},
-  async setCompleted(t,complete){await master();const r=doc('trips',id(t));await db.runTransaction(f,async tx=>{const s=await tx.get(r);if(!s.exists()||s.data().archived===true)throw Error('활성 여행 없음');const old=s.data().status;if(complete){if(old==='여행완료')return;tx.update(r,{status:'여행완료'});}else{if(old!=='여행완료')throw Error('완료된 여행만 재개방할 수 있습니다.');tx.update(r,{status:'완료 대기중'});}});},
-  async archiveTrip(t,archived){await master();const r=doc('trips',id(t));await db.runTransaction(f,async tx=>{const s=await tx.get(r);if(!s.exists())throw Error('여행 없음');const v=s.data(),next=archived===true;if((v.archived===true)===next)return;tx.update(r,{archived:next,shareEpoch:(v.shareEpoch??0)+(next?1:0)});});},
-  async archiveRecord(t,k,kind,archived){await master();if(!['schedules','expenses'].includes(kind))throw Error('자료 유형 확인');if(kind==='schedules'){const r=doc('trips',id(t),kind,id(k));await scheduleMutation(t,async tx=>{const s=await tx.get(r);if(!s.exists())throw Error('일정 없음');if(archived===true)requireMovable(s.data());tx.update(r,{archived:archived===true});});return;}const trip=await parent(t);if(trip.archived===true)throw Error('여행을 먼저 복구하세요.');await db.updateDoc(doc('trips',id(t),kind,id(k)),{archived:archived===true});},
+  async setCompleted(t,complete){await master();const r=doc('trips',id(t));await db.runTransaction(f,async tx=>{const s=await tx.get(r);if(!s.exists()||s.data().archived===true)throw Error('활성 여행 없음');const old=s.data().status;if(complete){if(old==='여행완료')return;tx.update(r,{...versionPatch(s.data()),status:'여행완료'});}else{if(old!=='여행완료')throw Error('완료된 여행만 재개방할 수 있습니다.');tx.update(r,{...versionPatch(s.data()),status:'완료 대기중'});}});},
+  async archiveTrip(t,archived){await master();const r=doc('trips',id(t));await db.runTransaction(f,async tx=>{const s=await tx.get(r);if(!s.exists())throw Error('여행 없음');const v=s.data(),next=archived===true;if((v.archived===true)===next)return;tx.update(r,{...versionPatch(v),archived:next,shareEpoch:(v.shareEpoch??0)+(next?1:0)});});},
+  async archiveRecord(t,k,kind,archived,expected){await master();if(!['schedules','expenses'].includes(kind))throw Error('자료 유형 확인');if(kind==='schedules'){const r=doc('trips',id(t),kind,id(k));await scheduleMutation(t,async(tx,v)=>{requireFresh(v,expected);const s=await tx.get(r);if(!s.exists())throw Error('일정 없음');if(archived===true)requireMovable(s.data());else await checkScheduleLinks(tx,t,v,[s.data()]);tx.update(r,{archived:archived===true});});return;}const trip=await parent(t);if(trip.archived===true)throw Error('여행을 먼저 복구하세요.');const ref=doc('trips',id(t),kind,id(k));await db.runTransaction(f,async tx=>{
+   const tr=await editable(tx,doc('trips',t)),old=await tx.get(ref);
+   requireFresh(tr,expected);if(!old.exists())throw Error('지출 없음');
+   tx.update(ref,{archived:archived===true,...(tr.route?{recordRevision:(old.data().recordRevision??0)+1,routeRevision:tr.route.revision}:{})});
+  });},
   async listTrips(){const u=await session(),c=col('trips');if(u.role==='master')return list(c);const rows=await Promise.all(memberGroups(u).map(g=>list(db.query(c,db.where('groupId','==',id(g))))));return [...new Map(rows.flat().map(t=>[t.id,t])).values()];},
   async getTripAccess(t){return parent(t);},
-  async getOfflineTrip(t){const trip=await parent(t);return {trip,schedules:await list(col('trips',t,'schedules'))};},
-  async getTrip(t){const trip=await parent(t);const [schedules,expenses]=await Promise.all([list(col('trips',t,'schedules')),list(col('trips',t,'expenses'))]);return {trip,schedules,expenses};},
-  async createTrip(input){await master();const t=randomId();await create(doc('trips',t),{...tripData(input),scheduleRevision:0});return t;},
-  async updateTrip(t,input){await master();const old=await parent(t),d=tripData(input);if(old.groupId!==d.groupId)throw Error('그룹 이동은 별도 절차 필요');await db.updateDoc(doc('trips',t),d);},
-  async setScheduleDone(t,s,done){await master();const r=doc('trips',id(t),'schedules',id(s));await scheduleMutation(t,async tx=>{const old=await tx.get(r);if(!old.exists()||old.data().archived===true)throw Error('활성 일정 없음');tx.update(r,{done:done===true});});},
-  async replaceWithAlternative(t,s,index,expected){await master();const old=doc('trips',id(t),'schedules',id(s)),nextId=randomId(),next=doc('trips',t,'schedules',nextId);await scheduleMutation(t,async tx=>{const [a,b]=await Promise.all([tx.get(old),tx.get(next)]);if(!a.exists()||b.exists())throw Error('일정 상태 또는 신규 ID 확인');const source=a.data();requireMovable(source);if(!source.alternatives?.[index]||JSON.stringify(alternativeData(source.alternatives[index]))!==JSON.stringify(alternativeData(expected)))throw Error('대안 장소가 변경되었습니다. 다시 조회하세요.');const data=replacementData(source,index);tx.set(next,data);tx.update(old,{archived:true});});return nextId;},
-  async saveLodgingSchedules(t,input,options,operationId){await master();const {lodgingPlan}=await import('./lodging-plan.mjs');const op=id(operationId),root=doc('trips',id(t));const rows=lodgingPlan(input,options).map(scheduleData);const keys=rows.map((_,i)=>id('lodging-'+op+'-'+i));const refs=keys.map(k=>doc('trips',t,'schedules',k));const canonical=v=>Array.isArray(v)?v.map(canonical):v&&typeof v==='object'?Object.fromEntries(Object.keys(v).sort().map(k=>[k,canonical(v[k])])):v;return db.runTransaction(f,async tx=>{const v=await editable(tx,root);for(const row of rows)scopeDay(v,row.day);const existing=await Promise.all(refs.map(r=>tx.get(r)));if(existing.some(r=>r.exists())){if(existing.every((r,i)=>r.exists()&&exact(canonical(r.data()),canonical(rows[i]))))return keys;throw Error('숙박 일정 저장 결과가 다릅니다. 새로고침 후 확인하세요.');}for(let i=0;i<refs.length;i++)tx.set(refs[i],rows[i]);bump(tx,root,v);return keys;});},
-  async saveSchedule(t,input,s=null){await master();const d=scheduleData(input),key=s?id(s):id(randomId()),r=doc('trips',id(t),'schedules',key);await scheduleMutation(t,async tx=>{const old=await tx.get(r);if(s){if(!old.exists()||old.data().archived===true)throw Error('활성 일정 없음');if(old.data().done===true&&(d.day!==old.data().day||d.time!==(old.data().time??'')||!d.done))throw Error('방문 완료를 먼저 해제하세요.');
-    if(old.data().timeFixed===true&&(d.day!==old.data().day||d.time!==old.data().time))throw Error('시간 고정을 먼저 해제하여 저장하세요.');tx.update(r,d);}else{if(old.exists())throw Error('중복 ID');tx.set(r,d);}});return key;},
+  getRoute:loadRoute,
+  async setRouteCover(expected,cover){
+   await master();const t=id(expected.id),root=doc('trips',t);
+   await db.runTransaction(f,async tx=>{
+    const trip=await editable(tx,root);requireFresh(trip,expected);
+    if(!trip.route)throw Error('여행지 등록 필요');
+    const route={...trip.route,revision:trip.route.revision+1};
+    if(cover){
+     const {scheduleId,slot}=cover;
+     if(!/^[1-5]$/.test(slot)||!(await tx.get(doc('trips',t,'schedules',id(scheduleId),'photos',slot))).exists())throw Error('사진을 다시 확인하세요.');
+     route.cover={scheduleId,slot};
+    }else delete route.cover;
+    tx.update(root,{route,...versionPatch(trip)});
+   });
+  },
+  async getOfflineTrip(t){const trip=await parent(t);return {trip,...(trip.route?{plan:await loadRoute(trip)}:{}),schedules:await list(col('trips',t,'schedules'))};},
+  async getTrip(t){const trip=await parent(t);const [schedules,expenses]=await Promise.all([list(col('trips',t,'schedules')),list(col('trips',t,'expenses'))]);return {trip,schedules,expenses,...(trip.route?{plan:await loadRoute(trip)}:{})};},
+  async createTrip(input){await master();const t=randomId();if(input.plan?.destinations.length)return persistRoute(t,input,null);await create(doc('trips',t),{...tripData(input),scheduleRevision:0});return t;},
+  async updateTrip(t,input,expected){await master();
+   if(expected?.route||input.plan?.destinations.length){
+    if(!expected)throw routeConflict();
+    return persistRoute(t,input,expected);
+   }
+   const old=await parent(t),d=tripData(input);if(old.route)throw routeConflict();if(old.groupId!==d.groupId)throw Error('그룹 이동은 별도 절차 필요');const ref=doc('trips',t);await db.runTransaction(f,async tx=>{
+    const v=await editable(tx,ref);if(v.route||fingerprint({...v,id:t})!==fingerprint(expected??old))throw routeConflict();tx.update(ref,d);
+   });},
+  async setScheduleDone(t,s,done,expected){await master();const r=doc('trips',id(t),'schedules',id(s));await scheduleMutation(t,async(tx,v)=>{requireFresh(v,expected);const old=await tx.get(r);if(!old.exists()||old.data().archived===true)throw Error('활성 일정 없음');tx.update(r,{done:done===true});});},
+  async replaceWithAlternative(t,s,index,expected,baseline){await master();const old=doc('trips',id(t),'schedules',id(s)),nextId=randomId(),next=doc('trips',t,'schedules',nextId);await scheduleMutation(t,async(tx,v)=>{requireFresh(v,baseline);const [a,b]=await Promise.all([tx.get(old),tx.get(next)]);if(!a.exists()||b.exists())throw Error('일정 상태 또는 신규 ID 확인');const source=a.data();requireMovable(source);if(!source.alternatives?.[index]||JSON.stringify(alternativeData(source.alternatives[index]))!==JSON.stringify(alternativeData(expected)))throw Error('대안 장소가 변경되었습니다. 다시 조회하세요.');const data=replacementData(source,index);await checkScheduleLinks(tx,t,v,[data]);tx.set(next,data);tx.update(old,{archived:true});});return nextId;},
+  async saveLodgingSchedules(t,input,options,operationId,expected){await master();const {lodgingPlan}=await import('./lodging-plan.mjs');const op=id(operationId),root=doc('trips',id(t));const rows=lodgingPlan(input,options).map(scheduleData);const keys=rows.map((_,i)=>id('lodging-'+op+'-'+i));const refs=keys.map(k=>doc('trips',t,'schedules',k));const canonical=v=>Array.isArray(v)?v.map(canonical):v&&typeof v==='object'?Object.fromEntries(Object.keys(v).sort().map(k=>[k,canonical(v[k])])):v;return db.runTransaction(f,async tx=>{const v=await editable(tx,root);requireFresh(v,expected);for(const row of rows)scopeDay(v,row.day);const existing=await Promise.all(refs.map(r=>tx.get(r)));if(existing.some(r=>r.exists())){if(existing.every((r,i)=>r.exists()&&exact(canonical(r.data()),canonical(rows[i]))))return keys;throw Error('숙박 일정 저장 결과가 다릅니다. 새로고침 후 확인하세요.');}await checkScheduleLinks(tx,t,v,rows);for(let i=0;i<refs.length;i++)tx.set(refs[i],rows[i]);bump(tx,root,v);return keys;});},
+  async saveSchedule(t,input,s=null,expected){await master();const d=scheduleData(input),key=s?id(s):id(randomId()),r=doc('trips',id(t),'schedules',key);await scheduleMutation(t,async(tx,v)=>{requireFresh(v,expected);if(v.route)scopeDay(v,d.day);const old=await tx.get(r);if(s){if(!old.exists()||old.data().archived===true)throw Error('활성 일정 없음');if(old.data().done===true&&(d.day!==old.data().day||d.time!==(old.data().time??'')||!d.done))throw Error('방문 완료를 먼저 해제하세요.');
+    if(old.data().timeFixed===true&&(d.day!==old.data().day||d.time!==old.data().time))throw Error('시간 고정을 먼저 해제하여 저장하세요.');await checkScheduleLinks(tx,t,v,[{...old.data(),...d}]);tx.update(r,d);}else{if(old.exists())throw Error('중복 ID');await checkScheduleLinks(tx,t,v,[d]);tx.set(r,d);}});return key;},
   // Stable-ID create for the offline outbox; existing online saveExpense is unchanged.
   async syncNewExpense(t,input,operationId,expectedUid,{verifyOnly=false,active=()=>true}={}){
    const u=await session();
@@ -143,6 +226,7 @@ export function createTravelStore({db,f,session,randomId}){
      if(!sameExpense(old.data(),d))throw syncError('기존 작업 ID의 서버 자료가 다릅니다.','conflict');
      return; // previous commit already present; never overwrite or create another ID
     }
+    if((trip.data().route?.revision??null)!==(d.routeRevision??null))throw syncError('경로가 바뀌었습니다. 기기 기록을 보존하고 연결 일정을 확인하세요.','conflict');
     // The same transaction observes the closure before any write; Rules also guard legacy expense writes.
     // Existing identical receipts above remain confirmable even during a freeze.
     const closure=await tx.get(doc('trips',t,'accounting','closure'));
@@ -152,6 +236,7 @@ export function createTravelStore({db,f,session,randomId}){
     if(d.scheduleId){
      const s=await tx.get(doc('trips',t,'schedules',d.scheduleId));
      if(!s.exists()||s.data().archived===true)throw syncError('연결 일정이 변경되었습니다.','conflict');
+     if(trip.data().route&&((s.data().destinationId??null)!==(d.destinationId??null)||(s.data().visitId??null)!==(d.visitId??null)))throw syncError('연결 여행지가 변경되었습니다.','conflict');
      if(u.role!=='master'&&(s.data().budget<1||s.data().budgetCategory!==d.cat))throw syncError('연결 일정의 예산 또는 분류가 변경되었습니다.','conflict');
     }
     if(!active())throw syncError('현재 이용 범위가 변경되었습니다.','unavailable');
@@ -164,7 +249,10 @@ export function createTravelStore({db,f,session,randomId}){
    return {status:'confirmed',recordId:r.id};
   },
   async saveExpense(t,input,e=null){const u=await session();await parent(t);const r=doc('trips',t,'expenses',e?id(e):randomId());await db.runTransaction(f,async tx=>{
+   const current=await editable(tx,doc('trips',id(t)));
    const old=e?(await tx.get(r)):null;if(e&&!old.exists())throw Error('지출 없음');
+   if((current.route?.revision??null)!==(input.routeRevision??null))throw routeConflict();
+   if(current.route&&input.recordRevision!==(old?.data()?.recordRevision??0)+1)throw routeConflict();
    const author=e?old.data().authorMemberId:(u.role==='master'?'master':u.memberId);const prior=e?old.data().fx:null;const candidate=Object.hasOwn(input,'fx')?input.fx:prior;const d=expenseData(candidate?{...input,fx:candidate}:input,author);if(prior&&!sameFx(d.fx,reviseFx(prior,d.fx.payment)))throw Error('외화 변경 이력이 달라졌습니다. 다시 조회하세요.');if(!prior&&d.fx&&d.fx.history.length)throw Error('신규 외화 기록에는 변경 이력이 없어야 합니다.');
    if(u.role!=='master'){
     if(author!==u.memberId||!d.scheduleId||(e&&old.data().scheduleId!==d.scheduleId))throw Error('본인 연결 일정 지출만 입력 가능');

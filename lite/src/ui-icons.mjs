@@ -4,6 +4,7 @@ const paths=Object.freeze({
  ticket:'M4 6h16v4a2 2 0 0 0 0 4v4H4v-4a2 2 0 0 0 0-4z M13 7v2 M13 11v2 M13 15v2',
  crown:'M3 7l4 4 5-7 5 7 4-4-2 12H5z',
  member:'M16 8a4 4 0 1 1-8 0 4 4 0 0 1 8 0z M4 21v-2a8 8 0 0 1 16 0v2',
+ tripEnter:'M13 3h8v18h-8 M3 12h12 M10 7l5 5-5 5 M17 7h1',tripNew:'M3 6h18v15H3z M7 3v5 M17 3v5 M3 10h18 M12 12v7 M8.5 15.5h7',tripPrior:'M8 4H4v16h16V4h-4 M7 2v4 M17 2v4 M4 8h16 M13 11l-4 3 4 3 M9 14h7',tripNext:'M8 4H4v16h16V4h-4 M7 2v4 M17 2v4 M4 8h16 M11 11l4 3-4 3 M8 14h7',tripNotice:'M3 10h4l12-5v14l-12-5H3z M7 14l2 6h3l-2-5 M21 9v6',tripRoute:'M6 4a2 2 0 1 0 0 4 2 2 0 0 0 0-4z M18 16a2 2 0 1 0 0 4 2 2 0 0 0 0-4z M8 6h7a4 4 0 0 1 0 8H9a4 4 0 0 0 0 8h5 M14 18h2',
  login:'M14 3h6v18h-6 M3 12h12 M10 7l5 5-5 5',
  logout:'M10 3H4v18h6 M9 12h12 M16 7l5 5-5 5',
  back:'M19 12H5 M12 19l-7-7 7-7',
