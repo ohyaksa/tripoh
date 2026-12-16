@@ -7,14 +7,14 @@ const showhide=[['show','표시'],['hide','숨기기']];
 const counts=[['0','0개'],['1','1개'],['2','2개'],['3','3개']];
 export const DEFINITIONS=Object.freeze([
  def('timeline','일정 표시 방식','whole',[['whole','하루 전체'],['split','오전·오후 구분']],'일정 및 화면 이동',true),
- def('focus','직전·다음 일정 자동 펼침','on',onoff,'일정 및 화면 이동',true),
+ def('focus','직전·다음 일정 강조 (기존 설정)','on',onoff,'일정 및 화면 이동',true),
  def('startScreen','프로그램 시작 화면','list',[['list','여행 목록'],['recent','최근 여행'],['today','오늘 일정']],'일정 및 화면 이동',true),
  def('entryDay','여행 선택 시 표시할 일정','today',[['today','오늘 일정'],['all','전체 일정'],['first','첫날 일정']],'일정 및 화면 이동',true),
  def('density','일정 카드 정보량','standard',[['brief','간략'],['standard','표준'],['detail','상세']],'화면 및 디자인',true),
  def('font','글자 크기','normal',[['small','작게'],['normal','보통'],['large','크게'],['xlarge','매우 크게']],'화면 및 디자인',true),
  def('theme','화면 테마','light',[['light','밝은 화면'],['dark','어두운 화면'],['system','기기 설정']],'화면 및 디자인',true),
  def('photo','일정 카드 사진 표시','expanded',[['always','항상 표시'],['expanded','펼쳤을 때'],['hide','표시 안 함']],'화면 및 디자인',true),
- def('map','일정 화면 지도','always',[['always','항상 표시'],['collapsed','접어서 표시'],['hide','숨기기']],'지도 및 이동',true),
+ def('map','일정 화면 지도','collapsed',[['always','항상 표시'],['collapsed','접어서 표시'],['hide','숨기기']],'지도 및 이동',true),
  def('navigation','기본 길찾기 앱','auto',[['auto','지역별 자동'],['kakao','카카오맵'],['naver','네이버 지도'],['google','Google Maps']],'지도 및 이동',true),
  def('segments','이동 거리·소요 시간 표시','all',[['all','모든 구간'],['next','다음 일정만'],['hide','표시 안 함']],'지도 및 이동',true),
  def('cost','일정에 표시할 비용','both',[['both','예산·실제 지출'],['actual','실제 지출만'],['hide','표시 안 함']],'가계부 및 비용',true),

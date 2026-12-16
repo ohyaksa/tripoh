@@ -1,7 +1,8 @@
+import {compactAction} from './ui-icons.mjs';
 import {applyDisplayPreferences} from './preference-display.mjs';
 import {DEFINITIONS,readPreferences,savePreferences,resetPreferences,exportPreferences,importPreferences} from './preferences.mjs';
 const add=(p,t,text)=>{const e=document.createElement(t);if(text!==undefined)e.textContent=text;p.append(e);return e;};
-const button=(p,t,fn)=>{const b=add(p,'button',t);b.type='button';b.onclick=fn;return b;};
+const button=(p,t,fn)=>{const b=add(p,'button',t);b.type='button';compactAction(b,t);b.onclick=fn;return b;};
 export function mountSettings(root,{onBack=()=>{},offlineStorage=null}={}){
  root.replaceChildren();add(root,'h2','TripOh 설정');
  add(root,'p','이 기기의 화면 설정만 변경합니다. 여행 자료와 미전송 기록은 변경하지 않습니다.');

@@ -38,7 +38,7 @@ export function mountOfflineSyncPanel(root,{api,scope,active=()=>true}){
     const archive=add(a,'button','기록 보관함으로 이동');archive.type='button';
     archive.onclick=async()=>{if(busy||!active()||!d.isConnected)return;
      if(!confirm('이 기록은 더 이상 자동 저장 대상이 아니며 기기 보관함에 남깁니다. 필요한 내용을 기존 여행 기록에 옮겼는지 확인해 주세요. 보관함으로 이동할까요?'))return;
-     busy=true;archive.disabled=true;try{const u=await api.session();if(u.uid!==scope.localId||!active())return;await transitionDraft(scope,r.opId,'discarded',{expectedState:r.state});if(active()){status.textContent='기기 보관함에 보관했습니다.';await draw();}}catch(e){if(active())status.textContent=e.message;}finally{busy=false;archive.disabled=false;}
+     busy=true;archive.disabled=true;try{const u=await api.session();if(u.uid!==scope.localId||!active())return;await transitionDraft(scope,r.opId,'discarded',{expectedState:r.state});if(active()){status.textContent='기기 보관함에 보관했습니다.';d.dispatchEvent(new Event('tripoh-outbox-change'));await draw();}}catch(e){if(active())status.textContent=e.message;}finally{busy=false;archive.disabled=false;}
     };
    }
    if(!['queued','sending','uncertain'].includes(r.state))continue;
@@ -47,7 +47,7 @@ export function mountOfflineSyncPanel(root,{api,scope,active=()=>true}){
     if(busy||!active()||!d.isConnected)return;
     if(r.state==='queued'&&!confirm(isNote?'이 메모와 사진을 여행 기록에 저장할까요? 초대 참가자에게도 보일 수 있습니다. 개인 정보가 없는지 확인해 주세요.':'이 지출을 여행 기록에 저장할까요?'))return;
     busy=true;b.disabled=true;status.textContent='서버 확인 중…';
-    try{const v=await (isNote?(r.state==='queued'?sync.sendGuideNote(scope,r.opId,{allowPublish:true}):sync.reconcileGuideNote(scope,r.opId)):(r.state==='queued'?sync.sendExpense(scope,r.opId):sync.reconcileExpense(scope,r.opId)));if(active()){status.textContent=v.holdReason==='settlement-hold'?'정산 확인·확정 중 · 기기 보관':labels[v.state]??v.state;await draw();}}
+    try{const v=await (isNote?(r.state==='queued'?sync.sendGuideNote(scope,r.opId,{allowPublish:true}):sync.reconcileGuideNote(scope,r.opId)):(r.state==='queued'?sync.sendExpense(scope,r.opId):sync.reconcileExpense(scope,r.opId)));if(active()){status.textContent=v.holdReason==='settlement-hold'?'정산 확인·확정 중 · 기기 보관':labels[v.state]??v.state;d.dispatchEvent(new Event('tripoh-outbox-change'));await draw();}}
     catch(e){if(active())status.textContent=e.message;}
     finally{busy=false;b.disabled=false;}
    };

@@ -1,9 +1,10 @@
+import {compactAction} from './ui-icons.mjs';
 import {mountWonInput,readWon,setWon,normalizeWonFields} from './money-input.mjs';
 import {mountExpenseFx,expenseDisplay,appendExpenseFxDetails} from './expense-fx-ui.mjs';
 import {expenseTags,transferTags,mountLedgerTags} from './group-ledger-colors.mjs';
 // Editor for an already activated accounting configuration. Never activates a trip.
 const add=(p,t,text)=>{const e=document.createElement(t);if(text!==undefined)e.textContent=text;p.append(e);return e;};
-const button=(p,t,fn)=>{const b=add(p,'button',t);b.type='button';b.onclick=fn;return b;};
+const button=(p,t,fn)=>{const b=add(p,'button',t);b.type='button';compactAction(b,t);b.onclick=fn;return b;};
 const field=(p,label,type,value='')=>{const l=add(p,'label',label),e=add(l,'input');e.type=type;e.value=value;e.setAttribute('aria-label',label);if(type==='number')mountWonInput(e,{min:1});return e;};
 const select=(p,label,choices,value='')=>{const l=add(p,'label',label),e=add(l,'select');e.setAttribute('aria-label',label);for(const [k,t] of choices){const o=add(e,'option',t);o.value=k;}if(choices.some(([k])=>k===value))e.value=value;return e;};
 const dateToday=()=>{const d=new Date();return [d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-');};

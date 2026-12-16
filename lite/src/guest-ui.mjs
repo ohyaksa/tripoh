@@ -1,7 +1,8 @@
+import {compactAction} from './ui-icons.mjs';
 import {quantity} from './menu-store.mjs';
 const add=(p,t,s)=>{const e=document.createElement(t);if(s!==undefined)e.textContent=String(s);p.append(e);return e;};
 const won=n=>Number(n).toLocaleString('ko-KR')+'원';
-function button(p,text,run,onError){const b=add(p,'button',text);b.type='button';b.onclick=async()=>{b.disabled=true;try{await run();}catch(e){onError(e);}finally{b.disabled=false;}};return b;}
+function button(p,text,run,onError){const b=add(p,'button',text);b.type='button';compactAction(b,text);b.onclick=async()=>{b.disabled=true;try{await run();}catch(e){onError(e);}finally{b.disabled=false;}};return b;}
 export function mountGuestOrders(root,api,key,{error,active=()=>true}){let seq=0,busy=false;
  async function load(){
   const stamp=++seq;root.replaceChildren();add(root,'p','공유 메뉴 조회 중');const menus=await api.guests.catalog(key);const current=()=>active()&&stamp===seq;if(!current())return;root.replaceChildren();

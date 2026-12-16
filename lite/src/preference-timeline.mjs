@@ -1,5 +1,5 @@
 import {destinationProfile} from './overseas-tools.mjs';
-import {daysBetween,calendarDate,timeBand,orderedSchedules} from './travel-home.mjs';
+import {daysBetween,calendarDate,timeBand,orderedSchedules,displayStatus} from './travel-home.mjs';
 export function tripClock(trip,prefs,now=new Date()){
  const zone=prefs.timeBasis==='destination'?(['domestic','kr'].includes(trip.scope)?'Asia/Seoul':destinationProfile(trip).zone):null;
  if(zone){try{const p=Object.fromEntries(new Intl.DateTimeFormat('en-GB',{timeZone:zone,year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).formatToParts(now).map(x=>[x.type,x.value]));return {date:p.year+'-'+p.month+'-'+p.day,minute:+p.hour*60 + +p.minute,time:p.hour+':'+p.minute,label:'여행지 시각 ('+zone+')'};}catch{}}
@@ -28,4 +28,19 @@ export function nextPlannedAt(trip,rows,clock){
  if(trip.archived||trip.status==='여행완료'||clock.date>trip.end)return null;
  const day=daysBetween(trip.start,clock.date)+1,last=daysBetween(trip.start,trip.end)+1;
  return orderedSchedules(rows).find(s=>s.done!==true&&timed(s)&&s.day>=1&&s.day<=last&&(s.day>day||s.day===day&&minute(s)>=clock.minute))??null;
+}
+
+// Presentation only: never mutate persisted trip status or schedule completion.
+export function travelPresentation(trip,clock){
+ const state=displayStatus(trip,clock.date),total=Math.max(1,daysBetween(trip.start,trip.end)+1||1),day=daysBetween(trip.start,clock.date)+1;
+ const tone=state==='여행완료'?'complete':state==='완료 대기중'?'review':state==='여행중'?'during':'planned';
+ const gap=daysBetween(clock.date,trip.start);
+ return {state,tone,total,day:tone==='during'?day:null,label:tone==='during'?day+'/'+total+'일차':tone==='planned'?(Number.isFinite(gap)?'D-'+Math.max(0,gap):'출발일 확인'):tone==='review'?'마무리 중':'완료'};
+}
+export function todayCardStates(trip,rows,clock){
+ const p=travelPresentation(trip,clock),states=new Map();if(p.tone!=='during')return states;
+ const today=orderedSchedules(rows).filter(s=>s.day===p.day&&!s.archived);
+ const next=today.find(s=>s.done!==true&&timed(s)&&minute(s)>=clock.minute);
+ for(const s of today)states.set(s.id,s.done===true||timed(s)&&minute(s)<clock.minute?'past':s.id===next?.id?'next':'later');
+ return states;
 }
