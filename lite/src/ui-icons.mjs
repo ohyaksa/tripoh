@@ -24,14 +24,23 @@ const paths=Object.freeze({
  utensils:'M4 3v7a3 3 0 0 0 6 0V3 M7 3v18 M17 3c-3 3-4 7-4 11h6V3z M19 14v7',
  camera:'M3 7h4l2-3h6l2 3h4v13H3z M16 13a4 4 0 1 1-8 0 4 4 0 0 1 8 0z',
  coins:'M20 8c0 2-3.6 4-8 4S4 10 4 8s3.6-4 8-4 8 2 8 4z M4 8v4c0 2 3.6 4 8 4s8-2 8-4V8 M4 12v4c0 2 3.6 4 8 4s8-2 8-4v-4',
- save:'M4 3h13l3 3v15H4z M8 3v6h8V3 M8 21v-8h8v8'
+ save:'M4 3h13l3 3v15H4z M8 3v6h8V3 M8 21v-8h8v8',
+ saveNext:'M3 3h10l3 3v10H3z M6 3v5h6V3 M6 16v-5h6v5 M13 20h9 M18 16l4 4-4 4',
+ calendarAdd:'M3 5h18v16H3z M7 3v4 M17 3v4 M3 10h18 M12 12v7 M8.5 15.5h7',
+ walletAdd:'M3 6h17v14H3z M3 6l14-3v3 M16 9h5v7h-5z M8 10v7 M4.5 13.5h7',
+ search:'M15.5 10a5.5 5.5 0 1 1-11 0 5.5 5.5 0 0 1 11 0z M14 14l6 6',
+ pin:'M20 10c0 6-8 12-8 12S4 16 4 10a8 8 0 1 1 16 0z M15 10a3 3 0 1 1-6 0 3 3 0 0 1 6 0',
+ link:'M10 14l4-4 M8 16l-1 1a4 4 0 0 1-6-6l5-5a4 4 0 0 1 6 0 M16 8l1-1a4 4 0 0 1 6 6l-5 5a4 4 0 0 1-6 0',
+ weather:'M12 2v2 M4 6l2 2 M18 8l2-2 M8 11a5 5 0 0 1 10-1 M5 20a4 4 0 1 1 1-8 5 5 0 0 1 9 2 3 3 0 1 1 3 6z',
+ navigation:'M3 3l18 7-8 3-3 8z',
+ download:'M12 3v12 M7 10l5 5 5-5 M4 16v5h16v-5'
 });
 export function iconButton(button,key,label,short=''){
  const d=paths[key];if(!d)return button;
- const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');svg.setAttribute('viewBox','0 0 24 24');svg.setAttribute('aria-hidden','true');svg.setAttribute('focusable','false');svg.setAttribute('fill','none');svg.setAttribute('stroke','currentColor');svg.setAttribute('stroke-width','1.9');svg.setAttribute('stroke-linecap','round');svg.setAttribute('stroke-linejoin','round');const p=document.createElementNS(svg.namespaceURI,'path');p.setAttribute('d',d);svg.append(p);const face=document.createElement('span');face.className='compact-face';face.append(svg);if(short){const text=document.createElement('span');text.className='compact-label';text.textContent=short;face.append(text);}button.replaceChildren(face);button.dataset.icon=key;button.setAttribute('aria-label',label);button.title=label;button.classList.add('compact-icon');if(!short)button.classList.add('icon-only');return button;
+ const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');svg.setAttribute('viewBox','0 0 24 24');svg.setAttribute('aria-hidden','true');svg.setAttribute('focusable','false');svg.setAttribute('fill','none');svg.setAttribute('stroke','currentColor');svg.setAttribute('stroke-width','1.9');svg.setAttribute('stroke-linecap','round');svg.setAttribute('stroke-linejoin','round');const p=document.createElementNS(svg.namespaceURI,'path');p.setAttribute('d',d);svg.append(p);const face=document.createElement('span');face.className='compact-face';face.append(svg);if(short){const text=document.createElement('span');text.className='compact-label';text.textContent=short;face.append(text);}button.replaceChildren(face);button.dataset.icon=key;button.setAttribute('aria-label',label);button.title=label;button.classList.add('compact-icon');button.classList.toggle('icon-only',!short);return button;
 }
-const tones=Object.freeze({'새로고침':'neutral','목록 새로고침':'neutral','날씨 다시 확인':'neutral','환율 갱신':'money','갱신':'neutral','일정추가':'schedule','일정 수정':'schedule','지출 수정':'money','수정':'schedule','새 여행 등록':'add','이 일정 지출 입력':'money','지출 입력':'money','메모 저장':'add','원화 금액 적용':'money','공유 갱신':'neutral'});
-const actions=Object.freeze({'새로고침':['refresh'],'목록 새로고침':['refresh'],'날씨 다시 확인':['refresh'],'일정추가':['plus'],'일정 수정':['edit'],'지출 수정':['edit'],'수정':['edit'],'전체 펼침':['expand'],'전체 접기':['collapse'],'새 여행 등록':['plus','여행'],'이 일정 지출 입력':['plus','지출'],'지출 입력':['plus','지출'],'닫기 ×':['close'],'이전':['left'],'다음':['right'],'환율 갱신':['refresh'],'갱신':['refresh'],'공유 갱신':['refresh','공유'],'메모 저장':['save','저장'],'원화 금액 적용':['check','적용']});
+const tones=Object.freeze({'새로고침':'neutral','목록 새로고침':'neutral','날씨 다시 확인':'neutral','환율 갱신':'money','갱신':'neutral','일정추가':'schedule','일정 수정':'schedule','지출 수정':'money','수정':'schedule','새 여행 등록':'add','이 일정 지출 입력':'money','지출 입력':'money','메모 저장':'add','원화 금액 적용':'money','공유 갱신':'neutral','저장':'add','저장+다음':'add','취소':'neutral','일정 복사':'schedule','가계부 확인':'money','받은 링크로 일정 추가':'schedule'});
+const actions=Object.freeze({'새로고침':['refresh'],'목록 새로고침':['refresh'],'날씨 다시 확인':['refresh'],'일정추가':['calendarAdd'],'일정 수정':['edit'],'지출 수정':['edit'],'수정':['edit'],'전체 펼침':['expand'],'전체 접기':['collapse'],'새 여행 등록':['plus','여행'],'이 일정 지출 입력':['walletAdd'],'지출 입력':['walletAdd'],'닫기 ×':['close'],'이전':['left'],'다음':['right'],'환율 갱신':['refresh'],'갱신':['refresh'],'공유 갱신':['refresh','공유'],'메모 저장':['save','저장'],'원화 금액 적용':['check','적용'],'저장':['save'],'저장+다음':['saveNext'],'취소':['close'],'일정 복사':['copy'],'사진':['camera'],'장소명 검색':['search'],'외부 카카오맵 검색':['pin','카카오맵'],'Google Maps 검색':['pin','Google'],'확인한 장소명 사용':['check','장소명'],'확인한 장소명 입력':['check','장소명'],'공유 정보 확인':['search','확인'],'일정에 링크 연결':['link','연결'],'연결 링크 복사':['copy'],'날씨 조회':['weather'],'길찾기':['navigation'],'날씨':['weather'],'자동 분류 다시 적용':['refresh','분류'],'준비물 확인':['checklist'],'가계부 확인':['wallet'],'받은 링크로 일정 추가':['calendarAdd','링크'],'받은 링크 취소':['close'],'이 여행 공유':['share'],'이 여행 자료관리':['folder']});
 export function compactAction(b,label){const a=actions[label];if(tones[label])b.dataset.tone=tones[label];return a?iconButton(b,a[0],label,a[1]??''):b;}
 
 /* Approved account badge design 3 / guest C. One accessible menu target. */

@@ -23,7 +23,7 @@ export function mountLodgingPlan(form,{category,place,day,time,maxDay,enabled=tr
   for(const e of [nights,checkout,morning,evening])e.disabled=!on;
   if(!on)return;
   const limit=Math.min(MAX_LODGING_NIGHTS,maxDay-Number(day.value));nights.max=String(Math.max(0,limit));extra.hidden=Number(nights.value)<2;preview.replaceChildren();
-  try{const rows=lodgingPlan({category:'숙박',place:place.value,day:day.value,time:time.value},options());add(preview,'strong',rows.length+'개 일정 자동 등록');for(const r of rows)add(preview,'small',r.day+'일차 '+r.time+' · '+r.place);add(preview,'small','숙박비는 체크인에 한 번만 기록합니다. 저장 후 각 일정을 수정할 수 있습니다.');}catch(e){add(preview,'small',e.message);}
+  try{const rows=lodgingPlan({category:'숙박',place:place.value,day:day.value,time:time.value},options());add(preview,'strong',rows.length+'개 일정 자동 등록');for(const r of rows)add(preview,'small',r.day+'일차 '+r.time+' · '+r.place);add(preview,'small','숙박비: 체크인에 1회만 반영');}catch(e){add(preview,'small',e.message);}
  }
  time.addEventListener('input',()=>{userTime=true;refresh();});
  for(const e of [day,place,nights,checkout,morning,evening])e.addEventListener('input',refresh);

@@ -1,3 +1,4 @@
+import {compactAction} from './ui-icons.mjs';
 import {mapProvider,locationLink,legLink,hasKakaoConfig,renderKakaoMap,validCoords,externalRoutes,navPlatform,mountCurrentLocation,googleDayLinks} from './map-provider.mjs';
 export {locationLink,legLink} from './map-provider.mjs';
 // V29: no paid APIs. Coordinate diagram is not a navigable road route.
@@ -64,6 +65,6 @@ export function mountScheduleRouteTools(a,s,{previous=null,scope,start,weather=t
     if(choice.app&&choice.fallback){const l=add(row,'a','웹 지도');l.href=choice.fallback;l.target='_blank';l.rel='noopener noreferrer';}
     if(choice.install){const l=add(row,'a','앱 설치');l.href=choice.install;l.target='_blank';l.rel='noopener noreferrer';}}
    if(platform!=='desktop'&&choices.some(c=>c.app))add(nav,'small','앱이 열리지 않으면 설치 여부를 확인하세요. 티맵은 앱 연결 방식이며 실제 경로는 외부 앱에서 계산합니다.');
-   if(weather&&start&&pointsFor([s]).length){const date=tripDate(start,s.day);if(forecastAllowed(date,localDate())){const b=add(a,'button','날씨 조회');b.type='button';const out=add(a,'p');b.onclick=async()=>{b.disabled=true;try{const w=await forecast(s,date);out.textContent=w.date+' · 최저 '+w.min+'℃ / 최고 '+w.max+'℃ · '+(w.rain===null?'강수확률 없음':'강수확률 '+w.rain+'%')+' (Open-Meteo 예보)';}catch(e){out.textContent=e.message;}finally{b.disabled=false;}};}}
+   if(weather&&start&&pointsFor([s]).length){const date=tripDate(start,s.day);if(forecastAllowed(date,localDate())){const b=add(a,'button','날씨 조회');b.type='button';compactAction(b,'날씨 조회');const out=add(a,'p');b.onclick=async()=>{b.disabled=true;try{const w=await forecast(s,date);out.textContent=w.date+' · 최저 '+w.min+'℃ / 최고 '+w.max+'℃ · '+(w.rain===null?'강수확률 없음':'강수확률 '+w.rain+'%')+' (Open-Meteo 예보)';}catch(e){out.textContent=e.message;}finally{b.disabled=false;}};}}
  return {nav,places};
 }
