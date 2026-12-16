@@ -117,4 +117,20 @@ try{
    const saved=await store.getTrip(t);assert.equal(saved.plan.visits[0].archived,flag);
   }
  });
+ await test('P0 active route links: repository rejects dates and archived targets; Rules reject direct archived links',async()=>{
+  const p=structuredClone(plan);
+  p.visits[0]={...p.visits[0],state:'confirmed',start:'2027-06-01',end:'2027-06-02'};
+  p.visits[1].archived=true;p.destinations[1].archived=true;
+  const t=await store.createTrip({...trip,plan:p}),a=await store.getTrip(t);
+  await assert.rejects(store.saveSchedule(t,{...sc,day:3},null,a.trip),/방문 날짜/);
+  await assert.rejects(store.saveSchedule(t,{...sc,destinationId:'zurich',visitId:null},null,a.trip),/여행지 연결/);
+  await assert.rejects(store.saveSchedule(t,{...sc,arrival:{destinationId:'zurich',date:'2027-06-01',time:'12:00'}},null,a.trip),/여행지 연결/);
+  const {scheduleData}=await import('../src/travel-store.mjs');
+  const batch=writeBatch(f);batch.update(ref(t),{scheduleRevision:1,routeWrite:2});
+  batch.set(ref(t,'schedules','forged'),scheduleData({...sc,destinationId:'zurich',visitId:null}));
+  await assertFails(batch.commit());
+  const sid=await store.saveSchedule(t,{...sc,day:2},null,a.trip),b=await store.getTrip(t);
+  await assert.rejects(store.saveSchedule(t,{...sc,day:3},sid,b.trip),/방문 날짜/);
+  const saved=await store.getTrip(t);assert.equal(saved.schedules.length,1);assert.equal(saved.schedules[0].day,2);
+ });
 }finally{await env.cleanup();}

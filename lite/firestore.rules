@@ -256,6 +256,18 @@ service cloud.firestore {
     && a.time.matches('^([01][0-9]|2[0-3]):[0-5][0-9]$') && idOk(a.destinationId)
     && d.get('destinationId',null)!=null && d.time!='' && existsAfter(destPath(t,a.destinationId)));
   }
+  // Active schedule links must refer to indexed, unarchived children of this trip.
+  // Historical staged restores use linkOk/arrivalOk instead; no loss of archived references.
+  function activeDestination(t,k) {
+   return idOk(k) && k in getAfter(tripPath(t)).data.route.destinations
+    && getAfter(destPath(t,k)).data.archived==false;
+  }
+  function activeScheduleLinks(t,d) {
+   let a=d.get('destinationId',null); let b=d.get('visitId',null); let ar=d.get('arrival',null);
+   return (a==null || activeDestination(t,a))
+    && (b==null || (idOk(b) && b in getAfter(tripPath(t)).data.route.visits && getAfter(visitPath(t,b)).data.archived==false))
+    && (ar==null || activeDestination(t,ar.destinationId));
+  }
   function validPaymentRoute(t,d,prev) {
    return linkOk(t,d) && (!exists(tripPath(t)) ? (restoreOpen(t) || !d.keys().hasAny(['destinationId','visitId','routeRevision','recordRevision'])) :
     (get(tripPath(t)).data.keys().hasAny(['route']) ?
@@ -858,8 +870,11 @@ service cloud.firestore {
    }
    match /schedules/{scheduleId} {
     allow get,list: if tripAccess(tripId);
-    allow create: if master() && (scheduleWriteGuard(tripId) || newEditableTrip(tripId) || restoreOpen(tripId)) && idOk(scheduleId) && linkOk(tripId,request.resource.data) && arrivalOk(tripId,request.resource.data) && scheduleShape(request.resource.data);
-    allow update: if master() && scheduleWriteGuard(tripId) && idOk(scheduleId) && linkOk(tripId,request.resource.data) && arrivalOk(tripId,request.resource.data) && scheduleShape(request.resource.data) && (!(resource.data.get('done',false) || resource.data.get('timeFixed',false)) ||
+    allow create: if master() && (scheduleWriteGuard(tripId) || newEditableTrip(tripId) || restoreOpen(tripId)) && idOk(scheduleId) && linkOk(tripId,request.resource.data) && arrivalOk(tripId,request.resource.data) && scheduleShape(request.resource.data)
+     && (activeScheduleLinks(tripId,request.resource.data) || restoreOpen(tripId));
+    allow update: if master() && scheduleWriteGuard(tripId) && idOk(scheduleId) && linkOk(tripId,request.resource.data) && arrivalOk(tripId,request.resource.data) && scheduleShape(request.resource.data)
+     && (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['destinationId','visitId','arrival','archived','day']) || request.resource.data.get('archived',false) || activeScheduleLinks(tripId,request.resource.data))
+     && (!(resource.data.get('done',false) || resource.data.get('timeFixed',false)) ||
       !request.resource.data.diff(resource.data).affectedKeys().hasAny(['destinationId','visitId','arrival','archived','day','time']))
      && (resource.data.get('timeFixed',false)==false || (request.resource.data.day==resource.data.day && request.resource.data.time==resource.data.time));
     match /photos/{slot} {
