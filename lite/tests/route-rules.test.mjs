@@ -54,8 +54,14 @@ try{
   await assertFails(deleteDoc(ref(t,'destinations','rome')));
   await assertFails(deleteDoc(ref(t,'visits','v1')));
   await assertFails(updateDoc(ref(t,'visits','v0'),{destinationId:'zurich'}));
-  await assertFails(store.saveSchedule(t,{...sc,destinationId:'osaka',visitId:null},null,a.trip));
-  await assertFails(store.saveSchedule(t,{...sc,visitId:'v1'},null,a.trip));
+  await assert.rejects(store.saveSchedule(t,{...sc,destinationId:'osaka',visitId:null},null,a.trip),/여행지 목록 연결/);
+  await assert.rejects(store.saveSchedule(t,{...sc,visitId:'v1'},null,a.trip),/방문 구간 연결/);
+  // The repository now rejects before sending. Independently test direct Rules bypass.
+  const {scheduleData}=await import('../src/travel-store.mjs');
+  for(const [key,row] of [['cross-trip',{...sc,destinationId:'osaka',visitId:null}],['wrong-visit',{...sc,visitId:'v1'}]]){
+   const raw=writeBatch(f);raw.update(ref(t),{scheduleRevision:1,routeWrite:2});
+   raw.set(ref(t,'schedules',key),scheduleData(row));await assertFails(raw.commit());
+  }
   await assertFails(store.saveExpense(t,{...expense,destinationId:'osaka'}));
   await store.setCompleted(t,true);
   await assertFails(updateDoc(ref(t,'visits','v1'),{state:'undecided'}));

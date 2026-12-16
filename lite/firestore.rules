@@ -870,8 +870,14 @@ service cloud.firestore {
    }
    match /schedules/{scheduleId} {
     allow get,list: if tripAccess(tripId);
-    allow create: if master() && (scheduleWriteGuard(tripId) || newEditableTrip(tripId) || restoreOpen(tripId)) && idOk(scheduleId) && linkOk(tripId,request.resource.data) && arrivalOk(tripId,request.resource.data) && scheduleShape(request.resource.data)
-     && (activeScheduleLinks(tripId,request.resource.data) || restoreOpen(tripId));
+    // The staged restore has no published root. Do not evaluate live-root guards against it.
+    function scheduleCreateAllowed(t,d) {
+     return existsAfter(tripPath(t))
+      ? ((exists(tripPath(t)) ? scheduleWriteGuard(t) : newEditableTrip(t)) && activeScheduleLinks(t,d))
+      : restoreOpen(t);
+    }
+    allow create: if master() && idOk(scheduleId) && scheduleCreateAllowed(tripId,request.resource.data)
+     && linkOk(tripId,request.resource.data) && arrivalOk(tripId,request.resource.data) && scheduleShape(request.resource.data);
     allow update: if master() && scheduleWriteGuard(tripId) && idOk(scheduleId) && linkOk(tripId,request.resource.data) && arrivalOk(tripId,request.resource.data) && scheduleShape(request.resource.data)
      && (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['destinationId','visitId','arrival','archived','day']) || request.resource.data.get('archived',false) || activeScheduleLinks(tripId,request.resource.data))
      && (!(resource.data.get('done',false) || resource.data.get('timeFixed',false)) ||
