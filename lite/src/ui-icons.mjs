@@ -61,3 +61,27 @@ export function accountBadge(button,role,label){
  part('path',{d:'M42 48H55M50 43L55 48 50 53',fill:'none',stroke:design.color,'stroke-width':2.5,'stroke-linecap':'round','stroke-linejoin':'round'});
  button.replaceChildren(svg);button.dataset.accountBadge=role;button.dataset.icon=role;button.setAttribute('aria-label',label);button.title=label;button.classList.add('compact-icon','icon-only','account-badge');return button;
 }
+
+
+// RC4: contextual modal; keep live DOM inside the owning form/card.
+// No form submission, storage or network operation is performed by the popup itself.
+export function mountContextPopup(parent,{title,label=title,icon='help',short=''}={}){
+ const add=(p,t,text)=>{const e=document.createElement(t);if(text!==undefined)e.textContent=text;p.append(e);return e;};
+ const host=add(parent,'div');host.className='context-popup-host';
+ const trigger=add(host,'button',label);trigger.type='button';trigger.dataset.contextTrigger='true';iconButton(trigger,icon,label,short);trigger.setAttribute('aria-expanded','false');
+ const dialog=document.createElement('dialog'),native=typeof dialog.showModal==='function';
+ const panel=native?dialog:document.createElement('div');host.append(panel);panel.className='context-popup';panel.setAttribute('aria-label',title);
+ if(native)trigger.setAttribute('aria-haspopup','dialog');else{panel.hidden=true;panel.setAttribute('role','region');}
+ const head=add(panel,'div');head.className='context-popup-heading';add(head,'strong',title);const close=add(head,'button','닫기');close.type='button';iconButton(close,'close','닫기');
+ const body=add(panel,'div');body.className='context-popup-body';
+ let returnFocus=null;
+ function restore(){trigger.setAttribute('aria-expanded','false');const target=returnFocus?.isConnected?returnFocus:trigger;returnFocus=null;if(target.isConnected)target.focus({preventScroll:true});}
+ function dismiss(){if(native){if(panel.open)panel.close();}else{panel.hidden=true;restore();}}
+ function open(){if(!host.isConnected||(native?panel.open:!panel.hidden))return;returnFocus=document.activeElement;
+  if(native){try{panel.showModal();}catch{returnFocus=null;return;}}else panel.hidden=false;
+  trigger.setAttribute('aria-expanded','true');close.focus({preventScroll:true});
+ }
+ trigger.addEventListener('click',open);close.addEventListener('click',dismiss);
+ if(native){panel.addEventListener('close',restore);panel.addEventListener('cancel',e=>{e.preventDefault();dismiss();});}
+ return {host,trigger,panel,body,open,close:dismiss};
+}

@@ -1,4 +1,4 @@
-import {compactAction} from './ui-icons.mjs';
+import {compactAction,mountContextPopup} from './ui-icons.mjs';
 import {validKakaoPlaceUrl} from './core.mjs';
 // TripOh map provider, based on the legacy domestic Kakao / overseas Google split.
 // V40: owner-approved original public Web SDK key; no paid fallback or REST/admin key.
@@ -157,7 +157,7 @@ export function parseKakaoShare(value){
 }
 export function mountKakaoPicker(form,{active=()=>form.isConnected,onPlaceSelected=()=>{},trip={}}={}){
  const get=n=>form.elements.namedItem(n);const wrap=add(form,'details');wrap.open=true;wrap.className='place-search';add(wrap,'summary','장소·주소 검색 / 지도에서 선택');
- const regional=regionControl(wrap,trip);const keyword=add(wrap,'input');keyword.type='search';keyword.placeholder='상호명 또는 장소명';keyword.setAttribute('aria-label','장소 검색어');const help=add(wrap,'details');help.className='quiet-help';add(help,'summary','검색 안내');add(help,'small','장소와 주소 검색은 카카오 서비스에 검색어를 전송합니다. 링크만 저장하며 검색 결과는 참고용입니다.');const status=add(wrap,'small');status.setAttribute('role','status');const results=add(wrap,'div');const host=add(wrap,'div');host.style.cssText='width:100%;height:240px;display:none';
+ const regional=regionControl(wrap,trip);const keyword=add(wrap,'input');keyword.type='search';keyword.placeholder='상호명 또는 장소명';keyword.setAttribute('aria-label','장소 검색어');const help=mountContextPopup(wrap,{title:'검색 안내',icon:'help'}).body;add(help,'small','장소와 주소 검색은 카카오 서비스에 검색어를 전송합니다. 링크만 저장하며 검색 결과는 참고용입니다.');const status=add(wrap,'small');status.setAttribute('role','status');const results=add(wrap,'div');const host=add(wrap,'div');host.style.cssText='width:100%;height:240px;display:none';
  let maps,map,marker,seq=0,busy=false;
  const applyLink=url=>{const field=get('kakaoPlaceUrl');if(!field||!validKakaoPlaceUrl(url))return false;if(field.value!==url&&['address','phone','lat','lng'].map(get).some(e=>e?.value.trim())){if(!confirm('새 장소 링크 연결 시 기존 주소·전화·좌표를 비울까요? 취소하면 변경하지 않습니다.'))return false;for(const k of ['address','phone','lat','lng'])if(get(k))get(k).value='';}field.value=url;field.dispatchEvent(new Event('input',{bubbles:true}));status.textContent='링크 연결 완료 · 일정 제목 직접 입력';revealField('kakaoPlaceUrl');return true;};
  const revealField=name=>{const e=get(name);if(!e)return;for(let p=e.parentElement;p&&p!==form;p=p.parentElement)if(p.tagName==='DETAILS')p.open=true;e.focus();};
