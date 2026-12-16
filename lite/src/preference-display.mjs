@@ -11,7 +11,7 @@ export function scheduleCostLabel(s,expenses,mode){
 }
 export function sortVisibleTrips(rows,prefs,today){
  if(prefs.tripSort!=='upcoming')return rows.slice();
- const rank=t=>{const s=displayStatus(t,today);return s==='여행중'?0:s==='계획중'?1:s==='완료 대기중'?2:3;};
+ const rank=t=>{const s=displayStatus(t,typeof today==='function'?today(t):today);return s==='여행중'?0:s==='계획중'?1:s==='완료 대기중'?2:3;};
  return rows.slice().sort((a,b)=>rank(a)-rank(b)||(rank(a)<=1?String(a.start).localeCompare(String(b.start)):String(b.start).localeCompare(String(a.start)))||String(a.id).localeCompare(String(b.id)));
 }
 export function countdownLabel(trip,today){

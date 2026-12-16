@@ -52,3 +52,35 @@ test('V43 explicit stage, confirmed airport, DST and next unfinished schedule',(
 
 import {buildOfflineGuide} from '../src/offline-guide.mjs';
 test('V43 offline guide is self-contained, escaped, and excludes private fields',()=>{const trip={name:'<script>alert(1)</script>',region:'일본',scope:'overseas',start:'2027-04-10',end:'2027-04-13',groupId:'SECRET_GROUP',uid:'SECRET_UID'};const schedules=[{day:1,time:'08:00',place:'가상 & 장소',address:'공개 주소',phone:'대표 전화',memo:'SECRET_MEMO',expenseMemo:'SECRET_EXPENSE'},{day:1,time:'09:00',place:'SECRET_ARCHIVED',archived:true}];const photos=[{image:'data:image/jpeg;base64,AAAA',width:1,height:1}],notes=[{id:'krDeparture-dutyfree',memo:'공용 <img src=x>',photos,rev:1,published:true,checked:true},{id:'krDeparture-lounge',memo:'SECRET_PRIVATE',photos,rev:1,published:false}];const data={trip,schedules,notes,checks:[{title:'공용 준비물',assignee:'SECRET_ASSIGNEE'}],notices:[]};const html=buildOfflineGuide(data);assert.match(html,/&lt;script&gt;/);assert.match(html,/data:image\/jpeg;base64,AAAA/);assert.match(html,/공용 정보 확인 완료/);assert.doesNotMatch(html,/SECRET_|<script|src="https?:/);assert.match(html,/공개 주소/);const pub=buildOfflineGuide({...data,publicOnly:true});assert.doesNotMatch(pub,/공개 주소|대표 전화|공용 준비물<\/p>/);assert.doesNotMatch(buildOfflineGuide(data,['notes']),/<img alt=/);assert.throws(()=>buildOfflineGuide(data,[]));});
+
+import {phaseFacts,pendingFacts} from '../src/trip-phase.mjs';
+import {createTravelStore} from '../src/travel-store.mjs';
+test('RC4 preparation and review use explicit facts, exclude archived rows and flag only unsettled cards',()=>{
+ const facts=phaseFacts({
+  schedules:[{day:1,time:'',timeFixed:false,memo:'첫날'},{day:2,time:'11:00',timeFixed:true,done:true},{archived:true,done:true}],
+  expenses:[{id:'zero',amount:0},{id:'gone',archived:true},{id:'cash',cat:'식당',amount:1234,fx:{payment:{method:'cash',billedKrw:null}}},
+   {id:'card',cat:'식당',amount:1234,fx:{payment:{method:'card',billedKrw:null}}}],
+  extras:{checks:[{done:true,major:'prep'},{done:false,major:'etc'}],personal:[{done:true}]}
+ });
+ assert.deepEqual(facts,{checks:'1/2',personal:'1/1',reservation:'0/1',reviewIds:new Set(['zero','card']),fixed:1,untimed:1,visited:1,memos:1});
+});
+test('RC4 outbox distinguishes unverified sends, conflicts, archived rows and post-save share updates',()=>{
+ const before=[{state:'sending',kind:'expense-create'},{state:'uncertain',kind:'expense-create'},
+  {state:'confirmed',kind:'expense-create'},{state:'discarded',kind:'expense-create'},
+  {state:'rejected',kind:'guide-note-edit'},{state:'conflict',kind:'guide-note-edit'},
+  {state:'confirmed',kind:'guide-note-edit',receipt:{sharePending:true}}];
+ assert.deepEqual(pendingFacts(before),{expenses:2,notes:2,shares:1});
+});
+test('RC4 ordinary schedule editor cannot move or silently reopen a visited record',async()=>{
+ const existing={place:'방문지',day:1,time:'10:00',category:'관광',budget:0,budgetCategory:'기타비용',done:true};
+ const changes=[];
+ const db={doc:(_, ...path)=>path.join('/'),runTransaction:(_,fn)=>fn({
+  get:async key=>({exists:()=>true,data:()=>key.includes('schedules')?existing:{status:'여행중'}}),
+  update:(k,v)=>changes.push(v)
+ })};
+ const store=createTravelStore({db,session:async()=>({role:'master'})});
+ for(const patch of [{time:'11:00'},{day:2},{done:false}])await assert.rejects(store.saveSchedule('t',{...existing,...patch},'s'),/방문 완료/);
+ assert.deepEqual(changes,[]);
+ await store.saveSchedule('t',{...existing,memo:'보존'},'s');
+ assert.equal(changes[0].memo,'보존');
+});
