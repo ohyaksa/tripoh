@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {checkedPlan,routeDelta,routeText,hydratePlan,routeIndex,emptyPlan,assertLink,arrivalFields} from '../src/route-plan.mjs';
 import {instants,wallTime,localRows,routeFocus,zoneAt} from '../src/route-time.mjs';
 import {tripClock,todayCardStates,nextPlannedAt} from '../src/preference-timeline.mjs';
-import {chooseCover,coverKey,common} from '../src/route-cover.mjs';
+import {chooseCover,coverKey,common,legacyCoverPlan} from '../src/route-cover.mjs';
 import {projectShare} from '../src/core.mjs';
 import {buildSnapshot,checkSnapshot,OFFLINE_WINDOW_MS} from '../src/offline-policy.mjs';
 import {makeDraft} from '../src/offline-queue.mjs';
@@ -90,3 +90,13 @@ test('MULTI-06 country and district qualify ambiguous searches, no invented fore
  assert.match(q,/미국.*텍사스.*파리.*시청/);assert.match(decodeURIComponent(locationLink({place:'광장',routePlace:'파리'},'overseas')),/파리/);
  await assert.rejects(forecast({},trip.start,trip.start,()=>assert.fail()),/좌표/);
 });
+
+ test('legacy cover projection preserves input and permits explicitly indexed aliases only',()=>{
+ const old={scope:'domestic',region:'경기도',area:'수원시'};
+ const before=structuredClone(old),p=legacyCoverPlan(old);
+ assert.deepEqual(old,before);
+ const asset={id:'suwon',scope:'city',key:'KR|경기도|수원',aliases:['KR|경기도|수원시'],src:'./icons/suwon.webp'};
+ assert.equal(chooseCover(p,{assets:[asset]}).items[0].id,'suwon');
+ assert.equal(chooseCover(legacyCoverPlan({scope:'overseas',region:'유럽',area:'로마'}),{assets:[asset]}).items[0].id,common.id);
+ assert.equal(legacyCoverPlan({scope:'overseas',country:'이탈리아',area:'로마'}).destinations[0].countryCode,'IT');
+ });
