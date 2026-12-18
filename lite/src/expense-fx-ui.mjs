@@ -15,10 +15,10 @@ export function createDeviceRateDefaults(uid){
 }
 const select=(root,label,items,value)=>{const l=add(root,'label',label),s=add(l,'select');s.setAttribute('aria-label',label);for(const [v,t] of items){const o=add(s,'option',t);o.value=v;}s.value=value;return s;};
 const input=(root,label,value,step='any')=>{const l=add(root,'label',label),i=add(l,'input');i.type='number';i.step=step;i.min='0';i.inputMode='decimal';i.value=value;i.setAttribute('aria-label',label);return i;};
-export function mountExpenseFx(root,{trip,existing=null,amountField,defaults,mode='auto',active=()=>root.isConnected,fetchRate=lookupRate}){
+export function mountExpenseFx(root,{trip,suggested,existing=null,amountField,defaults,mode='auto',active=()=>root.isConnected,fetchRate=lookupRate}){
  const wrap=add(root,'details');wrap.className='expense-fx';add(wrap,'summary','외화 결제 및 환율');const prior=existing?.fx??null,p=prior?.payment;
  const checkLabel=add(wrap,'label'),enabled=add(checkLabel,'input');enabled.type='checkbox';enabled.checked=!!p;enabled.disabled=!!p;checkLabel.append(document.createTextNode(' 외화 원본을 함께 기록'));wrap.open=!!p;
- const controls=add(wrap,'div');const currency=select(controls,'결제 통화', [['','통화 선택'],...FX_CURRENCIES.map(c=>[c,currencies[c]?c+' · '+currencies[c]:c])],p?.currency??destinationProfile(trip).currency);
+ const controls=add(wrap,'div');const currency=select(controls,'결제 통화', [['','통화 선택'],...FX_CURRENCIES.map(c=>[c,currencies[c]?c+' · '+currencies[c]:c])],p?.currency??(suggested&&FX_CURRENCIES.includes(suggested)?suggested:trip.route?'':destinationProfile(trip).currency));
  const method=select(controls,'결제수단',FX_METHODS.map(m=>[m,methodNames[m]]),p?.method??'other');
  const foreign=input(controls,'외화 결제 금액',p?numeric(p.foreignMinor/currencyScale(p.currency)):'');
  const source=select(controls,'환율 적용 방식',[['auto','자동 조회'],['manual','직접 지정']],p?.source??mode);
@@ -38,7 +38,10 @@ export function mountExpenseFx(root,{trip,existing=null,amountField,defaults,mod
  source.onchange=()=>{request++;date='';rate.value='';getRate.disabled=false;update();if(source.value==='auto')void auto();};
  rate.oninput=()=>{request++;getRate.disabled=false;source.value='manual';date='';update();};foreign.oninput=billed.oninput=update;getRate.onclick=()=>void auto();
  update();
- return {prepare(){if(!enabled.checked)return null;const v=payment(),fx=reviseFx(prior,v);return {fx,amount:settlementKrw(v),scope:scope.value};},async afterSave(v){if(!v)return true;return await defaults?.applyAfterSave(trip.id,v.fx.payment,v.scope)??true;}};
+ return {suggest(code){
+  if(prior||enabled.checked||foreign.value||rate.value)return;
+  currency.value=FX_CURRENCIES.includes(code)?code:'';
+ },prepare(){if(!enabled.checked)return null;const v=payment(),fx=reviseFx(prior,v);return {fx,amount:settlementKrw(v),scope:scope.value};},async afterSave(v){if(!v)return true;return await defaults?.applyAfterSave(trip.id,v.fx.payment,v.scope)??true;}};
 }
 export function expenseDisplay(e,mode='both'){
  if(!e.fx?.payment)return won(e.amount);const p=e.fx.payment;

@@ -1,3 +1,4 @@
+import {mountCover,snapshotPlan} from './route-cover.mjs';
 import {validKakaoPlaceUrl} from './core.mjs';
 import {snapshotScopeKey} from './offline-policy.mjs';
 import {mountOfflineNote} from './offline-note-ui.mjs';
@@ -27,9 +28,9 @@ async function display(){
   if(!value.ok){status.textContent='이용 가능한 저장 자료가 없습니다. 온라인에서 권한을 확인하고 여행 자료를 다시 준비하세요. ('+value.reason+')';return;}
   const p=value.payload;displayed=value;
   status.textContent='저장 자료 · 서버 미연결 · 마지막 확인 '+new Date(value.authorizedAt).toLocaleString('ko-KR')+' · 자료 다운로드 '+new Date(value.downloadedAt).toLocaleString('ko-KR')+' · 이용 기한 '+new Date(value.expiresAt).toLocaleString('ko-KR');
-  add(content,'h2',p.trip.name);add(content,'p',[p.trip.region,p.trip.start,p.trip.end].filter(Boolean).join(' · '));
+  mountCover(add(content,'div'),snapshotPlan(p.trip),{trip:p.trip});add(content,'h2',p.trip.name);add(content,'p',[p.trip.region,p.trip.routeText,p.trip.start,p.trip.end].filter(Boolean).join(' · '));
   add(content,'h3','일정');
-  for(const row of p.schedules){const a=add(content,'article');add(a,'strong',[row.day===null?'':row.day+'일차',row.time,row.place].filter(Boolean).join(' · '));add(a,'p',row.category);for(const value of [row.address,row.phone,row.memo])if(value)add(a,'p',value);if(value.kind==='member'&&validKakaoPlaceUrl(row.kakaoPlaceUrl)){const l=add(a,'a','카카오맵 장소 연결 (인터넷 필요)');l.href=row.kakaoPlaceUrl;l.target='_blank';l.rel='noopener noreferrer';}}
+  for(const row of p.schedules){const a=add(content,'article');add(a,'strong',[row.day===null?'':row.day+'일차',row.time,row.routeZone,row.routePlace,row.place].filter(Boolean).join(' · '));add(a,'p',row.category);for(const value of [row.address,row.phone,row.memo])if(value)add(a,'p',value);if(value.kind==='member'&&validKakaoPlaceUrl(row.kakaoPlaceUrl)){const l=add(a,'a','카카오맵 장소 연결 (인터넷 필요)');l.href=row.kakaoPlaceUrl;l.target='_blank';l.rel='noopener noreferrer';}}
   add(content,'h3','공지');
   for(const row of p.notices){const a=add(content,'article');add(a,'strong',row.title);add(a,'p',row.body);}
   add(content,'h3','상황별 메모');

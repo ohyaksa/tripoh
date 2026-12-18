@@ -1,0 +1,2852 @@
+[
+  {
+    "id": 1,
+    "region": "수원",
+    "category": "domestic",
+    "search": "수원 2 1 화성 야경 kr",
+    "selection": "B안 · 후보 2번",
+    "description": "화성 야경",
+    "file": "icons/covers/001.webp",
+    "width": 384,
+    "height": 288,
+    "bytes": 34082,
+    "sha256": "315507be7ec1c2625c570ea8f846a71c46bc74352fe8eaf82fa1516d45f48b4d",
+    "original_size": [
+      454,
+      81
+    ],
+    "method": "existing alternate full-size motif",
+    "source": "수원_화성의_황혼빛_성문과_성벽.png"
+  },
+  {
+    "id": 2,
+    "region": "서울",
+    "category": "domestic",
+    "search": "서울 3 2 경복궁 kr",
+    "selection": "A안 · 후보 3번",
+    "description": "경복궁",
+    "file": "icons/covers/002.webp",
+    "width": 384,
+    "height": 288,
+    "bytes": 38576,
+    "sha256": "a32a07e150f25e32c17470d2b0aa43a4f37b6e95175f2306a9360a7f5f3e2f46",
+    "original_size": [
+      456,
+      85
+    ],
+    "method": "existing alternate full-size motif",
+    "source": "경복궁_광화문과_봄날의_북악산.png"
+  },
+  {
+    "id": 3,
+    "region": "강릉",
+    "category": "domestic",
+    "search": "강릉 5 3 경포해변 kr",
+    "selection": "A안 · 후보 5번",
+    "description": "경포해변",
+    "file": "icons/covers/003.webp",
+    "width": 384,
+    "height": 288,
+    "bytes": 25556,
+    "sha256": "b94ce99639ac1fba938e6366ed87c9a39be53984118b53c6254626aaf382d51d",
+    "original_size": [
+      455,
+      74
+    ],
+    "method": "existing alternate full-size motif",
+    "source": "경포_해변의_여름_풍경.png"
+  },
+  {
+    "id": 4,
+    "region": "부산",
+    "category": "domestic",
+    "search": "부산 8 4 광안대교 야경 kr",
+    "selection": "B안 · 후보 8번",
+    "description": "광안대교 야경",
+    "file": "icons/covers/004.webp",
+    "width": 384,
+    "height": 288,
+    "bytes": 27346,
+    "sha256": "37e19299d85ddd6840088cffc4b377729583576f513e49692b1e8a54e5c68eb8",
+    "original_size": [
+      454,
+      76
+    ],
+    "method": "existing alternate full-size motif",
+    "source": "광안대교와_반짝이는_해변의_황혼.png"
+  },
+  {
+    "id": 5,
+    "region": "제주",
+    "category": "domestic",
+    "search": "제주 9 5 성산일출봉 근경 kr",
+    "selection": "A안 · 후보 9번",
+    "description": "성산일출봉 근경",
+    "file": "icons/covers/005.webp",
+    "width": 384,
+    "height": 288,
+    "bytes": 37614,
+    "sha256": "7af15e533d770b28420b5022a78c652fa62f8acb281a665aadb7753f8e0e995c",
+    "original_size": [
+      456,
+      77
+    ],
+    "method": "existing alternate full-size motif",
+    "source": "제주_성산일출봉과_유채꽃_해변.png"
+  },
+  {
+    "id": 6,
+    "region": "인천",
+    "category": "domestic",
+    "search": "인천 11 6  kr",
+    "selection": "A안 · 후보 11번",
+    "description": "",
+    "file": "icons/covers/006.webp",
+    "width": 384,
+    "height": 288,
+    "bytes": 27356,
+    "sha256": "46001810e5ce845ec31db71e9164cb60e40ec9ddcf35cd58c66c18da54895d24",
+    "original_size": [
+      552,
+      273
+    ],
+    "method": "center crop",
+    "source": "v2 embedded image"
+  },
+  {
+    "id": 7,
+    "region": "대전",
+    "category": "domestic",
+    "search": "대전 13 7  kr",
+    "selection": "A안 · 후보 13번",
+    "description": "",
+    "file": "icons/covers/007.webp",
+    "width": 384,
+    "height": 288,
+    "bytes": 21696,
+    "sha256": "c7a7a4187c9ff1d2cc72e8d348311afa886dad8a737c0daf2530be13031af830",
+    "original_size": [
+      552,
+      272
+    ],
+    "method": "center crop",
+    "source": "v2 embedded image"
+  },
+  {
+    "id": 8,
+    "region": "대구",
+    "category": "domestic",
+    "search": "대구 15 8  kr",
+    "selection": "A안 · 후보 15번",
+    "description": "",
+    "file": "icons/covers/008.webp",
+    "width": 384,
+    "height": 288,
+    "bytes": 22094,
+    "sha256": "3207bb14de7c54e3019a47d5e2e38ccc243e3828e1f0433c418752f6ca33ebd2",
+    "original_size": [
+      552,
+      272
+    ],
+    "method": "center crop",
+    "source": "v2 embedded image"
+  },
+  {
+    "id": 9,
+    "region": "광주",
+    "category": "domestic",
+    "search": "광주 17 9  kr",
+    "selection": "A안 · 후보 17번",
+    "description": "",
+    "file": "icons/covers/009.webp",
+    "width": 384,
+    "height": 288,
+    "bytes": 34644,
+    "sha256": "3bee03c280343bcc156334ac0cb54115fdbb0144fb4ff20ab770d0b18fb95eae",
+    "original_size": [
+      552,
+      272
+    ],
+    "method": "center crop",
+    "source": "v2 embedded image"
+  },
+  {
+    "id": 10,
+    "region": "울산",
+    "category": "domestic",
+    "search": "울산 19 10  kr",
+    "selection": "A안 · 후보 19번",
+    "description": "",
+    "file": "icons/covers/010.webp",
+    "width": 384,
+    "height": 288,
+    "bytes": 30856,
+    "sha256": "7de17486f8663accc399213cb374c083f9c1d415f802d2f658cf0b02a96c3c2f",
+    "original_size": [
+      552,
+      273
+    ],
+    "method": "center crop",
+    "source": "v2 embedded image"
+  },
+  {
+    "id": 11,
+    "region": "세종",
+    "category": "domestic",
+    "search": "세종 22 11  kr",
+    "selection": "B안 · 후보 22번",
+    "description": "",
+    "file": "icons/covers/011.webp",
+    "width": 384,
+    "height": 288,
+    "bytes": 30876,
+    "sha256": "232b8db38dfcbae6359d94a333e0e709e5ca181ce13395dc85c7f08bbe8264ef",
+    "original_size": [
+      717,
+      210
+    ],
+    "method": "center crop",
+    "source": "v2 embedded image"
+  },
+  {
+    "id": 12,
+    "region": "경주",
+    "category": "domestic",
+    "search": "경주 23 12  kr",
+    "selection": "A안 · 후보 23번",
+    "description": "",
+    "file": "icons/covers/012.webp",
+    "width": 384,
+    "height": 288,
+    "bytes": 22916,
+    "sha256": "fdf0549676f15d4b3f9b04ca56b5922445dfc3e63c4e64bdf850518801f9df7f",
+    "original_size": [
+      715,
+      209
+    ],
+    "method": "center crop",
+    "source": "v2 embedded image"
+  },
+  {
+    "id": 13,
+    "region": "전주",
+    "category": "domestic",
+    "search": "전주 25 13  kr",
+    "selection": "A안 · 후보 25번",
+    "description": "",
+    "file": "icons/covers/013.webp",
+    "width": 384,
+    "height": 288,
+    "bytes": 32722,
+    "sha256": "81cceb04e8b3d79f45a304a8b2acbaad14103536557f37a9b2a1e1a4f3bb7cf7",
+    "original_size": [
+      715,
+      206
+    ],
+    "method": "center crop",
+    "source": "v2 embedded image"
+  },
+  {
+    "id": 14,
+    "region": "안동",
+    "category": "domestic",
+    "search": "안동 27 14  kr",
+    "selection": "A안 · 후보 27번",
+    "description": "",
+    "file": "icons/covers/014.webp",
+    "width": 384,
+    "height": 288,
+    "bytes": 31404,
+    "sha256": "32d50d62cf1624972af5d768cd5749a72f909fd7b58f13e50e9b4a8a449b4025",
+    "original_size": [
+      715,
+      209
+    ],
+    "method": "center crop",
+    "source": "v2 embedded image"
+  },
+  {
+    "id": 15,
+    "region": "속초",
+    "category": "domestic",
+    "search": "속초 29 15  kr",
+    "selection": "A안 · 후보 29번",
+    "description": "",
+    "file": "icons/covers/015.webp",
+    "width": 384,
+    "height": 288,
+    "bytes": 23226,
+    "sha256": "2ee7b0e134197fe4e0170f2a45a46cde53488a10f73d9d68d5639854dfed759c",
+    "original_size": [
+      715,
+      212
+    ],
+    "method": "center crop",
+    "source": "v2 embedded image"
+  },
+  {
+    "id": 16,
+    "region": "여수",
+    "category": "domestic",
+    "search": "여수 31 16  kr",
+    "selection": "A안 · 후보 31번",
+    "description": "",
+    "file": "icons/covers/016.webp",
+    "width": 384,
+    "height": 288,
+    "bytes": 30268,
+    "sha256": "bf79e25b6911d493611a8307f33e253d7fd72d0413a12cded17d4fe818a5c144",
+    "original_size": [
+      552,
+      273
+    ],
+    "method": "center crop",
+    "source": "v2 embedded image"
+  },
+  {
+    "id": 17,
+    "region": "통영",
+    "category": "domestic",
+    "search": "통영 33 17  kr",
+    "selection": "A안 · 후보 33번",
+    "description": "",
+    "file": "icons/covers/017.webp",
+    "width": 384,
+    "height": 288,
+    "bytes": 29504,
+    "sha256": "f3482a1835bfc9f24baacadbe89e7d90159010d036fb94247cd6a3798a77cfc1",
+    "original_size": [
+      552,
+      272
+    ],
+    "method": "center crop",
+    "source": "v2 embedded image"
+  },
+  {
+    "id": 18,
+    "region": "포항",
+    "category": "domestic",
+    "search": "포항 36 18  kr",
+    "selection": "B안 · 후보 36번",
+    "description": "",
+    "file": "icons/covers/018.webp",
+    "width": 384,
+    "height": 288,
+    "bytes": 29458,
+    "sha256": "6849cb140fa5513fa9aef5825d73c758013f2800bb9d33ddea78b57a653e8bb2",
+    "original_size": [
+      554,
+      270
+    ],
+    "method": "center crop",
+    "source": "v2 embedded image"
+  },
+  {
+    "id": 19,
+    "region": "울릉도",
+    "category": "domestic",
+    "search": "울릉도 38 19  kr",
+    "selection": "B안 · 후보 38번",
+    "description": "",
+    "file": "icons/covers/019.webp",
+    "width": 384,
+    "height": 288,
+    "bytes": 38566,
+    "sha256": "cba04153149a3c33042922ca8a91cb92af23aebf7c53103c78847844dacf2912",
+    "original_size": [
+      554,
+      274
+    ],
+    "method": "center crop",
+    "source": "v2 embedded image"
+  },
+  {
+    "id": 20,
+    "region": "춘천",
+    "category": "domestic",
+    "search": "춘천 39 20  kr",
+    "selection": "A안 · 후보 39번",
+    "description": "",
+    "file": "icons/covers/020.webp",
+    "width": 384,
+    "height": 288,
+    "bytes": 33436,
+    "sha256": "084e231c06ebe62639b6aa757632d113b59a29e4d8dc7f6b9996d77d7a8a0eb8",
+    "original_size": [
+      552,
+      273
+    ],
+    "method": "center crop",
+    "source": "v2 embedded image"
+  },
+  {
+    "id": 21,
+    "region": "용인",
+    "category": "domestic",
+    "search": "용인 42 21  kr",
+    "selection": "B안 · 후보 42번",
+    "description": "",
+    "file": "icons/covers/021.webp",
+    "width": 384,
+    "height": 288,
+    "bytes": 37548,
+    "sha256": "32c591847d5ceacef9f60fc9cb84cabcb491ba478edf110be63b44d3681ade61",
+    "original_size": [
+      554,
+      273
+    ],
+    "method": "center crop",
+    "source": "v2 embedded image"
+  },
+  {
+    "id": 22,
+    "region": "화성",
+    "category": "domestic",
+    "search": "화성 43 22  kr",
+    "selection": "A안 · 후보 43번",
+    "description": "",
+    "file": "icons/covers/022.webp",
+    "width": 384,
+    "height": 288,
+    "bytes": 29510,
+    "sha256": "213cdc3a7d2478bf7bb012a06c0e724fdab96bece03c437962af55697b877186",
+    "original_size": [
+      552,
+      272
+    ],
+    "method": "center crop",
+    "source": "v2 embedded image"
+  },
+  {
+    "id": 23,
+    "region": "가평",
+    "category": "domestic",
+    "search": "가평 45 23  kr",
+    "selection": "A안 · 후보 45번",
+    "description": "",
+    "file": "icons/covers/023.webp",
+    "width": 384,
+    "height": 288,
+    "bytes": 40186,
+    "sha256": "b2b970c0c32788f3f334c878a3d44b9975eef551403de3ab1ddbd3f86b7b98af",
+    "original_size": [
+      552,
+      271
+    ],
+    "method": "center crop",
+    "source": "v2 embedded image"
+  },
+  {
+    "id": 24,
+    "region": "양평",
+    "category": "domestic",
+    "search": "양평 47 24  kr",
+    "selection": "A안 · 후보 47번",
+    "description": "",
+    "file": "icons/covers/024.webp",
+    "width": 384,
+    "height": 288,
+    "bytes": 31580,
+    "sha256": "14e8bf97b528b081d2d46f6e855546f72f8834fbd4b4eeeecdcb4e9ce3c1c6d2",
+    "original_size": [
+      552,
+      273
+    ],
+    "method": "center crop",
+    "source": "v2 embedded image"
+  },
+  {
+    "id": 25,
+    "region": "파주",
+    "category": "domestic",
+    "search": "파주 50 25  kr",
+    "selection": "B안 · 후보 50번",
+    "description": "",
+    "file": "icons/covers/025.webp",
+    "width": 384,
+    "height": 288,
+    "bytes": 30732,
+    "sha256": "d37882804b27cdd0e39d3dd6123443b7e45e2a7cf234fd88fc633443c3158db3",
+    "original_size": [
+      554,
+      273
+    ],
+    "method": "center crop",
+    "source": "v2 embedded image"
+  },
+  {
+    "id": 26,
+    "region": "강화도",
+    "category": "domestic",
+    "search": "강화도 53 26  kr",
+    "selection": "C안 · 후보 53번",
+    "description": "",
+    "file": "icons/covers/026.webp",
+    "width": 384,
+    "height": 288,
+    "bytes": 19946,
+    "sha256": "2ebd2f883e4c586d5e66f91fc7a109b699ec67312431ca380491473763f611e9",
+    "original_size": [
+      367,
+      272
+    ],
+    "method": "center crop",
+    "source": "v2 embedded image"
+  },
+  {
+    "id": 27,
+    "region": "이천",
+    "category": "domestic",
+    "search": "이천 55 27  kr",
+    "selection": "B안 · 후보 55번",
+    "description": "",
+    "file": "icons/covers/027.webp",
+    "width": 384,
+    "height": 288,
+    "bytes": 38444,
+    "sha256": "f84eba282a6d919f8cbad8d5a545c64f2a3ff282b7ed7852459d97d7a17b095e",
+    "original_size": [
+      366,
+      271
+    ],
+    "method": "center crop",
+    "source": "v2 embedded image"
+  },
+  {
+    "id": 28,
+    "region": "안산",
+    "category": "domestic",
+    "search": "안산 58 28  kr",
+    "selection": "B안 · 후보 58번",
+    "description": "",
+    "file": "icons/covers/028.webp",
+    "width": 384,
+    "height": 288,
+    "bytes": 22460,
+    "sha256": "536a7de058c0bba565e06477389a51afb86365db110cf8d3e006d73401be7456",
+    "original_size": [
+      366,
+      273
+    ],
+    "method": "center crop",
+    "source": "v2 embedded image"
+  },
+  {
+    "id": 29,
+    "region": "고양",
+    "category": "domestic",
+    "search": "고양 60 29  kr",
+    "selection": "A안 · 후보 60번",
+    "description": "",
+    "file": "icons/covers/029.webp",
+    "width": 384,
+    "height": 288,
+    "bytes": 33376,
+    "sha256": "7f07b53f62c3c81d2d62936f6667cdddd81105e4651223c35a19d04c29373e03",
+    "original_size": [
+      365,
+      272
+    ],
+    "method": "center crop",
+    "source": "v2 embedded image"
+  },
+  {
+    "id": 30,
+    "region": "남양주",
+    "category": "domestic",
+    "search": "남양주 65 30  kr",
+    "selection": "C안 · 후보 65번",
+    "description": "",
+    "file": "icons/covers/030.webp",
+    "width": 384,
+    "height": 288,
+    "bytes": 39318,
+    "sha256": "36ca8fb1642425d0c95bdaed42d8d9382fcc7dfffff580bf4e4135e7657683e9",
+    "original_size": [
+      367,
+      274
+    ],
+    "method": "center crop",
+    "source": "v2 embedded image"
+  },
+  {
+    "id": 31,
+    "region": "홍천",
+    "category": "domestic",
+    "search": "홍천 68 31  kr",
+    "selection": "C안 · 후보 68번",
+    "description": "",
+    "file": "icons/covers/031.webp",
+    "width": 384,
+    "height": 288,
+    "bytes": 43314,
+    "sha256": "4b3bcb0d912ffa35ca2fac74d2fc508fbd6fe4902b1c7b9bc377f024560c30f8",
+    "original_size": [
+      368,
+      272
+    ],
+    "method": "center crop",
+    "source": "v2 embedded image"
+  },
+  {
+    "id": 32,
+    "region": "평창",
+    "category": "domestic",
+    "search": "평창 71 32  kr",
+    "selection": "C안 · 후보 71번",
+    "description": "",
+    "file": "icons/covers/032.webp",
+    "width": 384,
+    "height": 288,
+    "bytes": 29562,
+    "sha256": "d9ebc8c1e4bd5709bdff24d1d72fad055778867b662ec3af23d40db09d15ca30",
+    "original_size": [
+      368,
+      273
+    ],
+    "method": "center crop",
+    "source": "v2 embedded image"
+  },
+  {
+    "id": 33,
+    "region": "정선",
+    "category": "domestic",
+    "search": "정선 72 33  kr",
+    "selection": "A안 · 후보 72번",
+    "description": "",
+    "file": "icons/covers/033.webp",
+    "width": 384,
+    "height": 288,
+    "bytes": 40184,
+    "sha256": "c36c3d7fc2cc192eec06ea9ec500a171e88b209ae22baaf21cb16e15141b94d5",
+    "original_size": [
+      367,
+      271
+    ],
+    "method": "center crop",
+    "source": "v2 embedded image"
+  },
+  {
+    "id": 34,
+    "region": "동해",
+    "category": "domestic",
+    "search": "동해 75 34  kr",
+    "selection": "A안 · 후보 75번",
+    "description": "",
+    "file": "icons/covers/034.webp",
+    "width": 384,
+    "height": 288,
+    "bytes": 32120,
+    "sha256": "6468e0cdeb82ba50cf00df5baf2cd6bc6bff523cbdf94db043322c7795a86c95",
+    "original_size": [
+      367,
+      270
+    ],
+    "method": "center crop",
+    "source": "v2 embedded image"
+  },
+  {
+    "id": 35,
+    "region": "삼척",
+    "category": "domestic",
+    "search": "삼척 79 35  kr",
+    "selection": "B안 · 후보 79번",
+    "description": "",
+    "file": "icons/covers/035.webp",
+    "width": 384,
+    "height": 288,
+    "bytes": 36434,
+    "sha256": "f7f1799033fcd26df65b722aafafbe2a7455fd2058bf9c24bc20397733d5470e",
+    "original_size": [
+      363,
+      276
+    ],
+    "method": "center crop",
+    "source": "v2 embedded image"
+  },
+  {
+    "id": 36,
+    "region": "원주",
+    "category": "domestic",
+    "search": "원주 83 36  kr",
+    "selection": "C안 · 후보 83번",
+    "description": "",
+    "file": "icons/covers/036.webp",
+    "width": 384,
+    "height": 288,
+    "bytes": 36626,
+    "sha256": "b96201a31305d2a4bf8793aa02bc7f66754c5c197c0d110c02a8b9a218ab2680",
+    "original_size": [
+      378,
+      273
+    ],
+    "method": "center crop",
+    "source": "v2 embedded image"
+  },
+  {
+    "id": 37,
+    "region": "제천",
+    "category": "domestic",
+    "search": "제천 86 37  kr",
+    "selection": "C안 · 후보 86번",
+    "description": "",
+    "file": "icons/covers/037.webp",
+    "width": 384,
+    "height": 288,
+    "bytes": 38856,
+    "sha256": "f3f3c686c7629caf0cd38b3aef95e08f408fe282e00279a93fe954f2c41b83d4",
+    "original_size": [
+      378,
+      272
+    ],
+    "method": "center crop",
+    "source": "v2 embedded image"
+  },
+  {
+    "id": 38,
+    "region": "단양",
+    "category": "domestic",
+    "search": "단양 87 38  kr",
+    "selection": "A안 · 후보 87번",
+    "description": "",
+    "file": "icons/covers/038.webp",
+    "width": 384,
+    "height": 288,
+    "bytes": 30424,
+    "sha256": "1cff16446c1aa20e49b8c3f8a2b90febe9e324ea1c346ce47c18936d8e8dbf21",
+    "original_size": [
+      349,
+      272
+    ],
+    "method": "center crop",
+    "source": "v2 embedded image"
+  },
+  {
+    "id": 39,
+    "region": "충주",
+    "category": "domestic",
+    "search": "충주 90 39  kr",
+    "selection": "A안 · 후보 90번",
+    "description": "",
+    "file": "icons/covers/039.webp",
+    "width": 384,
+    "height": 288,
+    "bytes": 31166,
+    "sha256": "302ad2b4c12bd347d7863d410b33104558548c83cf294975bb9c5dea5bbcf72c",
+    "original_size": [
+      349,
+      272
+    ],
+    "method": "center crop",
+    "source": "v2 embedded image"
+  },
+  {
+    "id": 40,
+    "region": "청주",
+    "category": "domestic",
+    "search": "청주 94 40  kr",
+    "selection": "B안 · 후보 94번",
+    "description": "",
+    "file": "icons/covers/040.webp",
+    "width": 384,
+    "height": 288,
+    "bytes": 32018,
+    "sha256": "fb95cb740c0030c32992f2a0c54bb8a266327cb904dbe0b69e01d9f18833ca1d",
+    "original_size": [
+      371,
+      273
+    ],
+    "method": "center crop",
+    "source": "v2 embedded image"
+  },
+  {
+    "id": 41,
+    "region": "천안",
+    "category": "domestic",
+    "search": "천안 96 41  kr",
+    "selection": "A안 · 후보 96번",
+    "description": "",
+    "file": "icons/covers/041.webp",
+    "width": 384,
+    "height": 288,
+    "bytes": 27996,
+    "sha256": "b07877441db38de12e6f913fe529bba555972975b1864c21768b933515eadf93",
+    "original_size": [
+      364,
+      273
+    ],
+    "method": "center crop",
+    "source": "v2 embedded image"
+  },
+  {
+    "id": 42,
+    "region": "아산",
+    "category": "domestic",
+    "search": "아산 99 42  kr",
+    "selection": "A안 · 후보 99번",
+    "description": "",
+    "file": "icons/covers/042.webp",
+    "width": 384,
+    "height": 288,
+    "bytes": 51094,
+    "sha256": "324cd738dae13a864a561a1697002fd75c96c9e69cdad52710d5673663d96415",
+    "original_size": [
+      364,
+      270
+    ],
+    "method": "center crop",
+    "source": "v2 embedded image"
+  },
+  {
+    "id": 43,
+    "region": "공주",
+    "category": "domestic",
+    "search": "공주 104 43  kr",
+    "selection": "C안 · 후보 104번",
+    "description": "",
+    "file": "icons/covers/043.webp",
+    "width": 384,
+    "height": 288,
+    "bytes": 32930,
+    "sha256": "01ace4db563821e1521f3ec6df005613d3eec9d3ef3e6a742f019cb344684dbe",
+    "original_size": [
+      367,
+      274
+    ],
+    "method": "center crop",
+    "source": "v2 embedded image"
+  },
+  {
+    "id": 44,
+    "region": "부여",
+    "category": "domestic",
+    "search": "부여 105 44  kr",
+    "selection": "A안 · 후보 105번",
+    "description": "",
+    "file": "icons/covers/044.webp",
+    "width": 384,
+    "height": 288,
+    "bytes": 43488,
+    "sha256": "e4fc27626151d53401459c35b0b6d4f08c4d3dbab4389920ba181de1c14758c4",
+    "original_size": [
+      364,
+      272
+    ],
+    "method": "center crop",
+    "source": "v2 embedded image"
+  },
+  {
+    "id": 45,
+    "region": "태안",
+    "category": "domestic",
+    "search": "태안 108 45  kr",
+    "selection": "A안 · 후보 108번",
+    "description": "",
+    "file": "icons/covers/045.webp",
+    "width": 384,
+    "height": 288,
+    "bytes": 21276,
+    "sha256": "4c28fed3546d81544d241fbc0983cd919bb46277c667c5393e5a29c0f6d0bc51",
+    "original_size": [
+      364,
+      273
+    ],
+    "method": "center crop",
+    "source": "v2 embedded image"
+  },
+  {
+    "id": 46,
+    "region": "군산",
+    "category": "domestic",
+    "search": "군산 111 46  kr",
+    "selection": "A안 · 후보 111번",
+    "description": "",
+    "file": "icons/covers/046.webp",
+    "width": 384,
+    "height": 288,
+    "bytes": 34424,
+    "sha256": "201b662dadadf7868cf1ab934ebc4e39547411901e5d20250f05a6c67994b9d2",
+    "original_size": [
+      364,
+      272
+    ],
+    "method": "center crop",
+    "source": "v2 embedded image"
+  },
+  {
+    "id": 47,
+    "region": "부안",
+    "category": "domestic",
+    "search": "부안 114 47  kr",
+    "selection": "A안 · 후보 114번",
+    "description": "",
+    "file": "icons/covers/047.webp",
+    "width": 384,
+    "height": 288,
+    "bytes": 40410,
+    "sha256": "e9b7b9d8434593a0c001ab2703d32dee54fc92d867c86fb099c4722edc40811d",
+    "original_size": [
+      364,
+      272
+    ],
+    "method": "center crop",
+    "source": "v2 embedded image"
+  },
+  {
+    "id": 48,
+    "region": "고창",
+    "category": "domestic",
+    "search": "고창 119 48  kr",
+    "selection": "C안 · 후보 119번",
+    "description": "",
+    "file": "icons/covers/048.webp",
+    "width": 384,
+    "height": 288,
+    "bytes": 34594,
+    "sha256": "c7f6a6274e2a814bbfead56a8aefad27645c5b33548e11f0f205c70067fe197a",
+    "original_size": [
+      367,
+      270
+    ],
+    "method": "center crop",
+    "source": "v2 embedded image"
+  },
+  {
+    "id": 49,
+    "region": "담양",
+    "category": "domestic",
+    "search": "담양 120 49  kr",
+    "selection": "A안 · 후보 120번",
+    "description": "",
+    "file": "icons/covers/049.webp",
+    "width": 384,
+    "height": 288,
+    "bytes": 47030,
+    "sha256": "22499510793e0fa39d395215993571857b92abc56bcb389afb9fd32e3f8a0ffd",
+    "original_size": [
+      364,
+      276
+    ],
+    "method": "center crop",
+    "source": "v2 embedded image"
+  },
+  {
+    "id": 50,
+    "region": "순천",
+    "category": "domestic",
+    "search": "순천 123 50  kr",
+    "selection": "A안 · 후보 123번",
+    "description": "",
+    "file": "icons/covers/050.webp",
+    "width": 384,
+    "height": 288,
+    "bytes": 33234,
+    "sha256": "2e275add47da143f4332973d5b3060c933ee3a1d534902219db65241122db6af",
+    "original_size": [
+      364,
+      272
+    ],
+    "method": "center crop",
+    "source": "v2 embedded image"
+  },
+  {
+    "id": 51,
+    "region": "목포",
+    "category": "domestic",
+    "search": "목포 127 51  kr",
+    "selection": "B안 · 후보 127번",
+    "description": "",
+    "file": "icons/covers/051.webp",
+    "width": 384,
+    "height": 288,
+    "bytes": 16400,
+    "sha256": "dcf0042a8ad98846cdc3f42531edb3a70adb47aa81642778a2713be8b2b83b47",
+    "original_size": [
+      369,
+      272
+    ],
+    "method": "center crop",
+    "source": "v2 embedded image"
+  },
+  {
+    "id": 52,
+    "region": "보성",
+    "category": "domestic",
+    "search": "보성 131 52  kr",
+    "selection": "C안 · 후보 131번",
+    "description": "",
+    "file": "icons/covers/052.webp",
+    "width": 384,
+    "height": 288,
+    "bytes": 27622,
+    "sha256": "4f358701ed3834105e314fe21df714ecbf223b6c3a9bdfd7174dbc9d0a1d8a25",
+    "original_size": [
+      367,
+      272
+    ],
+    "method": "center crop",
+    "source": "v2 embedded image"
+  },
+  {
+    "id": 53,
+    "region": "완도",
+    "category": "domestic",
+    "search": "완도 132 53  kr",
+    "selection": "A안 · 후보 132번",
+    "description": "",
+    "file": "icons/covers/053.webp",
+    "width": 384,
+    "height": 288,
+    "bytes": 38388,
+    "sha256": "f73fc4ecab5b1656de4e3ff869cbd2e271161090e1244141af055935665fd4d5",
+    "original_size": [
+      364,
+      271
+    ],
+    "method": "center crop",
+    "source": "v2 embedded image"
+  },
+  {
+    "id": 54,
+    "region": "진도",
+    "category": "domestic",
+    "search": "진도 136 54  kr",
+    "selection": "B안 · 후보 136번",
+    "description": "",
+    "file": "icons/covers/054.webp",
+    "width": 384,
+    "height": 288,
+    "bytes": 30830,
+    "sha256": "764592c8e9edd67998f551ea0727409541054d3fb8866e5ad1700d2d4953c629",
+    "original_size": [
+      369,
+      272
+    ],
+    "method": "center crop",
+    "source": "v2 embedded image"
+  },
+  {
+    "id": 55,
+    "region": "남해",
+    "category": "domestic",
+    "search": "남해 138 55  kr",
+    "selection": "A안 · 후보 138번",
+    "description": "",
+    "file": "icons/covers/055.webp",
+    "width": 384,
+    "height": 288,
+    "bytes": 39208,
+    "sha256": "54bbf85bc85c7abb41b7a4a6bb366fd4905b55b805ab9dabc65d35879202b8b4",
+    "original_size": [
+      364,
+      272
+    ],
+    "method": "center crop",
+    "source": "v2 embedded image"
+  },
+  {
+    "id": 56,
+    "region": "거제",
+    "category": "domestic",
+    "search": "거제 142 56  kr",
+    "selection": "B안 · 후보 142번",
+    "description": "",
+    "file": "icons/covers/056.webp",
+    "width": 384,
+    "height": 288,
+    "bytes": 36910,
+    "sha256": "96041aace29044a91959dec3b49b0565d382417173b353183e4f2d1efdf82a07",
+    "original_size": [
+      368,
+      274
+    ],
+    "method": "center crop",
+    "source": "v2 embedded image"
+  },
+  {
+    "id": 57,
+    "region": "진주",
+    "category": "domestic",
+    "search": "진주 145 57  kr",
+    "selection": "B안 · 후보 145번",
+    "description": "",
+    "file": "icons/covers/057.webp",
+    "width": 384,
+    "height": 288,
+    "bytes": 25270,
+    "sha256": "f63e9b96907594c5e0b3343e4c8621bcc03a29a1503aed2784d13d061eb04e65",
+    "original_size": [
+      368,
+      272
+    ],
+    "method": "center crop",
+    "source": "v2 embedded image"
+  },
+  {
+    "id": 58,
+    "region": "창원",
+    "category": "domestic",
+    "search": "창원 147 58  kr",
+    "selection": "A안 · 후보 147번",
+    "description": "",
+    "file": "icons/covers/058.webp",
+    "width": 384,
+    "height": 288,
+    "bytes": 51450,
+    "sha256": "b2a87549184797364e4b46c6123729935431a0d5eea821c80f295172e2ead1e1",
+    "original_size": [
+      365,
+      272
+    ],
+    "method": "center crop",
+    "source": "v2 embedded image"
+  },
+  {
+    "id": 59,
+    "region": "하동",
+    "category": "domestic",
+    "search": "하동 151 59  kr",
+    "selection": "B안 · 후보 151번",
+    "description": "",
+    "file": "icons/covers/059.webp",
+    "width": 384,
+    "height": 288,
+    "bytes": 34420,
+    "sha256": "170ab768cb1b0b33b67af596ca8900aeff3435d47a61585fa6daac78241a28b6",
+    "original_size": [
+      368,
+      272
+    ],
+    "method": "center crop",
+    "source": "v2 embedded image"
+  },
+  {
+    "id": 60,
+    "region": "서귀포",
+    "category": "domestic",
+    "search": "서귀포 153 60  kr",
+    "selection": "A안 · 후보 153번",
+    "description": "",
+    "file": "icons/covers/060.webp",
+    "width": 384,
+    "height": 288,
+    "bytes": 39292,
+    "sha256": "17fd9a9feed42ee3f4aa681fe095b30d958c7358948c3f18afe91b52ef8fdcf9",
+    "original_size": [
+      365,
+      272
+    ],
+    "method": "center crop",
+    "source": "v2 embedded image"
+  },
+  {
+    "id": 61,
+    "region": "일본",
+    "category": "country",
+    "search": "일본 156 61  jp",
+    "selection": "A안 · 후보 156번",
+    "description": "",
+    "file": "icons/covers/061.webp",
+    "width": 384,
+    "height": 288,
+    "bytes": 36514,
+    "sha256": "64cf39c5143fd57f6f48975eab0cc2cbdc3f2896a30ea31b14468760274c0f48",
+    "original_size": [
+      364,
+      272
+    ],
+    "method": "center crop",
+    "source": "v2 embedded image"
+  },
+  {
+    "id": 62,
+    "region": "중국",
+    "category": "country",
+    "search": "중국 159 62  cn",
+    "selection": "A안 · 후보 159번",
+    "description": "",
+    "file": "icons/covers/062.webp",
+    "width": 384,
+    "height": 288,
+    "bytes": 43368,
+    "sha256": "7c4c6be89dbd2955ca3a692a7def5e1fc07b6f72d05bc713979f36f5db9d9b6d",
+    "original_size": [
+      364,
+      273
+    ],
+    "method": "center crop",
+    "source": "v2 embedded image"
+  },
+  {
+    "id": 63,
+    "region": "대만",
+    "category": "country",
+    "search": "대만 162 63  tw",
+    "selection": "A안 · 후보 162번",
+    "description": "",
+    "file": "icons/covers/063.webp",
+    "width": 384,
+    "height": 288,
+    "bytes": 32740,
+    "sha256": "58cfea53ba350e109829009eec71dc0e43102870dadbbd4754fcb40149ee380a",
+    "original_size": [
+      364,
+      271
+    ],
+    "method": "center crop",
+    "source": "v2 embedded image"
+  },
+  {
+    "id": 64,
+    "region": "베트남",
+    "category": "country",
+    "search": "베트남 165 64  vn",
+    "selection": "A안 · 후보 165번",
+    "description": "",
+    "file": "icons/covers/064.webp",
+    "width": 384,
+    "height": 288,
+    "bytes": 32208,
+    "sha256": "2a1088748df250b0bfe82e307162a274a8d4e8f235fe4935395035bb1deeea1c",
+    "original_size": [
+      364,
+      271
+    ],
+    "method": "center crop",
+    "source": "v2 embedded image"
+  },
+  {
+    "id": 65,
+    "region": "싱가포르",
+    "category": "country",
+    "search": "싱가포르 169 65  sg",
+    "selection": "B안 · 후보 169번",
+    "description": "",
+    "file": "icons/covers/065.webp",
+    "width": 384,
+    "height": 288,
+    "bytes": 26292,
+    "sha256": "71e524b6c27880514ddf61c9a8ce4aeb0e913e1213534143bde752ed0abc9b88",
+    "original_size": [
+      369,
+      275
+    ],
+    "method": "center crop",
+    "source": "v2 embedded image"
+  },
+  {
+    "id": 66,
+    "region": "태국",
+    "category": "country",
+    "search": "태국 173 66  th",
+    "selection": "C안 · 후보 173번",
+    "description": "",
+    "file": "icons/covers/066.webp",
+    "width": 384,
+    "height": 288,
+    "bytes": 25920,
+    "sha256": "2ab92417e1366a7b39465c4ae170a5c28a0483f300c67ba2fcbe2805aa1e3d51",
+    "original_size": [
+      364,
+      274
+    ],
+    "method": "center crop",
+    "source": "v2 embedded image"
+  },
+  {
+    "id": 67,
+    "region": "필리핀",
+    "category": "country",
+    "search": "필리핀 174 67  ph",
+    "selection": "A안 · 후보 174번",
+    "description": "",
+    "file": "icons/covers/067.webp",
+    "width": 384,
+    "height": 288,
+    "bytes": 40836,
+    "sha256": "e2d79ba39c0d3a5aa6dbe901c0e531affc7164cdc6428677326c19b7a6fbb918",
+    "original_size": [
+      368,
+      269
+    ],
+    "method": "center crop",
+    "source": "v2 embedded image"
+  },
+  {
+    "id": 68,
+    "region": "말레이시아",
+    "category": "country",
+    "search": "말레이시아 177 68  my",
+    "selection": "A안 · 후보 177번",
+    "description": "",
+    "file": "icons/covers/068.webp",
+    "width": 384,
+    "height": 288,
+    "bytes": 29854,
+    "sha256": "c4e06c12aa254295166e83d51e4fafd2f762a2c874b774797e4b4b4b55d92de2",
+    "original_size": [
+      368,
+      272
+    ],
+    "method": "center crop",
+    "source": "v2 embedded image"
+  },
+  {
+    "id": 69,
+    "region": "인도네시아",
+    "category": "country",
+    "search": "인도네시아 180 69  id",
+    "selection": "A안 · 후보 180번",
+    "description": "",
+    "file": "icons/covers/069.webp",
+    "width": 384,
+    "height": 288,
+    "bytes": 47054,
+    "sha256": "17212e11b4ac461e493509659a5067a03a4ac1fb93266fa3b20e287ed04aaa9a",
+    "original_size": [
+      368,
+      272
+    ],
+    "method": "center crop",
+    "source": "v2 embedded image"
+  },
+  {
+    "id": 70,
+    "region": "캄보디아",
+    "category": "country",
+    "search": "캄보디아 185 70  kh",
+    "selection": "C안 · 후보 185번",
+    "description": "",
+    "file": "icons/covers/070.webp",
+    "width": 384,
+    "height": 288,
+    "bytes": 25894,
+    "sha256": "1157da20823811042d3740154267595c7ef6c74fe87e8f2b79c12c20f7d17bd7",
+    "original_size": [
+      364,
+      275
+    ],
+    "method": "center crop",
+    "source": "v2 embedded image"
+  },
+  {
+    "id": 71,
+    "region": "라오스",
+    "category": "country",
+    "search": "라오스 187 71 꽝시 폭포 la",
+    "selection": "B안 · 후보 187번",
+    "description": "꽝시 폭포",
+    "file": "icons/covers/071.webp",
+    "width": 384,
+    "height": 288,
+    "bytes": 22528,
+    "sha256": "5fb5a4fc2fce2b838abe306e9baaef4ba7a1724c11a894e8dcf7f4cfb37986da",
+    "original_size": [
+      297,
+      139
+    ],
+    "method": "center crop",
+    "source": "v2 embedded image"
+  },
+  {
+    "id": 72,
+    "region": "홍콩",
+    "category": "country",
+    "search": "홍콩 191 72 홍콩 시내 트램 hk",
+    "selection": "C안 · 후보 191번",
+    "description": "홍콩 시내 트램",
+    "file": "icons/covers/072.webp",
+    "width": 384,
+    "height": 288,
+    "bytes": 24934,
+    "sha256": "82d7c2782c07f73aefcc1b2e2dffb43ad5a48ee4bad087326b0021b606fd3bda",
+    "original_size": [
+      296,
+      133
+    ],
+    "method": "center crop",
+    "source": "v2 embedded image"
+  },
+  {
+    "id": 73,
+    "region": "마카오",
+    "category": "country",
+    "search": "마카오 192 73 세나도 광장 mo",
+    "selection": "A안 · 후보 192번",
+    "description": "세나도 광장",
+    "file": "icons/covers/073.webp",
+    "width": 384,
+    "height": 288,
+    "bytes": 21756,
+    "sha256": "cd6888f36c047874d7434d60cf80edf887519fe8e226d9dc238f9b9485e77c84",
+    "original_size": [
+      301,
+      131
+    ],
+    "method": "center crop",
+    "source": "v2 embedded image"
+  },
+  {
+    "id": 74,
+    "region": "이탈리아",
+    "category": "country",
+    "search": "이탈리아 195 74 콜로세움 it",
+    "selection": "A안 · 후보 195번",
+    "description": "콜로세움",
+    "file": "icons/covers/074.webp",
+    "width": 384,
+    "height": 288,
+    "bytes": 18310,
+    "sha256": "32ff99c29c50907d20d2a5890dfb3810fc8fcb45f8f101d7257c1593b3d76b6f",
+    "original_size": [
+      301,
+      129
+    ],
+    "method": "center crop",
+    "source": "v2 embedded image"
+  },
+  {
+    "id": 75,
+    "region": "스위스",
+    "category": "country",
+    "search": "스위스 198 75 마터호른 ch",
+    "selection": "A안 · 후보 198번",
+    "description": "마터호른",
+    "file": "icons/covers/075.webp",
+    "width": 384,
+    "height": 288,
+    "bytes": 18884,
+    "sha256": "dd613bdd0c0208fb36a90564e8794d91826d6b09060ce88e74bc1a556e78ea37",
+    "original_size": [
+      301,
+      140
+    ],
+    "method": "center crop",
+    "source": "v2 embedded image"
+  },
+  {
+    "id": 76,
+    "region": "프랑스",
+    "category": "country",
+    "search": "프랑스 201 76 에펠탑 fr",
+    "selection": "A안 · 후보 201번",
+    "description": "에펠탑",
+    "file": "icons/covers/076.webp",
+    "width": 384,
+    "height": 288,
+    "bytes": 30454,
+    "sha256": "a9c1af439d3e6550b2e8dc6f0540559d5ef7e095e103190970c2704956eca814",
+    "original_size": [
+      349,
+      206
+    ],
+    "method": "center crop",
+    "source": "v2 embedded image"
+  },
+  {
+    "id": 77,
+    "region": "독일",
+    "category": "country",
+    "search": "독일 204 77 노이슈반슈타인성 de",
+    "selection": "A안 · 후보 204번",
+    "description": "노이슈반슈타인성",
+    "file": "icons/covers/077.webp",
+    "width": 384,
+    "height": 288,
+    "bytes": 35210,
+    "sha256": "c1fb84f11c019fed6f2fb3611c09831bd2547cd998ad1e17e26c3263aee7067d",
+    "original_size": [
+      349,
+      213
+    ],
+    "method": "center crop",
+    "source": "v2 embedded image"
+  },
+  {
+    "id": 78,
+    "region": "영국",
+    "category": "country",
+    "search": "영국 208 78 타워브리지 gb",
+    "selection": "B안 · 후보 208번",
+    "description": "타워브리지",
+    "file": "icons/covers/078.webp",
+    "width": 384,
+    "height": 288,
+    "bytes": 23152,
+    "sha256": "1f82bc4559c95e8be331e86719e048104380eec4c6f4d6f0f7aade910fac8fee",
+    "original_size": [
+      345,
+      200
+    ],
+    "method": "center crop",
+    "source": "v2 embedded image"
+  },
+  {
+    "id": 79,
+    "region": "스페인",
+    "category": "country",
+    "search": "스페인 210 79 사그라다 파밀리아 es",
+    "selection": "A안 · 후보 210번",
+    "description": "사그라다 파밀리아",
+    "file": "icons/covers/079.webp",
+    "width": 384,
+    "height": 288,
+    "bytes": 25654,
+    "sha256": "ef0021a4b4822956a0c44e63239caff5c45406143cbeefcc83fcf267609bc088",
+    "original_size": [
+      349,
+      186
+    ],
+    "method": "center crop",
+    "source": "v2 embedded image"
+  },
+  {
+    "id": 80,
+    "region": "포르투갈",
+    "category": "country",
+    "search": "포르투갈 214 80 포르투 도루강 pt",
+    "selection": "B안 · 후보 214번",
+    "description": "포르투 도루강",
+    "file": "icons/covers/080.webp",
+    "width": 384,
+    "height": 288,
+    "bytes": 27228,
+    "sha256": "d8d2d6f6ceda11cd78cc01a77c70adb30555e95b882b3345dcc81636f6c626b0",
+    "original_size": [
+      345,
+      173
+    ],
+    "method": "center crop",
+    "source": "v2 embedded image"
+  },
+  {
+    "id": 81,
+    "region": "오스트리아",
+    "category": "country",
+    "search": "오스트리아 217 81 쇤브룬 궁전 at",
+    "selection": "B안 · 후보 217번",
+    "description": "쇤브룬 궁전",
+    "file": "icons/covers/081.webp",
+    "width": 384,
+    "height": 288,
+    "bytes": 28526,
+    "sha256": "b4631564e839799b831b9b811f044dbe3027bdf8757c6b98364b42e2ae3544f7",
+    "original_size": [
+      322,
+      207
+    ],
+    "method": "center crop",
+    "source": "v2 embedded image"
+  },
+  {
+    "id": 82,
+    "region": "체코",
+    "category": "country",
+    "search": "체코 219 82 프라하 카를교 cz",
+    "selection": "A안 · 후보 219번",
+    "description": "프라하 카를교",
+    "file": "icons/covers/082.webp",
+    "width": 384,
+    "height": 288,
+    "bytes": 28976,
+    "sha256": "2ee69d10710d26a3fe3e2e152763956b2ef8dc93f46145471d264d729096c279",
+    "original_size": [
+      323,
+      206
+    ],
+    "method": "center crop",
+    "source": "v2 embedded image"
+  },
+  {
+    "id": 83,
+    "region": "헝가리",
+    "category": "country",
+    "search": "헝가리 222 83 국회의사당 야경 hu",
+    "selection": "A안 · 후보 222번",
+    "description": "국회의사당 야경",
+    "file": "icons/covers/083.webp",
+    "width": 384,
+    "height": 288,
+    "bytes": 22284,
+    "sha256": "c265ca5d3762bffc6dad0fd514d3f12d01d9e632d09d6481929d6f553e8f5415",
+    "original_size": [
+      323,
+      189
+    ],
+    "method": "center crop",
+    "source": "v2 embedded image"
+  },
+  {
+    "id": 84,
+    "region": "그리스",
+    "category": "country",
+    "search": "그리스 225 84 산토리니 gr",
+    "selection": "A안 · 후보 225번",
+    "description": "산토리니",
+    "file": "icons/covers/084.webp",
+    "width": 384,
+    "height": 288,
+    "bytes": 20594,
+    "sha256": "1522621eb686182aac8b0c64ad88e16ff18caa999a39535f8a6afe85fe086dc1",
+    "original_size": [
+      323,
+      177
+    ],
+    "method": "center crop",
+    "source": "v2 embedded image"
+  },
+  {
+    "id": 85,
+    "region": "네덜란드",
+    "category": "country",
+    "search": "네덜란드 230 85 튤립 꽃밭 nl",
+    "selection": "C안 · 후보 230번",
+    "description": "튤립 꽃밭",
+    "file": "icons/covers/085.webp",
+    "width": 384,
+    "height": 288,
+    "bytes": 23284,
+    "sha256": "4ffca452adc90b7ff51e651ae1435fc7a78285273bbfe6d9ae9f76e5f3ad55d7",
+    "original_size": [
+      323,
+      154
+    ],
+    "method": "center crop",
+    "source": "v2 embedded image"
+  },
+  {
+    "id": 86,
+    "region": "벨기에",
+    "category": "country",
+    "search": "벨기에 233 86 아토미움 be",
+    "selection": "C안 · 후보 233번",
+    "description": "아토미움",
+    "file": "icons/covers/086.webp",
+    "width": 384,
+    "height": 288,
+    "bytes": 21528,
+    "sha256": "d6cd975d0febc3b254452cffdc2b0523963f7f70f43e6419254624d0cd27b051",
+    "original_size": [
+      345,
+      190
+    ],
+    "method": "center crop",
+    "source": "v2 embedded image"
+  },
+  {
+    "id": 87,
+    "region": "덴마크",
+    "category": "country",
+    "search": "덴마크 234 87 뉘하운 항구 dk",
+    "selection": "A안 · 후보 234번",
+    "description": "뉘하운 항구",
+    "file": "icons/covers/087.webp",
+    "width": 384,
+    "height": 288,
+    "bytes": 31816,
+    "sha256": "255676b36d1ca205802a621ece27dc6bd1a43bc40c29c389fc78d643d5c46ee8",
+    "original_size": [
+      338,
+      181
+    ],
+    "method": "center crop",
+    "source": "v2 embedded image"
+  },
+  {
+    "id": 88,
+    "region": "노르웨이",
+    "category": "country",
+    "search": "노르웨이 237 88 게이랑에르 피오르 no",
+    "selection": "A안 · 후보 237번",
+    "description": "게이랑에르 피오르",
+    "file": "icons/covers/088.webp",
+    "width": 384,
+    "height": 288,
+    "bytes": 24920,
+    "sha256": "16f018c69e1c8d806a78b464146b57e158aaa304d95ff847c12fe8db4cd9e0b0",
+    "original_size": [
+      338,
+      190
+    ],
+    "method": "center crop",
+    "source": "v2 embedded image"
+  },
+  {
+    "id": 89,
+    "region": "스웨덴",
+    "category": "country",
+    "search": "스웨덴 240 89 스톡홀름 감라스탄 se",
+    "selection": "A안 · 후보 240번",
+    "description": "스톡홀름 감라스탄",
+    "file": "icons/covers/089.webp",
+    "width": 384,
+    "height": 288,
+    "bytes": 21442,
+    "sha256": "c22df2536ad1efeee4d4777dfa06666c3d41440f6e17b5caea30ee42aeae9b5e",
+    "original_size": [
+      338,
+      177
+    ],
+    "method": "center crop",
+    "source": "v2 embedded image"
+  },
+  {
+    "id": 90,
+    "region": "핀란드",
+    "category": "country",
+    "search": "핀란드 244 90 라플란드 오로라 fi",
+    "selection": "B안 · 후보 244번",
+    "description": "라플란드 오로라",
+    "file": "icons/covers/090.webp",
+    "width": 384,
+    "height": 288,
+    "bytes": 20016,
+    "sha256": "9c53c66e5c486a5373d22bd7730c29b2a27851376fc79d5bf8b0aed8ec5b45e9",
+    "original_size": [
+      337,
+      181
+    ],
+    "method": "center crop",
+    "source": "v2 embedded image"
+  },
+  {
+    "id": 91,
+    "region": "아이슬란드",
+    "category": "country",
+    "search": "아이슬란드 247 91 키르큐펠산 오로라 is",
+    "selection": "B안 · 후보 247번",
+    "description": "키르큐펠산 오로라",
+    "file": "icons/covers/091.webp",
+    "width": 384,
+    "height": 288,
+    "bytes": 18910,
+    "sha256": "b9e4aaceb211a053652b7f976ba7f66b13e54b6302ece8446065b1636681c4ef",
+    "original_size": [
+      327,
+      200
+    ],
+    "method": "center crop",
+    "source": "v2 embedded image"
+  },
+  {
+    "id": 92,
+    "region": "아일랜드",
+    "category": "country",
+    "search": "아일랜드 250 92 더블린 하프페니 다리 ie",
+    "selection": "B안 · 후보 250번",
+    "description": "더블린 하프페니 다리",
+    "file": "icons/covers/092.webp",
+    "width": 384,
+    "height": 288,
+    "bytes": 27976,
+    "sha256": "b395cd606ec0e695dce0de45b984172fc0901bb258e117084b64ba6fdac2d181",
+    "original_size": [
+      327,
+      201
+    ],
+    "method": "center crop",
+    "source": "v2 embedded image"
+  },
+  {
+    "id": 93,
+    "region": "크로아티아",
+    "category": "country",
+    "search": "크로아티아 252 93 두브로브니크 hr",
+    "selection": "A안 · 후보 252번",
+    "description": "두브로브니크",
+    "file": "icons/covers/093.webp",
+    "width": 384,
+    "height": 288,
+    "bytes": 27092,
+    "sha256": "5b932ca2ea652800c6bda212fef1b677b7f75ef46f24f95142c07e91b398f040",
+    "original_size": [
+      331,
+      188
+    ],
+    "method": "center crop",
+    "source": "v2 embedded image"
+  },
+  {
+    "id": 94,
+    "region": "튀르키예",
+    "category": "country",
+    "search": "튀르키예 255 94 카파도키아 열기구 tr",
+    "selection": "A안 · 후보 255번",
+    "description": "카파도키아 열기구",
+    "file": "icons/covers/094.webp",
+    "width": 384,
+    "height": 288,
+    "bytes": 20732,
+    "sha256": "617a8c89f0cd4150b8fdb303637e1727868949b1cecc483b6057a331ba43ebd2",
+    "original_size": [
+      331,
+      185
+    ],
+    "method": "center crop",
+    "source": "v2 embedded image"
+  },
+  {
+    "id": 95,
+    "region": "폴란드",
+    "category": "country",
+    "search": "폴란드 259 95 바르샤바 왕궁광장 pl",
+    "selection": "B안 · 후보 259번",
+    "description": "바르샤바 왕궁광장",
+    "file": "icons/covers/095.webp",
+    "width": 384,
+    "height": 288,
+    "bytes": 19574,
+    "sha256": "bebb5c8859db8a8368ea7f470be6c102ee4df399849a231e3e22f4e7e3f9c0c5",
+    "original_size": [
+      327,
+      177
+    ],
+    "method": "center crop",
+    "source": "v2 embedded image"
+  },
+  {
+    "id": 96,
+    "region": "루마니아",
+    "category": "country",
+    "search": "루마니아 261 96 브란성 ro",
+    "selection": "A안 · 후보 261번",
+    "description": "브란성",
+    "file": "icons/covers/096.webp",
+    "width": 384,
+    "height": 288,
+    "bytes": 30064,
+    "sha256": "2cf9cf02db0bef975f2bdbe8ccdbc7d14dfc9f028622a7beb14cb540aa05c698",
+    "original_size": [
+      335,
+      190
+    ],
+    "method": "center crop",
+    "source": "v2 embedded image"
+  },
+  {
+    "id": 97,
+    "region": "슬로베니아",
+    "category": "country",
+    "search": "슬로베니아 265 97 류블랴나 삼중교 si",
+    "selection": "B안 · 후보 265번",
+    "description": "류블랴나 삼중교",
+    "file": "icons/covers/097.webp",
+    "width": 384,
+    "height": 288,
+    "bytes": 29172,
+    "sha256": "1c4d6f3122a43e8127f8b68ab74e2e8dbc682befc422c7c7abac452e99739efc",
+    "original_size": [
+      328,
+      198
+    ],
+    "method": "center crop",
+    "source": "v2 embedded image"
+  },
+  {
+    "id": 98,
+    "region": "슬로바키아",
+    "category": "country",
+    "search": "슬로바키아 269 98 스피슈성 sk",
+    "selection": "C안 · 후보 269번",
+    "description": "스피슈성",
+    "file": "icons/covers/098.webp",
+    "width": 384,
+    "height": 288,
+    "bytes": 24378,
+    "sha256": "0c12e1c0d315ce8c1f9d2cde67bac15fbeb7c0556cb017b8b3675fb64e47cd1d",
+    "original_size": [
+      335,
+      184
+    ],
+    "method": "center crop",
+    "source": "v2 embedded image"
+  },
+  {
+    "id": 99,
+    "region": "몰타",
+    "category": "country",
+    "search": "몰타 271 99 코미노섬 블루라군 mt",
+    "selection": "B안 · 후보 271번",
+    "description": "코미노섬 블루라군",
+    "file": "icons/covers/099.webp",
+    "width": 384,
+    "height": 288,
+    "bytes": 23792,
+    "sha256": "0516c2e0d1a9e1e6a012e6eed0769901a2665f3e1658971bf821d3b324dee113",
+    "original_size": [
+      328,
+      176
+    ],
+    "method": "center crop",
+    "source": "v2 embedded image"
+  },
+  {
+    "id": 100,
+    "region": "러시아",
+    "category": "country",
+    "search": "러시아 273 100 모스크바 붉은광장 ru",
+    "selection": "A안 · 후보 273번",
+    "description": "모스크바 붉은광장",
+    "file": "icons/covers/100.webp",
+    "width": 384,
+    "height": 288,
+    "bytes": 22544,
+    "sha256": "b6d1ff6a47a4ad2693fd70f05d32ab5f00b4f5759421063e3b7aecdd16c7b9dc",
+    "original_size": [
+      335,
+      188
+    ],
+    "method": "center crop",
+    "source": "v2 embedded image"
+  },
+  {
+    "id": 101,
+    "region": "미국",
+    "category": "country",
+    "search": "미국 278 101 샌프란시스코 금문교 us",
+    "selection": "C안 · 후보 278번",
+    "description": "샌프란시스코 금문교",
+    "file": "icons/covers/101.webp",
+    "width": 384,
+    "height": 288,
+    "bytes": 20516,
+    "sha256": "bec9f10363673b6d8111adec316706cd237c0dd370521ad4883f80c07f7b3e30",
+    "original_size": [
+      328,
+      200
+    ],
+    "method": "center crop",
+    "source": "v2 embedded image"
+  },
+  {
+    "id": 102,
+    "region": "캐나다",
+    "category": "country",
+    "search": "캐나다 280 102 나이아가라 폭포 ca",
+    "selection": "B안 · 후보 280번",
+    "description": "나이아가라 폭포",
+    "file": "icons/covers/102.webp",
+    "width": 384,
+    "height": 288,
+    "bytes": 24982,
+    "sha256": "a73fbd8cf5bca5321395a27d519fa85af3168c9273db1714cdabff9aa4597099",
+    "original_size": [
+      325,
+      194
+    ],
+    "method": "center crop",
+    "source": "v2 embedded image"
+  },
+  {
+    "id": 103,
+    "region": "멕시코",
+    "category": "country",
+    "search": "멕시코 284 103 과나후아토 구시가지 mx",
+    "selection": "C안 · 후보 284번",
+    "description": "과나후아토 구시가지",
+    "file": "icons/covers/103.webp",
+    "width": 384,
+    "height": 288,
+    "bytes": 38294,
+    "sha256": "9376c3dad7fd0a51231d0a642fd1fa34d6775594709e27643730a480d05a892a",
+    "original_size": [
+      328,
+      178
+    ],
+    "method": "center crop",
+    "source": "v2 embedded image"
+  },
+  {
+    "id": 104,
+    "region": "쿠바",
+    "category": "country",
+    "search": "쿠바 285 104 아바나 구시가지 cu",
+    "selection": "A안 · 후보 285번",
+    "description": "아바나 구시가지",
+    "file": "icons/covers/104.webp",
+    "width": 384,
+    "height": 288,
+    "bytes": 30274,
+    "sha256": "349d02369507f037db38cea333c294225863d668522cee4be6b5fe9cde97cae9",
+    "original_size": [
+      327,
+      181
+    ],
+    "method": "center crop",
+    "source": "v2 embedded image"
+  },
+  {
+    "id": 105,
+    "region": "코스타리카",
+    "category": "country",
+    "search": "코스타리카 288 105 아레날 화산 cr",
+    "selection": "A안 · 후보 288번",
+    "description": "아레날 화산",
+    "file": "icons/covers/105.webp",
+    "width": 384,
+    "height": 288,
+    "bytes": 23856,
+    "sha256": "4d6be06ef2e032ac0613df19f49c7d40251c709b8d51e5625546f17aeadda3cb",
+    "original_size": [
+      327,
+      181
+    ],
+    "method": "center crop",
+    "source": "v2 embedded image"
+  },
+  {
+    "id": 106,
+    "region": "브라질",
+    "category": "country",
+    "search": "브라질 292 106 이구아수 폭포 br",
+    "selection": "B안 · 후보 292번",
+    "description": "이구아수 폭포",
+    "file": "icons/covers/106.webp",
+    "width": 384,
+    "height": 288,
+    "bytes": 20108,
+    "sha256": "f5d5595a8b63da014d07cc36e4aad25a604e339f8167bba3b46daa6839f483a7",
+    "original_size": [
+      330,
+      154
+    ],
+    "method": "center crop",
+    "source": "v2 embedded image"
+  },
+  {
+    "id": 107,
+    "region": "아르헨티나",
+    "category": "country",
+    "search": "아르헨티나 294 107 부에노스아이레스 오벨리스크 ar",
+    "selection": "A안 · 후보 294번",
+    "description": "부에노스아이레스 오벨리스크",
+    "file": "icons/covers/107.webp",
+    "width": 384,
+    "height": 288,
+    "bytes": 26130,
+    "sha256": "23f964ed440f6b40aba76e098cc54b74b8f9161d3e3eaf0ac9170cd112027192",
+    "original_size": [
+      333,
+      154
+    ],
+    "method": "center crop",
+    "source": "v2 embedded image"
+  },
+  {
+    "id": 108,
+    "region": "칠레",
+    "category": "country",
+    "search": "칠레 299 108 이스터섬 모아이 석상 cl",
+    "selection": "C안 · 후보 299번",
+    "description": "이스터섬 모아이 석상",
+    "file": "icons/covers/108.webp",
+    "width": 384,
+    "height": 288,
+    "bytes": 22852,
+    "sha256": "4f128d3068aa9b489263fc5b8c686dcedc9496f39052ef702298cf0dbe1a3f9b",
+    "original_size": [
+      331,
+      153
+    ],
+    "method": "center crop",
+    "source": "v2 embedded image"
+  },
+  {
+    "id": 109,
+    "region": "페루",
+    "category": "country",
+    "search": "페루 300 109 마추픽추 pe",
+    "selection": "A안 · 후보 300번",
+    "description": "마추픽추",
+    "file": "icons/covers/109.webp",
+    "width": 384,
+    "height": 288,
+    "bytes": 30146,
+    "sha256": "37c0316f824a437dfffaa3c35440e3ccda199b9038f9a040f09950626c7eb9f8",
+    "original_size": [
+      333,
+      154
+    ],
+    "method": "center crop",
+    "source": "v2 embedded image"
+  },
+  {
+    "id": 110,
+    "region": "콜롬비아",
+    "category": "country",
+    "search": "콜롬비아 304 110 메데인 도시 전망 co",
+    "selection": "B안 · 후보 304번",
+    "description": "메데인 도시 전망",
+    "file": "icons/covers/110.webp",
+    "width": 384,
+    "height": 288,
+    "bytes": 31662,
+    "sha256": "2aace210f66d278dca48173705c488574f847876656e5f4d8d242d03907d833b",
+    "original_size": [
+      330,
+      153
+    ],
+    "method": "center crop",
+    "source": "v2 embedded image"
+  },
+  {
+    "id": 111,
+    "region": "호주",
+    "category": "country",
+    "search": "호주 306 111 시드니 오페라하우스 au",
+    "selection": "A안 · 후보 306번",
+    "description": "시드니 오페라하우스",
+    "file": "icons/covers/111.webp",
+    "width": 384,
+    "height": 288,
+    "bytes": 19150,
+    "sha256": "58e9873452cd74d87a9fcbf14bbfdcc4084f578cbaa81e0aaa497d0dafca6c68",
+    "original_size": [
+      332,
+      156
+    ],
+    "method": "center crop",
+    "source": "v2 embedded image"
+  },
+  {
+    "id": 112,
+    "region": "뉴질랜드",
+    "category": "country",
+    "search": "뉴질랜드 309 112 밀퍼드 사운드 nz",
+    "selection": "A안 · 후보 309번",
+    "description": "밀퍼드 사운드",
+    "file": "icons/covers/112.webp",
+    "width": 384,
+    "height": 288,
+    "bytes": 24678,
+    "sha256": "81040c4e492126f6eb3340ba2d7304be6de3b4ce2e5e11c178538da918754e2d",
+    "original_size": [
+      332,
+      155
+    ],
+    "method": "center crop",
+    "source": "v2 embedded image"
+  },
+  {
+    "id": 113,
+    "region": "인도",
+    "category": "country",
+    "search": "인도 314 113 바라나시 갠지스강 in",
+    "selection": "C안 · 후보 314번",
+    "description": "바라나시 갠지스강",
+    "file": "icons/covers/113.webp",
+    "width": 384,
+    "height": 288,
+    "bytes": 23352,
+    "sha256": "3cf8f4b209073d1017f52ad0dfc1b82c56175d8bcc7d3ab97126eaf546e57534",
+    "original_size": [
+      331,
+      153
+    ],
+    "method": "center crop",
+    "source": "v2 embedded image"
+  },
+  {
+    "id": 114,
+    "region": "네팔",
+    "category": "country",
+    "search": "네팔 315 114 에베레스트와 히말라야 np",
+    "selection": "A안 · 후보 315번",
+    "description": "에베레스트와 히말라야",
+    "file": "icons/covers/114.webp",
+    "width": 384,
+    "height": 288,
+    "bytes": 29258,
+    "sha256": "b5cee89ce7dd5de552df26874a2dbae60be92d7b6ba0803edc5cf44f750ebb74",
+    "original_size": [
+      332,
+      152
+    ],
+    "method": "center crop",
+    "source": "v2 embedded image"
+  },
+  {
+    "id": 115,
+    "region": "아랍에미리트",
+    "category": "country",
+    "search": "아랍에미리트 318 115 부르즈 할리파 ae",
+    "selection": "A안 · 후보 318번",
+    "description": "부르즈 할리파",
+    "file": "icons/covers/115.webp",
+    "width": 384,
+    "height": 288,
+    "bytes": 12418,
+    "sha256": "211c4b466fdc720606c33117108801b69e52864b922aa6017185b9f08649ffb6",
+    "original_size": [
+      332,
+      153
+    ],
+    "method": "center crop",
+    "source": "v2 embedded image"
+  },
+  {
+    "id": 116,
+    "region": "이집트",
+    "category": "country",
+    "search": "이집트 321 116 기자 피라미드와 스핑크스 eg",
+    "selection": "A안 · 후보 321번",
+    "description": "기자 피라미드와 스핑크스",
+    "file": "icons/covers/116.webp",
+    "width": 384,
+    "height": 288,
+    "bytes": 21484,
+    "sha256": "49cbf55af0aab4ec40d7e9e15c438fa002af6aed0801ed6a015368da902b7155",
+    "original_size": [
+      332,
+      155
+    ],
+    "method": "center crop",
+    "source": "v2 embedded image"
+  },
+  {
+    "id": 117,
+    "region": "모로코",
+    "category": "country",
+    "search": "모로코 326 117 사하라 사막 ma",
+    "selection": "C안 · 후보 326번",
+    "description": "사하라 사막",
+    "file": "icons/covers/117.webp",
+    "width": 384,
+    "height": 288,
+    "bytes": 12674,
+    "sha256": "e67631317e24a3c7063a01a18644f6c9e3bca2c3fafe3f6faa61e947ffff53f1",
+    "original_size": [
+      331,
+      155
+    ],
+    "method": "center crop",
+    "source": "v2 embedded image"
+  },
+  {
+    "id": 118,
+    "region": "남아프리카공화국",
+    "category": "country",
+    "search": "남아프리카공화국 328 118 희망봉 해안 za",
+    "selection": "B안 · 후보 328번",
+    "description": "희망봉 해안",
+    "file": "icons/covers/118.webp",
+    "width": 384,
+    "height": 288,
+    "bytes": 24270,
+    "sha256": "8927701023f6afe25d25b510ac8c47a7f688b03f833cbb6448927b7063164548",
+    "original_size": [
+      330,
+      153
+    ],
+    "method": "center crop",
+    "source": "v2 embedded image"
+  },
+  {
+    "id": 119,
+    "region": "케냐",
+    "category": "country",
+    "search": "케냐 332 119 나이로비 기린센터 ke",
+    "selection": "C안 · 후보 332번",
+    "description": "나이로비 기린센터",
+    "file": "icons/covers/119.webp",
+    "width": 384,
+    "height": 288,
+    "bytes": 29294,
+    "sha256": "bf0b0660979a30d586076ef614783eb22bd432e0b2377648539614d4261d89c4",
+    "original_size": [
+      331,
+      152
+    ],
+    "method": "center crop",
+    "source": "v2 embedded image"
+  },
+  {
+    "id": 120,
+    "region": "탄자니아",
+    "category": "country",
+    "search": "탄자니아 333 120 세렝게티 대이동 tz",
+    "selection": "A안 · 후보 333번",
+    "description": "세렝게티 대이동",
+    "file": "icons/covers/120.webp",
+    "width": 384,
+    "height": 288,
+    "bytes": 30234,
+    "sha256": "08ab0e61725ac3988065320f129c0cf3800fba99ef8f5de1927331287586e6ed",
+    "original_size": [
+      332,
+      152
+    ],
+    "method": "center crop",
+    "source": "v2 embedded image"
+  },
+  {
+    "id": 121,
+    "region": "도쿄",
+    "category": "foreign_city",
+    "search": "도쿄 336 121 도쿄타워 야경 jp",
+    "selection": "A안 · 후보 336번",
+    "description": "도쿄타워 야경",
+    "file": "icons/covers/121.webp",
+    "width": 384,
+    "height": 288,
+    "bytes": 19704,
+    "sha256": "7abde791099f296dff48e545b5f9a83b931d5054011e835f96810eac78a7a628",
+    "original_size": [
+      332,
+      155
+    ],
+    "method": "center crop",
+    "source": "v2 embedded image"
+  },
+  {
+    "id": 122,
+    "region": "오사카",
+    "category": "foreign_city",
+    "search": "오사카 340 122 도톤보리 운하 jp",
+    "selection": "B안 · 후보 340번",
+    "description": "도톤보리 운하",
+    "file": "icons/covers/122.webp",
+    "width": 384,
+    "height": 288,
+    "bytes": 27156,
+    "sha256": "f1421a171d0fe1d2b5e54a358b8f8a06c5a54181c7c4a7ce86a672a67fd86a9e",
+    "original_size": [
+      330,
+      153
+    ],
+    "method": "center crop",
+    "source": "v2 embedded image"
+  },
+  {
+    "id": 123,
+    "region": "교토",
+    "category": "foreign_city",
+    "search": "교토 344 123 아라시야마 대나무숲 jp",
+    "selection": "C안 · 후보 344번",
+    "description": "아라시야마 대나무숲",
+    "file": "icons/covers/123.webp",
+    "width": 384,
+    "height": 288,
+    "bytes": 28144,
+    "sha256": "397229601f95e39e3991926f6c70d78f58d491010dab771619174128cba28eef",
+    "original_size": [
+      332,
+      153
+    ],
+    "method": "center crop",
+    "source": "v2 embedded image"
+  },
+  {
+    "id": 124,
+    "region": "후쿠오카",
+    "category": "foreign_city",
+    "search": "후쿠오카 346 124 후쿠오카 타워 jp",
+    "selection": "B안 · 후보 346번",
+    "description": "후쿠오카 타워",
+    "file": "icons/covers/124.webp",
+    "width": 384,
+    "height": 288,
+    "bytes": 11878,
+    "sha256": "e4600620bd1567fabf400ea081f8a6fb5329101a3a056b8997ac3816c80304b2",
+    "original_size": [
+      330,
+      153
+    ],
+    "method": "center crop",
+    "source": "v2 embedded image"
+  },
+  {
+    "id": 125,
+    "region": "삿포로",
+    "category": "foreign_city",
+    "search": "삿포로 349 125 오도리공원과 tv타워 jp",
+    "selection": "B안 · 후보 349번",
+    "description": "오도리공원과 TV타워",
+    "file": "icons/covers/125.webp",
+    "width": 384,
+    "height": 288,
+    "bytes": 18788,
+    "sha256": "34678d51a9b1c85c4d9cb95fe384c84755a6ec88585295d795f87bdb54590590",
+    "original_size": [
+      330,
+      151
+    ],
+    "method": "center crop",
+    "source": "v2 embedded image"
+  },
+  {
+    "id": 126,
+    "region": "나고야",
+    "category": "foreign_city",
+    "search": "나고야 352 126 오아시스21과 tv타워 jp",
+    "selection": "B안 · 후보 352번",
+    "description": "오아시스21과 TV타워",
+    "file": "icons/covers/126.webp",
+    "width": 384,
+    "height": 288,
+    "bytes": 16722,
+    "sha256": "79df682858f1cc8cf1a65ae424ea5fe0f5f00bad224ea09be3c025fa5ba46cd1",
+    "original_size": [
+      329,
+      155
+    ],
+    "method": "center crop",
+    "source": "v2 embedded image"
+  },
+  {
+    "id": 127,
+    "region": "히로시마",
+    "category": "foreign_city",
+    "search": "히로시마 354 127 원폭 돔 jp",
+    "selection": "A안 · 후보 354번",
+    "description": "원폭 돔",
+    "file": "icons/covers/127.webp",
+    "width": 384,
+    "height": 288,
+    "bytes": 24710,
+    "sha256": "5d707c197462717c2b3b41b60411f0b46d184086a9fc2faa8025435feb18939e",
+    "original_size": [
+      333,
+      153
+    ],
+    "method": "center crop",
+    "source": "v2 embedded image"
+  },
+  {
+    "id": 128,
+    "region": "나하(오키나와)",
+    "category": "foreign_city",
+    "search": "나하(오키나와) 358 128 국제거리 jp",
+    "selection": "B안 · 후보 358번",
+    "description": "국제거리",
+    "file": "icons/covers/128.webp",
+    "width": 384,
+    "height": 288,
+    "bytes": 30846,
+    "sha256": "471b82c9fabdccc876605cc2c6c0f989dc6077dce2d19a1f98ffdba8e482c3d8",
+    "original_size": [
+      329,
+      150
+    ],
+    "method": "center crop",
+    "source": "v2 embedded image"
+  },
+  {
+    "id": 129,
+    "region": "하코다테",
+    "category": "foreign_city",
+    "search": "하코다테 360 129 하코다테산 야경 jp",
+    "selection": "A안 · 후보 360번",
+    "description": "하코다테산 야경",
+    "file": "icons/covers/129.webp",
+    "width": 384,
+    "height": 288,
+    "bytes": 27186,
+    "sha256": "9f53c13b99ccb3a62809fa6a195724984835ad25e83cf4e2323b9084627a2118",
+    "original_size": [
+      333,
+      151
+    ],
+    "method": "center crop",
+    "source": "v2 embedded image"
+  },
+  {
+    "id": 130,
+    "region": "가나자와",
+    "category": "foreign_city",
+    "search": "가나자와 364 130 히가시차야 전통 거리 jp",
+    "selection": "B안 · 후보 364번",
+    "description": "히가시차야 전통 거리",
+    "file": "icons/covers/130.webp",
+    "width": 384,
+    "height": 288,
+    "bytes": 28066,
+    "sha256": "778613a6cad587417ea14c9ea8e30d053b2427f8601a7bf6d90bd684431272bf",
+    "original_size": [
+      329,
+      151
+    ],
+    "method": "center crop",
+    "source": "v2 embedded image"
+  },
+  {
+    "id": 131,
+    "region": "요코하마",
+    "category": "foreign_city",
+    "search": "요코하마 366 131 미나토미라이 야경 jp",
+    "selection": "A안 · 후보 366번",
+    "description": "미나토미라이 야경",
+    "file": "icons/covers/131.webp",
+    "width": 384,
+    "height": 288,
+    "bytes": 24490,
+    "sha256": "0361becaf5e0145cecb28ea9b9d3124eac0f125ad0850574473e7cbd11c5c17b",
+    "original_size": [
+      332,
+      154
+    ],
+    "method": "center crop",
+    "source": "v2 embedded image"
+  },
+  {
+    "id": 132,
+    "region": "고베",
+    "category": "foreign_city",
+    "search": "고베 369 132 포트타워와 항구 야경 jp",
+    "selection": "A안 · 후보 369번",
+    "description": "포트타워와 항구 야경",
+    "file": "icons/covers/132.webp",
+    "width": 384,
+    "height": 288,
+    "bytes": 16952,
+    "sha256": "b84023b499c6dfa3ee2813f3f77981db2b758954178b0466dbd1635b842ced8e",
+    "original_size": [
+      332,
+      153
+    ],
+    "method": "center crop",
+    "source": "v2 embedded image"
+  },
+  {
+    "id": 133,
+    "region": "나라",
+    "category": "foreign_city",
+    "search": "나라 373 133 나라공원 사슴과 단풍 jp",
+    "selection": "B안 · 후보 373번",
+    "description": "나라공원 사슴과 단풍",
+    "file": "icons/covers/133.webp",
+    "width": 384,
+    "height": 288,
+    "bytes": 32180,
+    "sha256": "250fc300c1b675e42be854e4ecea57ec842c8e7e968298684a6745be36a064d7",
+    "original_size": [
+      330,
+      153
+    ],
+    "method": "center crop",
+    "source": "v2 embedded image"
+  },
+  {
+    "id": 134,
+    "region": "닛코",
+    "category": "foreign_city",
+    "search": "닛코 376 134 게곤폭포와 주젠지호 jp",
+    "selection": "B안 · 후보 376번",
+    "description": "게곤폭포와 주젠지호",
+    "file": "icons/covers/134.webp",
+    "width": 384,
+    "height": 288,
+    "bytes": 25242,
+    "sha256": "e2ee6671f6337a26cdb16434e6a48def2bd04382717fcad3ebe38c1e2fe2a833",
+    "original_size": [
+      330,
+      152
+    ],
+    "method": "center crop",
+    "source": "v2 embedded image"
+  },
+  {
+    "id": 135,
+    "region": "가마쿠라",
+    "category": "foreign_city",
+    "search": "가마쿠라 380 135 에노덴 전철과 해안 jp",
+    "selection": "C안 · 후보 380번",
+    "description": "에노덴 전철과 해안",
+    "file": "icons/covers/135.webp",
+    "width": 384,
+    "height": 288,
+    "bytes": 17590,
+    "sha256": "d3e6751f77aea5817044ee1c20c0f7e8da20bed34839adcfd919731529393dcd",
+    "original_size": [
+      331,
+      151
+    ],
+    "method": "center crop",
+    "source": "v2 embedded image"
+  },
+  {
+    "id": 136,
+    "region": "파리",
+    "category": "foreign_city",
+    "search": "파리 382 136 루브르 박물관과 피라미드 fr",
+    "selection": "B안 · 후보 382번",
+    "description": "루브르 박물관과 피라미드",
+    "file": "icons/covers/136.webp",
+    "width": 384,
+    "height": 288,
+    "bytes": 25766,
+    "sha256": "ff4a5dbc2dd808df69ad9c3f34c03a5f52a151b1c307386dbfd080b818f05573",
+    "original_size": [
+      330,
+      157
+    ],
+    "method": "center crop",
+    "source": "v2 embedded image"
+  },
+  {
+    "id": 137,
+    "region": "로마",
+    "category": "foreign_city",
+    "search": "로마 384 137 콜로세움 it",
+    "selection": "A안 · 후보 384번",
+    "description": "콜로세움",
+    "file": "icons/covers/137.webp",
+    "width": 384,
+    "height": 288,
+    "bytes": 27434,
+    "sha256": "cdd3df123ba2432a2874e87754ae3193ef84aa50bee46915159d77b588e541b5",
+    "original_size": [
+      333,
+      159
+    ],
+    "method": "center crop",
+    "source": "v2 embedded image"
+  },
+  {
+    "id": 138,
+    "region": "베네치아",
+    "category": "foreign_city",
+    "search": "베네치아 389 138 리알토 다리 it",
+    "selection": "C안 · 후보 389번",
+    "description": "리알토 다리",
+    "file": "icons/covers/138.webp",
+    "width": 384,
+    "height": 288,
+    "bytes": 25092,
+    "sha256": "483d9b1bfccf66b51ba332d037b142a21a4bf043c6f17728ff04076f2a05e18a",
+    "original_size": [
+      333,
+      136
+    ],
+    "method": "center crop",
+    "source": "v2 embedded image"
+  },
+  {
+    "id": 139,
+    "region": "루체른",
+    "category": "foreign_city",
+    "search": "루체른 390 139 카펠교와 호수 ch",
+    "selection": "A안 · 후보 390번",
+    "description": "카펠교와 호수",
+    "file": "icons/covers/139.webp",
+    "width": 384,
+    "height": 288,
+    "bytes": 17320,
+    "sha256": "2cc8aeeff7bf3f952153fa9bd337c74ef2d57fbd3be1e18bcfb9111114ce491e",
+    "original_size": [
+      333,
+      118
+    ],
+    "method": "center crop",
+    "source": "v2 embedded image"
+  },
+  {
+    "id": 140,
+    "region": "인터라켄",
+    "category": "foreign_city",
+    "search": "인터라켄 393 140 융프라우 설산과 마을 ch",
+    "selection": "A안 · 후보 393번",
+    "description": "융프라우 설산과 마을",
+    "file": "icons/covers/140.webp",
+    "width": 384,
+    "height": 288,
+    "bytes": 32604,
+    "sha256": "8a8c689b883a3313317d288e3ef6858b82ca4a68ca54d5fd992cc5e9d12b3580",
+    "original_size": [
+      333,
+      142
+    ],
+    "method": "center crop",
+    "source": "v2 embedded image"
+  },
+  {
+    "id": 141,
+    "region": "바르셀로나",
+    "category": "foreign_city",
+    "search": "바르셀로나 397 141 구엘 공원 es",
+    "selection": "B안 · 후보 397번",
+    "description": "구엘 공원",
+    "file": "icons/covers/141.webp",
+    "width": 384,
+    "height": 288,
+    "bytes": 27682,
+    "sha256": "d176908e555edb9739b1a1513006fb955ad982bf1cc31cf2d3e75f013d5a2572",
+    "original_size": [
+      331,
+      154
+    ],
+    "method": "center crop",
+    "source": "v2 embedded image"
+  },
+  {
+    "id": 142,
+    "region": "런던",
+    "category": "foreign_city",
+    "search": "런던 401 142 런던아이와 템스강 gb",
+    "selection": "C안 · 후보 401번",
+    "description": "런던아이와 템스강",
+    "file": "icons/covers/142.webp",
+    "width": 384,
+    "height": 288,
+    "bytes": 17720,
+    "sha256": "8c1c34fa75e59fa5639af5c6b86790c444dea8cee200c75f5c7f18acc94be3e7",
+    "original_size": [
+      333,
+      154
+    ],
+    "method": "center crop",
+    "source": "v2 embedded image"
+  },
+  {
+    "id": 143,
+    "region": "프라하",
+    "category": "foreign_city",
+    "search": "프라하 402 143 카를교와 프라하성 cz",
+    "selection": "A안 · 후보 402번",
+    "description": "카를교와 프라하성",
+    "file": "icons/covers/143.webp",
+    "width": 384,
+    "height": 288,
+    "bytes": 23196,
+    "sha256": "db670bbf248d4dfcf65efa165660b56e46947ff606b59aa3863e9644b68ca8c1",
+    "original_size": [
+      331,
+      154
+    ],
+    "method": "center crop",
+    "source": "v2 embedded image"
+  },
+  {
+    "id": 144,
+    "region": "빈",
+    "category": "foreign_city",
+    "search": "빈 405 144 쇤브룬 궁전 at",
+    "selection": "A안 · 후보 405번",
+    "description": "쇤브룬 궁전",
+    "file": "icons/covers/144.webp",
+    "width": 384,
+    "height": 288,
+    "bytes": 25064,
+    "sha256": "473756ebb6fff148c4349fdae253352d6db945a29826bbbfb87a692a54b37c72",
+    "original_size": [
+      331,
+      151
+    ],
+    "method": "center crop",
+    "source": "v2 embedded image"
+  },
+  {
+    "id": 145,
+    "region": "부다페스트",
+    "category": "foreign_city",
+    "search": "부다페스트 409 145 어부의 요새 hu",
+    "selection": "B안 · 후보 409번",
+    "description": "어부의 요새",
+    "file": "icons/covers/145.webp",
+    "width": 384,
+    "height": 288,
+    "bytes": 22858,
+    "sha256": "2f02816469a0e43378c4ca53e68085df990a8bf7f846bab8d1301ff255714389",
+    "original_size": [
+      331,
+      151
+    ],
+    "method": "center crop",
+    "source": "v2 embedded image"
+  },
+  {
+    "id": 146,
+    "region": "자동차 여행",
+    "category": "common",
+    "search": "자동차 여행 411 146 해안도로 드라이브 ",
+    "selection": "A안 · 후보 411번",
+    "description": "해안도로 드라이브",
+    "file": "icons/covers/146.webp",
+    "width": 384,
+    "height": 288,
+    "bytes": 23834,
+    "sha256": "0cf1a90921e961dacd061c1f833a5ad92f53e2779c42f1ac015a7b65a80d689a",
+    "original_size": [
+      332,
+      154
+    ],
+    "method": "center crop",
+    "source": "v2 embedded image"
+  },
+  {
+    "id": 147,
+    "region": "항공 여행",
+    "category": "common",
+    "search": "항공 여행 416 147 공항에서 시작하는 여행 ",
+    "selection": "C안 · 후보 416번",
+    "description": "공항에서 시작하는 여행",
+    "file": "icons/covers/147.webp",
+    "width": 384,
+    "height": 288,
+    "bytes": 14250,
+    "sha256": "ee47b0642f513d66ab9ec376bb9703ecc482ce0d8808373120310ad460962a41",
+    "original_size": [
+      334,
+      154
+    ],
+    "method": "center crop",
+    "source": "v2 embedded image"
+  },
+  {
+    "id": 148,
+    "region": "기차 여행",
+    "category": "common",
+    "search": "기차 여행 418 148 해안 철도 여행 ",
+    "selection": "B안 · 후보 418번",
+    "description": "해안 철도 여행",
+    "file": "icons/covers/148.webp",
+    "width": 384,
+    "height": 288,
+    "bytes": 33908,
+    "sha256": "1abc7c55ae155ea373a8c3952fb271bdcc76eb45353c1ad7808967cb27ac9b1e",
+    "original_size": [
+      330,
+      153
+    ],
+    "method": "center crop",
+    "source": "v2 embedded image"
+  },
+  {
+    "id": 149,
+    "region": "크루즈 여행",
+    "category": "common",
+    "search": "크루즈 여행 422 149 석양 속 크루즈 ",
+    "selection": "C안 · 후보 422번",
+    "description": "석양 속 크루즈",
+    "file": "icons/covers/149.webp",
+    "width": 384,
+    "height": 288,
+    "bytes": 19162,
+    "sha256": "99dda75d71827db24fb83ded3d507a289e8d9bf3deeff094d63e764d282071b0",
+    "original_size": [
+      334,
+      134
+    ],
+    "method": "center crop",
+    "source": "v2 embedded image"
+  },
+  {
+    "id": 150,
+    "region": "일반 여행",
+    "category": "common",
+    "search": "일반 여행 423 150 여행 준비와 설렘 ",
+    "selection": "A안 · 후보 423번",
+    "description": "여행 준비와 설렘",
+    "file": "icons/covers/150.webp",
+    "width": 384,
+    "height": 288,
+    "bytes": 28980,
+    "sha256": "5440cf98c4d8c5371c0d9f4c7b9cf6d34d352b2349dc605854ba60acf7fac91f",
+    "original_size": [
+      332,
+      163
+    ],
+    "method": "center crop",
+    "source": "v2 embedded image"
+  }
+]

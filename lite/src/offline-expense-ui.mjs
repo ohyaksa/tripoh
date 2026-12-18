@@ -53,7 +53,7 @@ export async function mountOfflineExpense(root,value,{active=()=>true}={}){
   try{
    const foreign=fx?.prepare();const latest=await still(),s=latest.payload.schedules.find(x=>x.id===id&&x.budget>=1&&x.budgetCategory);
    if(!s)throw Error('일정을 확인하세요.');const krw=readWon(amount);
-   await enqueueDraft(latest.scope,{kind:'expense-create',payload:{stage:'여행중',cat:s.budgetCategory,place:s.place,amount:foreign?.amount??krw,scheduleId:s.id,memo:n,...(foreign?{fx:foreign.fx}:{})}},{opId});
+   await enqueueDraft(latest.scope,{kind:'expense-create',payload:{...(latest.payload.trip.routeRevision?{routeRevision:latest.payload.trip.routeRevision,recordRevision:1,destinationId:s.destinationId??null,visitId:s.visitId??null}:{}),stage:'여행중',cat:s.budgetCategory,place:s.place,amount:foreign?.amount??krw,scheduleId:s.id,memo:n,...(foreign?{fx:foreign.fx}:{})}},{opId});
    opId=crypto.randomUUID();fx?.reset();amount.value='';memo.value='';status.textContent='기기 저장 완료 · 미전송';
    await refresh();
   }catch(e){status.textContent=e.message;}
