@@ -37,7 +37,7 @@ try{
  previousWorker=false;
  await page.reload();
  assert.equal(await page.locator('.version').textContent(),'V48.0.0-rc4');
- const onlineQueue=await page.evaluate(async()=>{const q=await import('./src/offline-queue.mjs');const old=await import('./src/offline-queue.mjs?online=v46-7');const c=await caches.open('tripoh-pwa-shell:/lite/:v48-rc4');const key=new URL('./src/offline-queue.mjs',location.href);const stale=await (await c.match(key)).text();const fresh=await fetch(new URL('./src/offline-queue.mjs?online=multi-003-cover',location.href),{cache:'reload'});if(!fresh.ok)throw Error('queue restore');await c.put(key,fresh);return {fresh:typeof q.countPendingTripExpenses==='function',same:q===old,stale:stale.includes('staleQueue')};});
+ const onlineQueue=await page.evaluate(async()=>{const q=await import('./src/offline-queue.mjs');const old=await import('./src/offline-queue.mjs?online=v46-7');const c=await caches.open('tripoh-pwa-shell:/lite/:v48-rc4');const key=new URL('./src/offline-queue.mjs',location.href);const stale=await (await c.match(key)).text();const fresh=await fetch(new URL('./src/offline-queue.mjs?online=multi-004-home',location.href),{cache:'reload'});if(!fresh.ok)throw Error('queue restore');await c.put(key,fresh);return {fresh:typeof q.countPendingTripExpenses==='function',same:q===old,stale:stale.includes('staleQueue')};});
  assert.deepEqual(onlineQueue,{fresh:true,same:true,stale:true});
  await page.evaluate(async()=>{const reg=await navigator.serviceWorker.getRegistration();await reg.update();});
  await page.waitForFunction(async()=>!!(await navigator.serviceWorker.getRegistration())?.waiting);
@@ -205,3 +205,4 @@ try{
  await context.close();
  console.log('PASS: PWA public shell offline reload/reopen, no token or private data caching');
 }finally{await browser?.close();await new Promise(r=>server.close(r));}
+
