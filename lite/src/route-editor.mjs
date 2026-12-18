@@ -1,3 +1,4 @@
+import {mountCover} from './route-cover.mjs';
 import {countries,countryName,currencies,label,emptyPlan,checkedPlan,routeText,dayDate,assertLink} from './route-plan.mjs';
 import {suggestDestination} from './multi-destination.mjs';
 import {instants} from './route-time.mjs';
@@ -49,9 +50,10 @@ export function mountRouteEditor(form,{trip,scope,load}){
    plan.destinations=next.destinations;region.value=city.value='';home();draw();
   }catch(e){error.textContent=e.message;}
  });
+ const preview=add(box,'div');preview.setAttribute('aria-label','대표 이미지 미리보기');
  const places=add(box,'div'),path=add(box,'div'),comparison=add(box,'p');
  function draw(){
-  error.textContent='';places.replaceChildren();path.replaceChildren();plus.disabled=!ready;
+  error.textContent='';places.replaceChildren();path.replaceChildren();plus.disabled=!ready;mountCover(preview,plan,{trip});
   title.textContent='② 여행지 '+plan.destinations.filter(d=>!d.archived).length+'곳 · 방문 '+plan.visits.filter(v=>!v.archived).length+'회';
   info.textContent=routeText(plan)||'국가만 추가하거나 여행지를 미정으로 둘 수 있습니다.';
   for(const d of plan.destinations){
@@ -92,7 +94,7 @@ export function mountRouteEditor(form,{trip,scope,load}){
    else comparison.textContent='서버 경로 · '+(routeText(next)||'미정')+' / 입력 경로 · '+(routeText(plan)||'미정')+' · 입력을 복사한 뒤 취소하고 새로고침하세요.';
   }catch(e){error.textContent=e.message;}finally{pending=false;}
  }
- if(!ready){plus.disabled=true;info.textContent='저장된 경로 확인 중';void fetchRoute();}
+ draw();if(!ready){plus.disabled=true;info.textContent='저장된 경로 확인 중';void fetchRoute();}
  if(trip)button(box,'최신 경로와 비교',fetchRoute);
  if(trip&&!Number.isSafeInteger(trip.scheduleRevision)){
   const msg=add(box,'small','이전 여행입니다. 여행 관리에서 전체 백업과 일정 관리 활성화를 마친 후 경로를 추가할 수 있습니다.');

@@ -17,7 +17,7 @@ const server=createServer(async(req,res)=>{
  if(u.pathname==='/lite/private-data'){res.end('private fixture');return;}
  const path=allowed.get(u.pathname);
  if(!path){res.statusCode=404;res.end('not found');return;}
- try{const mime=path.endsWith('.mjs')?'text/javascript':path.endsWith('.png')?'image/png':path.endsWith('.jpg')?'image/jpeg':path.endsWith('.webmanifest')?'application/manifest+json':'text/html; charset=utf-8';res.setHeader('Content-Type',mime);res.setHeader('Cache-Control','no-store');const bytes=await readFile(fileURLToPath(new URL(path,root)));res.end(previousWorker&&['sw.mjs','src/pwa-shell.mjs'].includes(path)?bytes.toString('utf8').replaceAll('multi-002','v48-rc4'):bytes);}catch{res.statusCode=404;res.end('not found');}
+ try{const mime=path.endsWith('.mjs')?'text/javascript':path.endsWith('.png')?'image/png':path.endsWith('.jpg')?'image/jpeg':path.endsWith('.webp')?'image/webp':path.endsWith('.webmanifest')?'application/manifest+json':'text/html; charset=utf-8';res.setHeader('Content-Type',mime);res.setHeader('Cache-Control','no-store');const bytes=await readFile(fileURLToPath(new URL(path,root)));res.end(previousWorker&&['sw.mjs','src/pwa-shell.mjs'].includes(path)?bytes.toString('utf8').replaceAll('multi-003-cover','v48-rc4'):bytes);}catch{res.statusCode=404;res.end('not found');}
 });
 await new Promise(r=>server.listen(0,'127.0.0.1',r));
 const url='http://127.0.0.1:'+server.address().port+'/lite/';
@@ -35,7 +35,7 @@ try{
  previousWorker=false;
  await page.reload();
  assert.equal(await page.locator('.version').textContent(),'V48.0.0-rc4');
- const onlineQueue=await page.evaluate(async()=>{const q=await import('./src/offline-queue.mjs');const old=await import('./src/offline-queue.mjs?online=v46-7');const c=await caches.open('tripoh-pwa-shell:/lite/:v48-rc4');const key=new URL('./src/offline-queue.mjs',location.href);const stale=await (await c.match(key)).text();const fresh=await fetch(new URL('./src/offline-queue.mjs?online=multi-002',location.href),{cache:'reload'});if(!fresh.ok)throw Error('queue restore');await c.put(key,fresh);return {fresh:typeof q.countPendingTripExpenses==='function',same:q===old,stale:stale.includes('staleQueue')};});
+ const onlineQueue=await page.evaluate(async()=>{const q=await import('./src/offline-queue.mjs');const old=await import('./src/offline-queue.mjs?online=v46-7');const c=await caches.open('tripoh-pwa-shell:/lite/:v48-rc4');const key=new URL('./src/offline-queue.mjs',location.href);const stale=await (await c.match(key)).text();const fresh=await fetch(new URL('./src/offline-queue.mjs?online=multi-003-cover',location.href),{cache:'reload'});if(!fresh.ok)throw Error('queue restore');await c.put(key,fresh);return {fresh:typeof q.countPendingTripExpenses==='function',same:q===old,stale:stale.includes('staleQueue')};});
  assert.deepEqual(onlineQueue,{fresh:true,same:true,stale:true});
  await page.evaluate(async()=>{const reg=await navigator.serviceWorker.getRegistration();await reg.update();});
  await page.waitForFunction(async()=>!!(await navigator.serviceWorker.getRegistration())?.waiting);
@@ -120,8 +120,8 @@ try{
  });
  const additionalBranding=await page.evaluate(async()=>{const urls=[document.querySelector('link[rel="apple-touch-icon"]').href,document.querySelector('.invite-brand-image').src];const sizes=await Promise.all(urls.map(src=>new Promise((resolve,reject)=>{const img=new Image();img.onload=()=>resolve([img.naturalWidth,img.naturalHeight]);img.onerror=reject;img.src=src;})));return {sizes,og:document.querySelector('meta[property="og:image"]').content};});
  assert.deepEqual(additionalBranding,{sizes:[[180,180],[1200,600]],og:'https://ohyaksa.github.io/tripoh/lite/icons/tripoh-invite.jpg'});
- const keys=await page.evaluate(async()=>{const c=await caches.open('tripoh-pwa-shell:/lite/:multi-002');return (await c.keys()).map(x=>new URL(x.url).pathname).sort();});
- assert.deepEqual(keys,[...['/lite/icons/tripoh-180.png','/lite/icons/tripoh-maskable-512.png','/lite/icons/tripoh-invite.jpg','/lite/icons/tripoh-192.png','/lite/icons/tripoh-512.png','/lite/manifest.webmanifest','/lite/offline.html','/lite/src/offline-policy.mjs','/lite/src/offline-store.mjs','/lite/src/offline-view.mjs'],...["offline-expense-ui","offline-note-ui","offline-queue","travel-store","route-plan","multi-destination","expense-fx","guide-notes","core","trip-watch","media-store","ui-icons","money-input"].map(n=>'/lite/src/'+n+'.mjs')].sort());
+ const keys=await page.evaluate(async()=>{const c=await caches.open('tripoh-pwa-shell:/lite/:multi-003-cover');return (await c.keys()).map(x=>new URL(x.url).pathname).sort();});
+ assert.deepEqual(keys,[...['/lite/src/route-cover.mjs','/lite/src/cover-catalog.mjs',...Array.from({length:150},(_,i)=>'/lite/icons/covers/'+String(i+1).padStart(3,'0')+'.webp'),'/lite/icons/tripoh-180.png','/lite/icons/tripoh-maskable-512.png','/lite/icons/tripoh-invite.jpg','/lite/icons/tripoh-192.png','/lite/icons/tripoh-512.png','/lite/manifest.webmanifest','/lite/offline.html','/lite/src/offline-policy.mjs','/lite/src/offline-store.mjs','/lite/src/offline-view.mjs'],...["offline-expense-ui","offline-note-ui","offline-queue","travel-store","route-plan","multi-destination","expense-fx","guide-notes","core","trip-watch","media-store","ui-icons","money-input"].map(n=>'/lite/src/'+n+'.mjs')].sort());
  // Playwright context offline does not reliably disable Service Worker fetches.
  // Simulate a real unreachable origin as well; no offline response is mocked.
  outage=true;
