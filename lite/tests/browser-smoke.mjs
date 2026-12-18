@@ -146,7 +146,7 @@ let browser;try{browser=await chromium.launch({headless:true});const page=await 
  assert.equal(await brief.locator('.home-list-heading').evaluate(e=>getComputedStyle(e).backgroundColor),'rgb(22, 78, 61)');
  assert.equal(await brief.locator('.home-archive-heading h3').innerText(),'보관 여행 · 1건');
  assert.equal(await brief.locator('.trip-card[data-trip-id=t3]').count(),0);
- assert.equal(await brief.locator('.home-archive-row strong').innerText(),'보관 여행 원본');
+ await brief.locator('.home-archive-items > summary').click();assert.equal(await brief.locator('.home-archive-row strong').innerText(),'보관 여행 원본');await brief.locator('.home-archive-items > summary').click();
  assert.equal(await brief.locator('.home-current-heading button[data-icon=right]').getAttribute('aria-label'),'여행 입장');
  assert.equal(await brief.locator('.home-list-heading button[data-icon=plus]').getAttribute('aria-label'),'새 여행 등록');
  assert.equal(await brief.locator('.home-notices > .home-notice-preview').count(),3);
