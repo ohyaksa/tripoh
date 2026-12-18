@@ -27,10 +27,14 @@ self.addEventListener('install',event=>{
  event.waitUntil((async()=>{
   const cache=await caches.open(cacheName);
   try{
-   for(const url of assets){
-    const response=await fetch(new Request(url,{cache:'reload',credentials:'omit',redirect:'error'}));
-    if(!response.ok||response.type!=='basic')throw Error('offline asset unavailable');
-    await cache.put(url,response);
+   // Bound concurrent requests; wait for every request in a batch before cleanup.
+   for(let i=0;i<assets.length;i+=8){
+    const results=await Promise.allSettled(assets.slice(i,i+8).map(async url=>{
+     const response=await fetch(new Request(url,{cache:'reload',credentials:'omit',redirect:'error'}));
+     if(!response.ok||response.type!=='basic')throw Error('offline asset unavailable: '+new URL(url).pathname);
+     await cache.put(url,response);
+    }));
+    if(results.some(r=>r.status==='rejected'))throw Error('offline asset batch unavailable');
    }
   }catch(error){await caches.delete(cacheName);throw error;}
  })());

@@ -9,6 +9,8 @@ for(const n of ["offline-expense-ui","offline-note-ui","offline-queue","travel-s
 allowed.set('/lite/src/friendly-dialog.mjs','src/friendly-dialog.mjs');
 for(const n of ['offline-auto-sync','offline-sync','route-time'])allowed.set('/lite/src/'+n+'.mjs','src/'+n+'.mjs');
 for(const n of ['tripoh-180.png','tripoh-maskable-512.png','tripoh-invite.jpg'])allowed.set('/lite/icons/'+n,'icons/'+n);
+for(const n of ['route-cover','cover-catalog'])allowed.set('/lite/src/'+n+'.mjs','src/'+n+'.mjs');
+for(let i=1;i<=150;i++){const n='icons/covers/'+String(i).padStart(3,'0')+'.webp';allowed.set('/lite/'+n,n);}
 let outage=false,previousWorker=true,sharePostsAtOrigin=0;
 const server=createServer(async(req,res)=>{
  if(outage){req.socket.destroy();return;}
