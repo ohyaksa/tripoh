@@ -62,3 +62,37 @@ test('segment projection rejects duplicate visit identity',()=>{
  const p=fixture();p.visits[1].id='v1';
  assert.throws(()=>projectLegacySegments(p,trip));
 });
+
+import {normalizeSegmentMetadata,composeSegmentView,SEGMENT_TYPES} from '../src/segment-core.mjs';
+const meta=(overrides={})=>({segmentId:'v1',type:'stay',dateLocked:false,...overrides});
+test('segment model accepts exactly three approved types',()=>{
+ assert.deepEqual(SEGMENT_TYPES,['stay','move','mixed']);
+ for(const type of SEGMENT_TYPES)assert.deepEqual(normalizeSegmentMetadata(meta({type})),meta({type}));
+ assert.throws(()=>normalizeSegmentMetadata(meta({type:'other'})));
+});
+test('segment model requires explicit boolean date lock',()=>{
+ for(const dateLocked of [true,false])assert.equal(normalizeSegmentMetadata(meta({dateLocked})).dateLocked,dateLocked);
+ for(const dateLocked of [null,undefined,0,'false'])assert.throws(()=>normalizeSegmentMetadata(meta({dateLocked})));
+});
+test('segment model rejects unknown visit references',()=>{
+ assert.throws(()=>composeSegmentView(fixture(),trip,[meta({segmentId:'missing'})]));
+});
+test('segment model rejects duplicate metadata',()=>{
+ assert.throws(()=>composeSegmentView(fixture(),trip,[meta(),meta({type:'move'})]));
+});
+test('segment model rejects unsupported fields and malformed identity',()=>{
+ assert.throws(()=>normalizeSegmentMetadata(meta({legacyState:'confirmed'})));
+ for(const segmentId of ['', ' v1',null])assert.throws(()=>normalizeSegmentMetadata(meta({segmentId})));
+});
+test('segment model composes metadata without changing original data',()=>{
+ const p=fixture(),m=[meta({type:'mixed',dateLocked:true})],before=structuredClone({p,m});
+ const rows=composeSegmentView(p,trip,m);
+ assert.equal(rows[0].type,'mixed');assert.equal(rows[0].dateLocked,true);
+ assert.equal(rows[0].legacyState,'confirmed');assert.equal(rows[0].visitId,'v1');
+ assert.deepEqual({p,m},before);
+});
+test('segment model preserves unknown type and lock for unconfigured visits',()=>{
+ const rows=composeSegmentView(fixture(),trip,[meta()]);
+ assert.equal(rows[1].type,null);assert.equal(rows[1].dateLocked,null);
+ assert.equal(rows[1].legacyState,'planned');
+});
