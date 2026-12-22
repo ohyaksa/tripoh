@@ -32,3 +32,33 @@ test('compat baseline preserves archived references only for history',()=>{
 test('compat baseline preserves unknown legacy place without inventing code',()=>{
  assert.deepEqual(legacyDestinationView({country:'미정',region:'',area:'직접 입력'}),{country:'미정',region:'',area:'직접 입력',scope:null,readOnly:true});
 });
+
+import {projectLegacySegments,legacyLinkForSegment} from '../src/segment-compat.mjs';
+test('segment projection preserves visit identity, order, dates and legacy state',()=>{
+ const p=fixture(),before=structuredClone(p),rows=projectLegacySegments(p,trip);
+ assert.deepEqual(rows.map(r=>[r.segmentId,r.visitId,r.destinationId,r.order,r.start,r.end,r.legacyState]),before.visits.map(v=>[v.id,v.id,v.destinationId,v.order,v.start,v.end,v.state]));
+ assert.deepEqual(p,before);
+});
+test('segment projection never invents type or date lock',()=>{
+ for(const r of projectLegacySegments(fixture(),trip)){assert.equal(r.type,null);assert.equal(r.dateLocked,null);}
+});
+test('segment projection destination is detached from source',()=>{
+ const p=fixture(),before=structuredClone(p),rows=projectLegacySegments(p,trip);
+ rows[0].destination.city='changed';
+ assert.deepEqual(p,before);
+ assert.equal(rows[1].destination.city,'강릉');
+});
+test('segment link preserves existing persisted link shape',()=>{
+ for(const id of ['v1','v2'])assert.deepEqual(legacyLinkForSegment(id,fixture(),trip),{destinationId:'d1',visitId:id});
+});
+test('segment link rejects missing and archived visits by default',()=>{
+ const p=fixture();p.visits[0].archived=true;
+ assert.throws(()=>legacyLinkForSegment('missing',p,trip));
+ assert.throws(()=>legacyLinkForSegment('v1',p,trip));
+ assert.equal(projectLegacySegments(p,trip).find(r=>r.segmentId==='v1').archived,true);
+ assert.deepEqual(legacyLinkForSegment('v1',p,trip,{allowArchived:true}),{destinationId:'d1',visitId:'v1'});
+});
+test('segment projection rejects duplicate visit identity',()=>{
+ const p=fixture();p.visits[1].id='v1';
+ assert.throws(()=>projectLegacySegments(p,trip));
+});
