@@ -96,3 +96,16 @@ test('segment model preserves unknown type and lock for unconfigured visits',()=
  assert.equal(rows[1].type,null);assert.equal(rows[1].dateLocked,null);
  assert.equal(rows[1].legacyState,'planned');
 });
+
+import {segmentDateSummary} from '../src/route-editor.mjs';
+test('segment calendar nights: same day and multi-day',()=>{
+ assert.match(segmentDateSummary('2027-03-01','2027-03-01'),/0박/);
+ assert.match(segmentDateSummary('2027-03-01','2027-03-05'),/4박/);
+});
+test('segment calendar nights: month, year and leap boundaries',()=>{
+ assert.match(segmentDateSummary('2027-12-31','2028-01-01'),/1박/);
+ assert.match(segmentDateSummary('2028-02-28','2028-03-01'),/2박/);
+});
+test('segment calendar nights: missing, reversed and invalid dates',()=>{
+ for(const [a,b] of [[null,'2027-03-01'],['2027-03-02','2027-03-01'],['2027-02-30','2027-03-02']])assert.doesNotMatch(segmentDateSummary(a,b),/박/);
+});
