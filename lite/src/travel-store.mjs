@@ -242,6 +242,35 @@ export function createTravelStore({db,f,session,randomId}){
    });},
   async setScheduleDone(t,s,done,expected){await master();const r=doc('trips',id(t),'schedules',id(s));await scheduleMutation(t,async(tx,v)=>{requireFresh(v,expected);const old=await tx.get(r);if(!old.exists()||old.data().archived===true)throw Error('활성 일정 없음');tx.update(r,{done:done===true});});},
   async replaceWithAlternative(t,s,index,expected,baseline){await master();const old=doc('trips',id(t),'schedules',id(s)),nextId=randomId(),next=doc('trips',t,'schedules',nextId);await scheduleMutation(t,async(tx,v)=>{requireFresh(v,baseline);const [a,b]=await Promise.all([tx.get(old),tx.get(next)]);if(!a.exists()||b.exists())throw Error('일정 상태 또는 신규 ID 확인');const source=a.data();requireMovable(source);if(!source.alternatives?.[index]||JSON.stringify(alternativeData(source.alternatives[index]))!==JSON.stringify(alternativeData(expected)))throw Error('대안 장소가 변경되었습니다. 다시 조회하세요.');const data=replacementData(source,index);tx.set(next,data);tx.update(old,{archived:true});});return nextId;},
+  async syncStaySchedules(t,stayId,expected){
+   await master();const trip=await parent(t);requireFresh(trip,expected);
+   const plan=await loadRoute(trip),services=await loadServices(trip,plan),stay=services.find(r=>r.id===stayId);
+   const {stayScheduleChanges}=await import('./segment-stay-link.mjs');
+   const schedules=await list(col('trips',id(t),'schedules'));requireFresh(await parent(t),trip);
+   const changes=stayScheduleChanges(stay,plan,trip,schedules);
+   if(!changes.length)return 0;
+   return scheduleMutation(t,async(tx,v)=>{
+    requireFresh(v,trip);
+    const refs=changes.map(c=>doc('trips',t,'schedules',id(c.id)));
+    const snapshots=await Promise.all(refs.map(r=>tx.get(r)));
+    for(let i=0;i<changes.length;i++){
+     const c=changes[i],s=snapshots[i],prior=schedules.find(r=>r.id===c.id);
+     if(s.exists()!==!!prior||prior&&fingerprint({...s.data(),id:c.id})!==fingerprint(prior))throw routeConflict();
+    }
+    for(let i=0;i<changes.length;i++){const c=changes[i];if(c.create){const row=scheduleData(c.create);scopeDay(v,row.day);tx.set(refs[i],row);}else{scopeDay(v,c.patch.day);tx.update(refs[i],c.patch);}}
+    return changes.length;
+   });
+  },
+  async syncStayFromSchedules(t,stayId,expected){
+   await master();const trip=await parent(t);requireFresh(trip,expected);
+   const plan=await loadRoute(trip),services=await loadServices(trip,plan),stay=services.find(r=>r.id===stayId);
+   const {stayFromSchedules}=await import('./segment-stay-link.mjs');
+   const schedules=await list(col('trips',id(t),'schedules'));requireFresh(await parent(t),trip);
+   const updated=stayFromSchedules(stay,plan,trip,schedules);
+   if(fingerprint(stay)===fingerprint(updated))return 0;
+   await persistRoute(t,{...trip,plan,services:services.map(r=>r.id===stayId?updated:r)},trip);
+   return 1;
+  },
   async saveLodgingSchedules(t,input,options,operationId,expected){await master();const {lodgingPlan}=await import('./lodging-plan.mjs');const op=id(operationId),root=doc('trips',id(t));const rows=lodgingPlan(input,options).map(scheduleData);const keys=rows.map((_,i)=>id('lodging-'+op+'-'+i));const refs=keys.map(k=>doc('trips',t,'schedules',k));const canonical=v=>Array.isArray(v)?v.map(canonical):v&&typeof v==='object'?Object.fromEntries(Object.keys(v).sort().map(k=>[k,canonical(v[k])])):v;return db.runTransaction(f,async tx=>{const v=await editable(tx,root);requireFresh(v,expected);for(const row of rows)scopeDay(v,row.day);const existing=await Promise.all(refs.map(r=>tx.get(r)));if(existing.some(r=>r.exists())){if(existing.every((r,i)=>r.exists()&&exact(canonical(r.data()),canonical(rows[i]))))return keys;throw Error('숙박 일정 저장 결과가 다릅니다. 새로고침 후 확인하세요.');}for(let i=0;i<refs.length;i++)tx.set(refs[i],rows[i]);bump(tx,root,v);return keys;});},
   async saveSchedule(t,input,s=null,expected){await master();const d=scheduleData(input),key=s?id(s):id(randomId()),r=doc('trips',id(t),'schedules',key);await scheduleMutation(t,async(tx,v)=>{requireFresh(v,expected);if(v.route)scopeDay(v,d.day);const old=await tx.get(r);if(s){if(!old.exists()||old.data().archived===true)throw Error('활성 일정 없음');if(old.data().done===true&&(d.day!==old.data().day||d.time!==(old.data().time??'')||!d.done))throw Error('방문 완료를 먼저 해제하세요.');
     if(old.data().timeFixed===true&&(d.day!==old.data().day||d.time!==old.data().time))throw Error('시간 고정을 먼저 해제하여 저장하세요.');tx.update(r,d);}else{if(old.exists())throw Error('중복 ID');tx.set(r,d);}});return key;},

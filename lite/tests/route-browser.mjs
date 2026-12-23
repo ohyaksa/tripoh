@@ -8,6 +8,7 @@ page.on('pageerror',e=>{errors.push(e.message);console.error(e);});
 page.setDefaultTimeout(6000);
 try{
  const fixture=`
+ import {stayScheduleChanges,stayFromSchedules} from './segment-stay-link.mjs';
  import {bookingSummaries,bookingViews} from './segment-booking-summary.mjs';
  import {serviceSummaries,summaryViews} from './segment-service-summary.mjs';
  const me={uid:'u',role:'master',memberId:'m',name:'시험'};
@@ -20,6 +21,8 @@ try{
  export async function connect(){return {watch(cb){queueMicrotask(()=>cb({uid:'u'}));},session:async()=>me,groups:async()=>[{id:'g',name:'가상 그룹'}],list:async()=>[],
   travel:{listTrips:async()=>trip?[trip]:[],getTrip:async()=>({trip,plan,schedules,expenses:[],bookingSummaries:plan?bookingViews(bookingSummaries(services),plan):[],serviceSummaries:plan?summaryViews(serviceSummaries(services),plan):[]}),watchCore(){return ()=>{};},getTripAccess:async()=>trip,getRoute:async()=>plan,getSegmentServices:async()=>services,
    createTrip:async x=>save(x),updateTrip:async(t,x)=>save(x),
+   syncStaySchedules:async(t,id)=>{const changes=stayScheduleChanges(services.find(r=>r.id===id),plan,trip,schedules);for(const c of changes)if(c.create)schedules.push(c.create);else Object.assign(schedules.find(r=>r.id===c.id),c.patch);return changes.length;},
+   syncStayFromSchedules:async(t,id)=>{const i=services.findIndex(r=>r.id===id);services[i]=stayFromSchedules(services[i],plan,trip,schedules);return 1;},
    setScheduleDone:async(t,id,done)=>{const row=schedules.find(s=>s.id===id);if(!row)throw Error('missing schedule');row.done=done;},saveSchedule:async(t,x,id)=>{const row={...x,id:id||'s'+(schedules.length+1),day:Number(x.day),budget:Number(x.budget)};if(id){const i=schedules.findIndex(s=>s.id===id);if(i<0)throw Error('missing schedule');schedules[i]=row;}else schedules.push(row);return row.id;}},
   extras:{load:async()=>({notices:[],checks:[],personal:[],cars:[]})}};}
  `;
@@ -185,6 +188,15 @@ try{
  assert.match(await page.locator('.schedule-card .schedule-info strong').first().innerText(),/추천 수정 시험/);
  assert.equal(await page.locator('.schedule-card').count(),1);
  for(const w of [320,360,390]){await page.setViewportSize({width:w,height:780});await width();}
+ const stayPanel=page.locator('.stay-link-panel');
+ await stayPanel.locator('summary').click();await stayPanel.getByRole('button',{name:'숙박 연결 조회'}).click();
+ await stayPanel.getByText('연결 일정 미등록',{exact:true}).waitFor();
+ page.once('dialog',d=>d.accept());
+ await stayPanel.getByRole('button',{name:'숙박 → 체크인·체크아웃',exact:true}).click();
+ await page.waitForFunction(()=>current.schedules.filter(r=>r.id.startsWith('stay-')).length===2);
+ await stayPanel.getByRole('button',{name:'숙박 연결 조회'}).waitFor({state:'attached'});
+ await stayPanel.locator('summary').click();await stayPanel.getByRole('button',{name:'숙박 연결 조회'}).click();
+ await stayPanel.getByRole('button',{name:'세부 일정 → 숙박 날짜·시간',exact:true}).waitFor();
  assert.deepEqual(errors,[]);console.log('PASS: T26 360px create with two cities, confirmed visit, schedule binding, repeat visit, retained trip ID');
 }catch(e){console.error((await page.locator('body').innerText()).slice(0,1200));throw e;}finally{await browser.close();}
 

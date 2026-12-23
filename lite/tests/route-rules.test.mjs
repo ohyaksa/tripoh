@@ -162,5 +162,27 @@ try{
   const target=crypto.randomUUID();await createFullRestoreStore(opts).restore(archive,groupId,target,'RESTORE_NEW_TRIP');
   const restored=await store.getTrip(target);assert.deepEqual(await store.getSegmentServices(restored.trip,restored.plan),after);assert.deepEqual(restored.serviceSummaries,saved.serviceSummaries);assert.deepEqual(restored.bookingSummaries,saved.bookingSummaries);
  });
+ await test('DEV08 stay stable schedule generation, reciprocal date sync, permissions and preserved expense',async()=>{
+  const stay={id:'stay-test',segmentId:'v0',kind:'stay',archived:false,type:'hotel',name:'가상 숙소',checkin:'2027-06-01',checkout:'2027-06-03',people:2,rooms:1,amount:45,currency:'EUR',memo:'SECRET-STAY'};
+  const t=await store.createTrip({...trip,plan,services:[stay]});
+  const a=await store.getTrip(t);
+  assert.equal(await store.syncStaySchedules(t,stay.id,a.trip),2);
+  const b=await store.getTrip(t),inRow=b.schedules.find(r=>r.guideStage==='checkin'),outRow=b.schedules.find(r=>r.guideStage==='checkout');
+  assert.equal(inRow.time,'');assert.equal(outRow.day,3);assert.equal(b.expenses.length,0);assert.ok(!JSON.stringify(b.schedules).includes('SECRET-STAY'));
+  assert.equal(await store.syncStaySchedules(t,stay.id,b.trip),0);
+  await assert.rejects(store.syncStaySchedules(t,stay.id,a.trip),/변경/);
+  const m=createTravelStore({...opts,f:member,session:async()=>({role:'member',memberId:'f'.repeat(48),uid:'route-member'})});
+  await assert.rejects(m.syncStaySchedules(t,stay.id,b.trip),/마스터/);
+  await assert.rejects(m.syncStayFromSchedules(t,stay.id,b.trip),/마스터/);
+  await store.saveSchedule(t,{...outRow,day:4,time:'10:00',memo:'일정 메모'},outRow.id,b.trip);
+  const c=await store.getTrip(t);
+  assert.equal(await store.syncStayFromSchedules(t,stay.id,c.trip),1);
+  const d=await store.getTrip(t),records=await store.getSegmentServices(d.trip,d.plan);
+  assert.equal(records[0].checkout,'2027-06-04');assert.equal(records[0].amount,45);assert.equal(records[0].memo,'SECRET-STAY');
+  assert.equal(d.schedules.find(r=>r.id===outRow.id).memo,'일정 메모');assert.equal(d.expenses.length,0);
+  const archive=await createBackupStore(opts).exportTrip(t,{full:true});validateArchive(archive);
+  const target=crypto.randomUUID();await createFullRestoreStore(opts).restore(archive,groupId,target,'RESTORE_NEW_TRIP');
+  const restored=await store.getTrip(target);assert.equal(await store.syncStaySchedules(target,stay.id,restored.trip),0);
+ });
 }finally{await env.cleanup();}
 

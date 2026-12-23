@@ -78,3 +78,20 @@ test('BOOK-01~10 optional online booking projection and strict private/offline s
  }
  assert.ok(!Object.hasOwn(projectShare({trips:[trip],schedules:[],expenses:[],notices:[],bookingSummaries:views},'t'),'bookingSummaries'));
 });
+import {stayScheduleIds,staySchedulePlan,stayScheduleChanges,stayFromSchedules} from '../src/segment-stay-link.mjs';
+test('stay linkage uses stable IDs, optional time, no financial/private copy and explicit reverse dates',()=>{
+ const source=normalize([{...stay,name:'가상 숙소',type:'hotel',amount:100,currency:'EUR',memo:'PRIVATE-MEMO',checkinTime:null,checkoutTime:'11:00'}])[0];
+ const generated=staySchedulePlan(source,plan,trip);
+ assert.deepEqual(generated.map(r=>r.id),stayScheduleIds(source));assert.deepEqual(generated.map(r=>r.time),['','11:00']);
+ assert.ok(generated.every(r=>r.budget===0&&r.visitId==='v'&&r.destinationId==='r'));assert.ok(!JSON.stringify(generated).includes('PRIVATE'));
+ assert.equal(stayScheduleChanges(source,plan,trip,[]).length,2);assert.deepEqual(stayScheduleChanges(source,plan,trip,generated),[]);
+ const altered=generated.map((r,i)=>i===1?{...r,day:3,time:'10:00',memo:'schedule memo'}:r);
+ const from=stayFromSchedules(source,plan,trip,altered);
+ assert.equal(from.checkout,'2030-06-03');assert.equal(from.checkoutTime,'10:00');assert.equal(from.memo,source.memo);assert.equal(from.amount,100);
+ assert.deepEqual(stayScheduleChanges(source,plan,trip,altered),[{id:generated[1].id,patch:{day:2,time:'11:00'}}]);
+ assert.throws(()=>stayScheduleChanges(source,plan,trip,[altered[0],{...altered[1],timeFixed:true}]),/고정/);
+ assert.throws(()=>stayScheduleChanges(source,plan,trip,[{...generated[0],id:'legacy'}]),/중복/);
+ assert.throws(()=>stayFromSchedules(source,plan,trip,[generated[0]]),/먼저/);
+ assert.throws(()=>stayScheduleChanges(source,plan,trip,[{...generated[0],archived:true}]),/상태/);
+ assert.throws(()=>staySchedulePlan({...source,checkout:'2030-06-05'},plan,trip));
+});
