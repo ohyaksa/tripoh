@@ -18,7 +18,7 @@ try{
  export async function connect(){return {watch(cb){queueMicrotask(()=>cb({uid:'u'}));},session:async()=>me,groups:async()=>[{id:'g',name:'가상 그룹'}],list:async()=>[],
   travel:{listTrips:async()=>trip?[trip]:[],getTrip:async()=>({trip,plan,schedules,expenses:[]}),watchCore(){return ()=>{};},getTripAccess:async()=>trip,getRoute:async()=>plan,
    createTrip:async x=>save(x),updateTrip:async(t,x)=>save(x),
-   saveSchedule:async(t,x)=>{schedules.push({...x,id:'s',day:Number(x.day),budget:Number(x.budget)});return 's';}},
+   saveSchedule:async(t,x)=>{schedules.push({...x,id:'s'+(schedules.length+1),day:Number(x.day),budget:Number(x.budget)});return schedules.at(-1).id;}},
   extras:{load:async()=>({notices:[],checks:[],personal:[],cars:[]})}};}
  `;
  await page.route('**/*',async r=>{
@@ -81,5 +81,20 @@ try{
  await page.locator('.route-editor summary').first().click();await b('방문 추가').click();
  await b('저장').click();await page.waitForFunction(()=>window.current.plan.visits.length===2);
  assert.equal(await page.evaluate(()=>current.trip.id),'t');await width();
+ // Isolated single-zone fixture; retain the preceding multi-zone regression.
+ await page.evaluate(()=>{current.plan.destinations.splice(1);current.plan.visits.splice(1);current.plan.visits[0].end='2030-06-05';});
+ await add.click();
+ await field('day').fill('1');await field('time').fill('23:30');await b('60분').click();
+ await field('place').fill('단일 시간대 시험');await field('budget').fill('0');
+ await b('저장+다음').click();
+ await page.waitForFunction(()=>current.schedules.length===2);
+ await page.waitForFunction(()=>document.querySelector('.schedule-entry-form [name=place]')?.value==='');
+ assert.equal(await field('day').inputValue(),'2');
+ assert.equal(await field('time').inputValue(),'00:30');
+ await field('time').fill('01:00');await field('place').fill('추천 수정 시험');await field('budget').fill('0');
+ await b('저장').click();await page.waitForFunction(()=>current.schedules.length===3);
+ assert.equal(await page.evaluate(()=>current.schedules[2].time),'01:00');
+ assert.equal(await page.evaluate(()=>current.schedules[2].day),2);
+ assert.equal(await page.evaluate(()=>current.schedules.filter(s=>s.place==='추천 수정 시험').length),1);
  assert.deepEqual(errors,[]);console.log('PASS: T26 360px create with two cities, confirmed visit, schedule binding, repeat visit, retained trip ID');
 }catch(e){console.error((await page.locator('body').innerText()).slice(0,1200));throw e;}finally{await browser.close();}
