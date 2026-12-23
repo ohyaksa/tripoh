@@ -1,3 +1,4 @@
+import {dayDate} from './route-plan.mjs';
 import {mountRouteEditor,mountScheduleLink} from './route-editor.mjs';
 import {label as routeLabel,routeText,assertLink,emptyPlan} from './route-plan.mjs';
 import {localRows,zoneAt,renderConnections,routeFocus,wallTime,instants} from './route-time.mjs';
@@ -48,7 +49,7 @@ export function safeNextSchedule(v,maxDay,trip,plan){
  const candidate=suggestNextSchedule({...v,moveMinutes:v.manualMins},maxDay);
  if(zones.size!==1||!candidate.time)return fallback;
  try{
- const zone=[...zones][0],start=instants(tripDay(trip.start,Number(v.day)),v.time,zone),end=instants(tripDay(trip.start,candidate.day),candidate.time,zone);
+ const zone=[...zones][0],start=instants(dayDate(trip,Number(v.day)),v.time,zone),end=instants(dayDate(trip,candidate.day),candidate.time,zone);
  const minutes=[v.durationMinutes,v.bufferMinutes,v.manualMins].reduce((a,b)=>a+Number(b||0),0);
  if(start.length===1&&end.length===1&&end[0]-start[0]===minutes*60000)return candidate;
  }catch{}
