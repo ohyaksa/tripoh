@@ -69,7 +69,7 @@ try{
  await page.locator('.schedule-entry-header').evaluate(el=>window.scrollTo(0,el.getBoundingClientRect().top+window.scrollY+120));
  await page.waitForFunction(()=>Math.abs(document.querySelector('.schedule-entry-header').getBoundingClientRect().top)<=2);
  await page.locator('[data-scroll-probe]').evaluate(el=>el.remove());
- await b('저장+다음').click();
+ await page.locator('details').filter({hasText:'다음 일정까지 이동거리·시간'}).locator('summary').click();await field('manualMins').fill('30');await b('저장+다음').click();
  await page.waitForFunction(()=>window.current.schedules.length===1);
  await page.waitForFunction(()=>document.querySelector('.schedule-entry-form [name=place]')?.value==='');
  assert.equal(await field('time').inputValue(),'');
