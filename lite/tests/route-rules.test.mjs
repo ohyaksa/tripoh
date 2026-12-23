@@ -1,3 +1,4 @@
+import {newWaypoint} from '../src/segment-waypoints.mjs';
 import {initializeTestEnvironment,assertFails,assertSucceeds} from '@firebase/rules-unit-testing';
 import * as db from 'firebase/firestore';
 import {readFile} from 'node:fs/promises';
@@ -290,6 +291,27 @@ try{
   const c=await store.getTrip(t);assert.equal(c.schedules.length,1);
   await store.updateTrip(t,{...c.trip,plan:c.plan,end:'2027-06-09'},c.trip);
   assert.equal((await store.getTrip(t)).trip.end,'2027-06-09');
+ });
+ await test('DEV15 waypoint independent storage, role boundaries, order, schema11 and restore',async()=>{
+  const t=await create(),a=await store.getTrip(t);
+  const sid=await store.saveSchedule(t,sc,null,a.trip),b=await store.getTrip(t);
+  const points=[{...newWaypoint('w1','v0'),name:'가상 경유',memo:'WAYPOINT-PRIVATE',scheduleId:sid},{...newWaypoint('w2','v0'),name:'가상 방문',kind:'visit',date:'2027-06-02',time:'12:00',durationMinutes:30}];
+  await store.updateTrip(t,{...b.trip,plan:b.plan,waypoints:points},b.trip);
+  const c=await store.getTrip(t);assert.equal(c.waypoints.length,2);assert.ok(!JSON.stringify(c.waypoints).includes('WAYPOINT-PRIVATE'));
+  const editor=await store.getWaypointEditor(c.trip,c.plan);assert.deepEqual(editor.rows,points);
+  const m=createTravelStore({...opts,f:member,session:async()=>({role:'member',memberId:'f'.repeat(48),uid:'route-member'})});
+  assert.equal((await m.getTrip(t)).waypoints[0].name,points[0].name);
+  assert.equal((await m.getOfflineTrip(t)).waypoints,undefined);
+  for(const who of [member,guest,auth('other-user')])await assertFails(getDoc(doc(who,'trips',t,'segmentWaypointNotes','w1')));
+  await assertFails(getDoc(doc(guest,'trips',t,'segmentWaypoints','w1')));
+  await assertFails(updateDoc(doc(member,'trips',t,'segmentWaypoints','w1'),{name:'bad'}));
+  await store.updateTrip(t,{...c.trip,plan:c.plan,waypoints:[points[1],points[0]]},c.trip);
+  const d=await store.getTrip(t);assert.deepEqual(d.waypoints.map(w=>w.id),['w2','w1']);
+  const archive=await createBackupStore(opts).exportTrip(t,{full:true});assert.equal(archive.schema,11);assert.equal(archive.routeSchema,6);validateArchive(archive);
+  const target=crypto.randomUUID();await createFullRestoreStore(opts).restore(archive,groupId,target,'RESTORE_NEW_TRIP');
+  const copy=await store.getTrip(target);assert.deepEqual(copy.waypoints,d.waypoints);
+  assert.equal((await store.getWaypointEditor(copy.trip,copy.plan)).rows[1].memo,'WAYPOINT-PRIVATE');
+  assert.equal((await store.getTrip(t)).schedules[0].id,sid);
  });
 }finally{await env.cleanup();}
 

@@ -221,7 +221,7 @@ service cloud.firestore {
   }
   // A route index changes atomically with its children. No hard deletes or ID recycling.
   function validRouteIndex(r) {
-   return r is map && r.keys().hasOnly(['revision','destinations','visits','cover','services','serviceSummaries','bookingSummaries'])
+   return r is map && r.keys().hasOnly(['revision','destinations','visits','cover','services','serviceSummaries','bookingSummaries','waypoints'])
     && (!r.keys().hasAny(['cover']) || (r.cover is map && r.cover.keys().hasOnly(['scheduleId','slot']) && idOk(r.cover.scheduleId) && r.cover.slot in ['1','2','3','4','5']))
     && r.revision is int && r.revision>=1 && r.revision<9007199254740991
     && r.destinations is list && r.destinations.size()>=1 && r.destinations.size()<=128
@@ -229,6 +229,7 @@ service cloud.firestore {
     && (!r.keys().hasAny(['services']) || (r.services is list && r.services.size()<=300 && r.services.toSet().size()==r.services.size()))
     && (!r.keys().hasAny(['serviceSummaries']) || (r.serviceSummaries is list && r.serviceSummaries.size()<=300 && r.serviceSummaries.toSet().size()==r.serviceSummaries.size() && r.get('services',[]).hasAll(r.serviceSummaries)))
     && (!r.keys().hasAny(['bookingSummaries']) || (r.bookingSummaries is list && r.bookingSummaries.size()<=300 && r.bookingSummaries.toSet().size()==r.bookingSummaries.size() && r.get('services',[]).hasAll(r.bookingSummaries)))
+    && (!r.keys().hasAny(['waypoints']) || (r.waypoints is list && r.waypoints.size()<=200 && r.waypoints.toSet().size()==r.waypoints.size()))
     && r.destinations.toSet().size()==r.destinations.size() && r.visits.toSet().size()==r.visits.size();
   }
   function validRouteRoot(d) {
@@ -246,6 +247,8 @@ service cloud.firestore {
        && d.route.visits.hasAll(o.get('route',{}).get('visits',[]))
        && d.route.get('services',[]).hasAll(o.get('route',{}).get('services',[]))
        && (!o.get('route',{}).keys().hasAny(['serviceSummaries']) || d.route.keys().hasAny(['serviceSummaries']))
+       && d.route.get('waypoints',[]).hasAll(o.get('route',{}).get('waypoints',[]))
+       && (!o.get('route',{}).keys().hasAny(['waypoints']) || d.route.keys().hasAny(['waypoints']))
        && (!o.get('route',{}).keys().hasAny(['bookingSummaries']) || d.route.keys().hasAny(['bookingSummaries'])))));
   }
   function destPath(t,k) { return /databases/$(database)/documents/trips/$(t)/destinations/$(k); }
@@ -883,6 +886,29 @@ service cloud.firestore {
      && (!(resource.data.keys().hasAny(['segmentType','dateLocked']) || request.resource.data.keys().hasAny(['segmentType','dateLocked'])) || request.resource.data.state==resource.data.state)
      && (resource.data.get('dateLocked',false)==false || (request.resource.data.start==resource.data.start && request.resource.data.end==resource.data.end))
      && visitShape(tripId,key,request.resource.data);
+   }
+   function waypointPath(t,k) { return /databases/$(database)/documents/trips/$(t)/segmentWaypoints/$(k); }
+   function waypointShape(t,k,d) {
+    let p=routeParent(t);
+    let v=getAfter(visitPath(t,d.segmentId)).data;
+    return idOk(k) && k in p.route.get('waypoints',[]) && d.keys().hasOnly(['segmentId','name','kind','address','lat','lng','date','time','durationMinutes','scheduleId','archived'])
+     && idOk(d.segmentId) && d.segmentId in p.route.visits && d.archived is bool && (d.archived || !v.archived)
+     && textOk(d.name,160) && d.name.size()>0 && d.kind in ['pass','visit'] && textOk(d.address,300)
+     && ((d.lat==null && d.lng==null) || (d.lat is number && d.lng is number && d.lat>=-90 && d.lat<=90 && d.lng>=-180 && d.lng<=180))
+     && (d.date==null || (dateOk(d.date) && d.date>=p.start && d.date<=p.end && (d.archived || ((v.start==null || d.date>=v.start) && (v.end==null || d.date<=v.end)))))
+     && (d.time==null || (d.date!=null && summaryTime(d.time)))
+     && (d.durationMinutes==null || (d.durationMinutes is int && d.durationMinutes>=0 && d.durationMinutes<=1440))
+     && (d.scheduleId==null || (idOk(d.scheduleId) && existsAfter(schedulePath(t,d.scheduleId))));
+   }
+   match /segmentWaypoints/{key} {
+    allow get,list: if master() || (tripAccess(tripId) && !get(tripPath(tripId)).data.get('archived',false));
+    allow create: if master() && routeEdit(tripId) && waypointShape(tripId,key,request.resource.data);
+    allow update: if master() && exists(tripPath(tripId)) && routeEdit(tripId) && request.resource.data.segmentId==resource.data.segmentId && waypointShape(tripId,key,request.resource.data);
+   }
+   match /segmentWaypointNotes/{key} {
+    allow get,list: if master();
+    allow create,update: if master() && routeEdit(tripId) && key in routeParent(tripId).route.get('waypoints',[]) && existsAfter(waypointPath(tripId,key))
+     && request.resource.data.keys().hasOnly(['memo']) && textOk(request.resource.data.memo,2000);
    }
    // Private master-owned planning data. Never exposed by tripAccess or guest sharing.
    function serviceShape(t,k,d) {

@@ -84,7 +84,9 @@ export function planFullRestore(archive,{targetTripId,groupId,memberIds=[]}={}){
   }else if(archive.schema>=7&&k==='segmentServices'&&len===2){v=d;rank=0;
   }else if(archive.schema>=8&&k==='segmentServiceSummaries'&&len===2){v=d;rank=1;
   }else if(archive.schema>=9&&k==='segmentBookingSummaries'&&len===2){v=d;rank=1;
-  }else if(archive.schema===10&&k==='segmentExpenseLinks'&&len===2){v=d;rank=3;
+  }else if((archive.schema===10||archive.schema===11&&archive.routeSchema===10)&&k==='segmentExpenseLinks'&&len===2){v=d;rank=3;
+  }else if(archive.schema===11&&k==='segmentWaypoints'&&len===2){v=d;rank=2;
+  }else if(archive.schema===11&&k==='segmentWaypointNotes'&&len===2){v=d;rank=3;
   }else if(k==='schedules'&&len===2){v=withArchive(d,scheduleData(d));rank=1;}
   else if(k==='expenses'&&len===2){if(d.scheduleId&&!exists('schedules',d.scheduleId))throw Error('연결 일정 누락');v=withArchive(d,expenseData(d,person(d.authorMemberId)));rank=2;}
   else if(k==='guideNotes'&&len===2){if(!validGuideKey(p[1]))throw Error('상황 메모 항목 확인');v=guideNoteData(d);rank=1;}

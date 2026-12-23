@@ -1,3 +1,4 @@
+import {mountWaypointSummary} from './segment-waypoint-editor.mjs';
 import {foreignDisplay,formatAppliedRate} from './expense-fx.mjs';
 import {mountBookingSummaries} from './segment-booking-summary.mjs';
 import {mountServiceSummaries} from './segment-service-summary.mjs';
@@ -135,7 +136,7 @@ export function mountTravel(root,api,member,{status,isCurrent,onPanel=()=>{},onG
   const x=t??{groupId:groups[0]?.id,name:'',region:'',scope:'domestic',start:'',end:'',people:1,status:'계획중'};
   formFor(t?'여행 수정':'여행 등록',f=>{const header=add(f,'div');header.className='trip-input-header';const groupStatus=add(header,'div');groupStatus.className='trip-input-group-status';const g=field(groupStatus,'소속 그룹','groupId',x.groupId,groups.map(g=>({value:g.id,label:g.name})));if(t)g.disabled=true;field(groupStatus,'상태','status',displayStatus(x),['계획중','여행중','완료 대기중']);
    const titlePeople=add(header,'div');titlePeople.className='trip-input-title-people';field(titlePeople,'여행 제목','name',x.name);field(titlePeople,'인원','people',x.people,null,'number');const initialScope=['domestic','kr'].includes(x.scope)?'domestic':'overseas';const scope=field(header,'국내·해외','scope',initialScope,[{value:'domestic',label:'국내 여행'},{value:'overseas',label:'해외 여행'}]);const region=field(f,'지역 분류','region','',[{value:'',label:'지역 선택'}],'text',false);function fillRegions(preserve){region.replaceChildren();const blank=add(region,'option','지역 선택');blank.value='';for(const value of regionOptions(scope.value)){const o=add(region,'option',value);o.value=value;}if(preserve&&x.region&&!regionOptions(scope.value).includes(x.region)){const o=add(region,'option',x.region+' (기존 입력값)');o.value=x.region;}region.value=preserve?x.region||'':'';}fillRegions(true);const more=add(f,'details');add(more,'summary','국가·세부 여행지 (선택)');const country=field(more,'국가','country',x.country,null,'text',false);const area=field(more,'세부 여행지','area',x.area,null,'text',false);more.open=!!(x.country||x.area);let priorScope=scope.value;scope.onchange=()=>{if((country.value||area.value)&&!confirm('국내·해외 분류를 변경합니다. 국가·세부 여행지 입력값을 유지할까요? 취소하면 분류를 변경하지 않습니다.')){scope.value=priorScope;return;}priorScope=scope.value;fillRegions(scope.value===initialScope&&!!t);};const dates=add(f,'div');dates.className='input-grid';field(dates,'출발일','start',x.start,null,'date');field(dates,'종료일','end',x.end,null,'date');
-   const controller=mountRouteEditor(f,{trip:t,scope,...(store.getSegmentServices?{loadServices:(old,plan)=>store.getSegmentServices(old,plan)}:{}),load:async old=>{
+   const controller=mountRouteEditor(f,{trip:t,scope,...(store.getSegmentServices?{loadServices:(old,plan)=>store.getSegmentServices(old,plan)}:{}),...(store.getWaypointEditor?{loadWaypoints:(old,plan)=>store.getWaypointEditor(old,plan)}:{}),load:async old=>{
     const latest=await store.getTripAccess(old.id);
     if(!controller.initialized&&latest.routeWrite!==old.routeWrite)throw Error('최신 여행을 다시 열어 주세요.');
     controller.initialized=true;return store.getRoute(latest);
@@ -143,8 +144,8 @@ export function mountTravel(root,api,member,{status,isCurrent,onPanel=()=>{},onG
    add(f,'small','③ 상세 일정은 여행을 저장한 뒤 추가할 수 있습니다.');
    return controller;
   },
-   async(v,controller)=>{const plan=controller.value(v),services=controller.serviceValue(v,plan);
-   if(t)await store.updateTrip(t.id,{...v,plan,...(store.getSegmentServices?{services}:{}),groupId:t.groupId},t);else{selected=await store.createTrip({...v,plan,...(store.getSegmentServices?{services}:{})});filter.value='all';year.value='all';state.value='all';group.value='all';search.value='';}},{independent:true});
+   async(v,controller)=>{const plan=controller.value(v),services=controller.serviceValue(v,plan),waypoints=controller.waypointValue(v,plan);
+   if(t)await store.updateTrip(t.id,{...v,plan,...(store.getSegmentServices?{services}:{}),...(store.getWaypointEditor?{waypoints}:{}),groupId:t.groupId},t);else{selected=await store.createTrip({...v,plan,...(store.getSegmentServices?{services}:{}),...(store.getWaypointEditor?{waypoints}:{})});filter.value='all';year.value='all';state.value='all';group.value='all';search.value='';}},{independent:true});
  }
  async function archiveSchedule(t,s){if(changed)throw Error('변경 내용을 먼저 갱신하세요.');if(s.timeFixed||s.done)throw Error('시간 고정 또는 방문 완료를 먼저 해제하세요.');if(!confirm('일정을 보관할까요? 연결 지출·메뉴·사진 원본은 보존됩니다. 공개 자료는 별도로 갱신해야 합니다.'))return;await store.archiveRecord(t,s.id,'schedules',true,loaded.trip);await select(t);}
  function scheduleEditor(s,seed={}){
@@ -280,6 +281,7 @@ export function mountTravel(root,api,member,{status,isCurrent,onPanel=()=>{},onG
     add(route,'p',[routeLabel(d),type,v.start||'미정',v.end||'미정',dateStatus,d.zone,d.currency].filter(Boolean).join(' · '));
    }
    renderConnections(route,schedules);
+   mountWaypointSummary(hero,loaded.waypoints??[],loaded.plan,trip.scope);
    mountServiceSummaries(hero,loaded.serviceSummaries);
    mountBookingSummaries(hero,loaded.bookingSummaries);
    mountStayLinks(hero,loaded.trip);

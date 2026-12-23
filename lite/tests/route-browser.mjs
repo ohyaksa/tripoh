@@ -13,14 +13,14 @@ try{
  import {bookingSummaries,bookingViews} from './segment-booking-summary.mjs';
  import {serviceSummaries,summaryViews} from './segment-service-summary.mjs';
  const me={uid:'u',role:'master',memberId:'m',name:'시험'};
- let trip=null,plan=null,schedules=[],services=[],expenseLinks=[],expenses=[{id:'existing-e',stage:'여행중',cat:'숙박비',place:'기존 결제',amount:2000,scheduleId:'',memo:'',authorMemberId:'master'}];
+ let trip=null,plan=null,schedules=[],services=[],waypoints=[],expenseLinks=[],expenses=[{id:'existing-e',stage:'여행중',cat:'숙박비',place:'기존 결제',amount:2000,scheduleId:'',memo:'',authorMemberId:'master'}];
  const save=x=>{
-  const {plan:p,services:s,...fields}=x;plan=structuredClone(p);if(s)services=structuredClone(s);
+  const {plan:p,services:s,waypoints:w,...fields}=x;plan=structuredClone(p);if(s)services=structuredClone(s);if(w)waypoints=structuredClone(w);
   trip={...fields,id:'t',scheduleRevision:0,...(plan?.destinations.length?{route:{revision:1},routeWrite:1}:{})};
-  window.current={trip,plan,schedules,services,expenses,expenseLinks};return 't';
+  window.current={trip,plan,schedules,services,waypoints,expenses,expenseLinks};return 't';
  };
  export async function connect(){return {watch(cb){queueMicrotask(()=>cb({uid:'u'}));},session:async()=>me,groups:async()=>[{id:'g',name:'가상 그룹'}],list:async()=>[],
-  travel:{listTrips:async()=>trip?[trip]:[],getTrip:async()=>({trip,plan,schedules,expenses,bookingSummaries:plan?bookingViews(bookingSummaries(services),plan):[],serviceSummaries:plan?summaryViews(serviceSummaries(services),plan):[]}),watchCore(){return ()=>{};},getTripAccess:async()=>trip,getRoute:async()=>plan,getSegmentServices:async()=>services,
+  travel:{listTrips:async()=>trip?[trip]:[],getTrip:async()=>({trip,plan,schedules,expenses,waypoints:waypoints.map(({memo,...w})=>w),bookingSummaries:plan?bookingViews(bookingSummaries(services),plan):[],serviceSummaries:plan?summaryViews(serviceSummaries(services),plan):[]}),watchCore(){return ()=>{};},getTripAccess:async()=>trip,getRoute:async()=>plan,getSegmentServices:async()=>services,getWaypointEditor:async()=>({rows:waypoints,schedules}),
    createTrip:async x=>save(x),updateTrip:async(t,x)=>save(x),
    getSegmentExpenseLinks:async()=>expenseLinkView(expenseLinks,services,expenses),
    linkSegmentExpense:async(t,id,e)=>{expenseLinks.push({id:e,...expenseLinkDocument(expenseTarget(services,id))});return e;},
@@ -54,6 +54,7 @@ try{
  assert.match(await page.locator('.segment-card-info strong').first().innerText(),/체류$/);
  assert.equal(await page.getByLabel('방문 상태',{exact:true}).count(),0);
  await input('방문 시작').fill('2030-06-01');await input('방문 종료').fill('2030-06-02');await input('날짜 고정').selectOption('true');assert.equal(await input('방문 종료').isDisabled(),true);
+ const waypoint=page.locator('.segment-waypoint-editor').first();await waypoint.locator('summary').click();await waypoint.getByRole('button',{name:'경유지 추가',exact:true}).click();await waypoint.getByLabel('경유지 이름',{exact:true}).fill('가상 경유지');await waypoint.getByLabel('경유지 개인 메모 (마스터 전용)',{exact:true}).fill('PRIVATE-WAYPOINT');
  const service=page.locator('.segment-services').first();await service.locator('summary').first().click();
  await service.getByRole('button',{name:'예약 추가',exact:true}).click();
  await service.getByLabel('유형',{exact:true}).selectOption('stay');
@@ -71,6 +72,7 @@ try{
  assert.equal(await page.evaluate(()=>current.services.length),2);
  assert.equal(await page.evaluate(()=>current.services[1].reservationId),await page.evaluate(()=>current.services[0].id));
  await page.locator('.route-summary').waitFor();
+ await page.locator('.segment-waypoint-summary>summary').click();await page.locator('.segment-waypoint-summary').getByText(/가상 경유지/).waitFor();assert.ok(!(await page.locator('.segment-waypoint-summary').innerText()).includes('PRIVATE-WAYPOINT'));
  const lockedSummary=await page.locator('.route-summary > p').first().textContent();
  assert.match(lockedSummary,/체류.*날짜 고정/);assert.ok(!lockedSummary.includes('미정'));
  await page.locator('.service-summary-list>summary').click();await page.locator('.service-summary-list').getByText('가상 숙소',{exact:true}).waitFor();assert.ok(!(await page.locator('.service-summary-list').innerText()).includes('BOOK-TEST'));await page.locator('.booking-summary-list>summary').click();await page.locator('.booking-summary-list').getByText('예약번호 BOOK-TEST',{exact:true}).waitFor();assert.equal(await page.evaluate(()=>current.plan.destinations.length),2);
