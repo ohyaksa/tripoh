@@ -20,11 +20,6 @@ export function normalizeServices(records,plan,trip,currencies){
  if(!Array.isArray(records)||records.length>MAX_SEGMENT_SERVICES)throw Error('구간 서비스 수 확인');
  const visits=new Map(plan.visits.map(x=>[x.id,x])),ds=new Map(plan.destinations.map(x=>[x.id,x])),seen=new Set();
  const range=d=>{date(d);if(d<trip.start||d>trip.end)throw Error('전체 여행 기간 밖의 서비스');return d;};
- const moneyInput=r=>{
-  if(r.amount==null){if(r.currency&& !currencies.includes(r.currency))throw Error('통화 확인');return {...r,amount:0,currency:r.currency||currencies[0]};}
-  return r;
- };
- const moneyResult=(r,d)=>r.amount==null?{...d,amount:null,currency:r.currency||null}:d;
  const result=records.map(r=>{
   if(!plain(r)||!keys[r.kind]||!id(r.id)||seen.has(r.id)||!visits.has(r.segmentId)||typeof r.archived!=='boolean')throw Error('서비스 ID 또는 구간 확인');
   fields(r,keys[r.kind]);seen.add(r.id);
@@ -45,13 +40,13 @@ export function normalizeServices(records,plan,trip,currencies){
    return {...identity,...d,details};
   }
   if(r.kind==='stay'){
-   const {nights,nightlyAverage,...d}=stayDetails(moneyInput(r),currencies);range(d.checkin);range(d.checkout);
+   const {nights,nightlyAverage,...d}=stayDetails(r,currencies);range(d.checkin);range(d.checkout);
    if(r.includedInTransport!=null&&typeof r.includedInTransport!=='boolean')throw Error('운송요금 포함 여부 확인');
-   return {...identity,...moneyResult(r,d),checkinTime:time(r.checkinTime),checkoutTime:time(r.checkoutTime),includedInTransport:r.includedInTransport===true};
+   return {...identity,...d,checkinTime:time(r.checkinTime),checkoutTime:time(r.checkoutTime),includedInTransport:r.includedInTransport===true};
   }
-  const d=bookingDetails(moneyInput(r),currencies),cancelZone=text(r.cancelZone,80);
+  const d=bookingDetails(r,currencies),cancelZone=text(r.cancelZone,80);
   cancellationInstant(d,cancelZone||null);
-  return {...identity,...moneyResult(r,d),cancelZone};
+  return {...identity,...d,cancelZone};
  });
  validateServiceLinks([...visits.keys()],result);
  const indexed=new Map(result.map(r=>[r.id,r]));

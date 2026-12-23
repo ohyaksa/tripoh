@@ -88,6 +88,13 @@ export function createTravelStore({db,f,session,randomId}){
   requireFresh(await parent(trip.id),trip);
   return readServiceSummaries(trip.route.serviceSummaries,docs,plan);
  };
+ const loadBookingSummaries=async(trip,plan)=>{
+  if(!trip.route||!Object.hasOwn(trip.route,'bookingSummaries'))return [];
+  const docs=await list(col('trips',id(trip.id),'segmentBookingSummaries'));
+  requireFresh(await parent(trip.id),trip);
+  const {readBookingSummaries}=await import('./segment-booking-summary.mjs');
+  return readBookingSummaries(trip.route.bookingSummaries,docs,plan);
+ };
  const persistRoute=async(t,input,expected)=>{
   const user=await master(),root=doc('trips',id(t)),base=tripData(input);
   const next=checkedPlan(input.plan??emptyPlan(),base);
@@ -101,10 +108,17 @@ export function createTravelStore({db,f,session,randomId}){
   const summaries=serviceSummaries(services),beforeSummary=new Map(priorSummaries.map(r=>[r.id,r]));
   const summaryEdits=summaries.filter(r=>fingerprint(r)!==fingerprint(beforeSummary.get(r.id)));
   const afterSummary=new Set(summaries.map(r=>r.id)),summaryDeletes=priorSummaries.filter(r=>!afterSummary.has(r.id));
-  if(summaryEdits.length+summaryDeletes.length>8||new Set(edits.filter(e=>e.kind==='visits').map(e=>e.data.destinationId)).size+summaryEdits.length+summaryDeletes.length>12)throw Error('경로 및 교통·숙박 변경을 나누어 저장하세요.');
+  const {bookingSummaries,assertBookingProjection}=await import('./segment-booking-summary.mjs');
+  const priorBookings=expected?.route?.bookingSummaries?await loadBookingSummaries(expected,old):[];
+  if(expected?.route?.bookingSummaries)assertBookingProjection(expected.route.bookingSummaries,priorBookings,old,priorServices);
+  const bookings=bookingSummaries(services),beforeBooking=new Map(priorBookings.map(r=>[r.id,r]));
+  const bookingEdits=bookings.filter(r=>fingerprint(r)!==fingerprint(beforeBooking.get(r.id)));
+  const afterBooking=new Set(bookings.map(r=>r.id)),bookingDeletes=priorBookings.filter(r=>!afterBooking.has(r.id));
+  const derivedChanges=summaryEdits.length+summaryDeletes.length+bookingEdits.length+bookingDeletes.length;
+  if(derivedChanges>8||new Set(edits.filter(e=>e.kind==='visits').map(e=>e.data.destinationId)).size+derivedChanges>12)throw Error('경로 및 교통·숙박 변경을 나누어 저장하세요.');
   if(serviceEdits.length>8)throw Error('한 번에 서비스 8개까지 저장하세요.');
   if(!next.destinations.length&&!expected?.route)throw Error('여행지를 먼저 선택하세요.');
-  if(edits.length+serviceEdits.length+summaryEdits.length+summaryDeletes.length>450||new Set(edits.filter(e=>e.kind==='visits').map(e=>e.data.destinationId)).size>12)
+  if(edits.length+serviceEdits.length+derivedChanges>450||new Set(edits.filter(e=>e.kind==='visits').map(e=>e.data.destinationId)).size>12)
    throw Error('한 번에 변경하는 구간이 많습니다. 여행지 12곳 단위로 나누어 저장하세요.');
   if(expected){
    const rows=await list(col('trips',t,'schedules'));
@@ -116,7 +130,7 @@ export function createTravelStore({db,f,session,randomId}){
   }
   const route=routeIndex(next,(expected?.route?.revision??0)+1);
   if(expected?.route?.cover)route.cover=expected.route.cover;
-  if(services.length||expected?.route?.services){route.services=services.map(r=>r.id);route.serviceSummaries=summaries.map(r=>r.id);}
+  if(services.length||expected?.route?.services){route.services=services.map(r=>r.id);route.serviceSummaries=summaries.map(r=>r.id);route.bookingSummaries=bookings.map(r=>r.id);}
   return db.runTransaction(f,async tx=>{
    const snap=await tx.get(root),v=snap.data();
    if(expected){
@@ -131,6 +145,9 @@ export function createTravelStore({db,f,session,randomId}){
    const summaryRefs=[...summaryEdits,...summaryDeletes].map(r=>doc('trips',t,'segmentServiceSummaries',r.id));
    const summarySnapshots=await Promise.all(summaryRefs.map(r=>tx.get(r)));
    if(summarySnapshots.some((s,i)=>s.exists()!==beforeSummary.has([...summaryEdits,...summaryDeletes][i].id)))throw routeConflict();
+   const bookingChanges=[...bookingEdits,...bookingDeletes],bookingRefs=bookingChanges.map(r=>doc('trips',t,'segmentBookingSummaries',r.id));
+   const bookingSnapshots=await Promise.all(bookingRefs.map(r=>tx.get(r)));
+   if(bookingSnapshots.some((s,i)=>s.exists()!==beforeBooking.has(bookingChanges[i].id)))throw routeConflict();
    if((await master()).uid!==user.uid)throw Error('계정 변경');
    const data={...base,route,routeWrite:(v?.routeWrite??0)+1,scheduleRevision:v?.scheduleRevision??0};
    if(expected)tx.update(root,data);else tx.set(root,data);
@@ -138,6 +155,8 @@ export function createTravelStore({db,f,session,randomId}){
    for(let i=0;i<serviceRefs.length;i++)tx.set(serviceRefs[i],serviceDocument(serviceEdits[i]));
    for(let i=0;i<summaryEdits.length;i++){const {id:key,...row}=summaryEdits[i];tx.set(summaryRefs[i],row);}
    for(let i=0;i<summaryDeletes.length;i++)tx.delete(summaryRefs[summaryEdits.length+i]);
+   for(let i=0;i<bookingEdits.length;i++){const {id:key,...row}=bookingEdits[i];tx.set(bookingRefs[i],row);}
+   for(let i=0;i<bookingDeletes.length;i++)tx.delete(bookingRefs[bookingEdits.length+i]);
    return t;
   });
  };
@@ -210,7 +229,7 @@ export function createTravelStore({db,f,session,randomId}){
    });
   },
   async getOfflineTrip(t){const trip=await parent(t),plan=trip.route?await loadRoute(trip):null;return {trip,...(plan?{plan,...(trip.route.serviceSummaries?{serviceSummaries:summaryViews(await loadSummaries(trip,plan),plan)}:{})}:{}),schedules:await list(col('trips',t,'schedules'))};},
-  async getTrip(t){const trip=await parent(t);const [schedules,expenses,plan]=await Promise.all([list(col('trips',t,'schedules')),list(col('trips',t,'expenses')),trip.route?loadRoute(trip):null]);return {trip,schedules,expenses,...(plan?{plan,...(trip.route.serviceSummaries?{serviceSummaries:summaryViews(await loadSummaries(trip,plan),plan)}:{})}:{})};},
+  async getTrip(t){const trip=await parent(t);const [schedules,expenses,plan]=await Promise.all([list(col('trips',t,'schedules')),list(col('trips',t,'expenses')),trip.route?loadRoute(trip):null]);return {trip,schedules,expenses,...(plan?{plan,...(trip.route.serviceSummaries?{serviceSummaries:summaryViews(await loadSummaries(trip,plan),plan)}:{}),...(trip.route.bookingSummaries?{bookingSummaries:(await import('./segment-booking-summary.mjs')).bookingViews(await loadBookingSummaries(trip,plan),plan)}:{})}:{})};},
   async createTrip(input){await master();const t=randomId();if(input.plan?.destinations.length)return persistRoute(t,input,null);if(input.services?.length)throw Error('방문 구간 필요');await create(doc('trips',t),{...tripData(input),scheduleRevision:0});return t;},
   async updateTrip(t,input,expected){await master();
    if(expected?.route||input.plan?.destinations.length){

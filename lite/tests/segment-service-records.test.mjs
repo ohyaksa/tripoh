@@ -54,3 +54,27 @@ test('member offline summary has identical safe fields; guest/public links exclu
  assert.ok(!JSON.stringify(snapshot('member')).includes('PRIVATE'));assert.equal(snapshot('guest').payload.serviceSummaries,undefined);
  assert.ok(!Object.hasOwn(projectShare({trips:[trip],schedules:[],expenses:[],notices:[],serviceSummaries:values},'t'),'serviceSummaries'));
 });
+import {bookingSummaries,readBookingSummaries,assertBookingProjection,bookingViews} from '../src/segment-booking-summary.mjs';
+test('BOOK-01~10 optional online booking projection and strict private/offline separation',()=>{
+ const rows=normalize([{...booking,memo:'SECRET-MEMO'},transport,stay]);
+ const projected=bookingSummaries(rows);
+ assert.deepEqual(projected,[{id:'b',segmentId:'v',kind:'reservation',type:'transport',reference:'PRIVATE',amount:123.45,currency:'EUR'}]);
+ assertBookingProjection(['b'],projected,plan,rows);
+ assert.throws(()=>readBookingSummaries(['b'],[{...projected[0],memo:'SECRET'}],plan));
+ assert.throws(()=>assertBookingProjection(['b'],[{...projected[0],amount:0}],plan,rows));
+ const empty=normalize([{...booking,reference:'',amount:null,currency:null}]);
+ assert.equal(empty[0].amount,null);assert.deepEqual(bookingSummaries(empty),[]);
+ const refOnly=normalize([{...booking,amount:null,currency:null}]);
+ assert.equal(bookingSummaries(refOnly)[0].amount,null);
+ const zero=normalize([{...booking,reference:'',amount:0,currency:'EUR'}]);
+ assert.equal(bookingSummaries(zero)[0].amount,0);
+ assert.throws(()=>normalize([{...booking,amount:0,currency:null}]));
+ assert.equal(bookingSummaries(normalize([{...booking,archived:true}])).length,0);
+ const views=bookingViews(projected,plan);
+ const data={trip:{...trip,routeRevision:1},schedules:[],notices:[],photos:[],notes:[],bookingSummaries:views};
+ for(const kind of ['member','guest']){
+  const snapshot=buildSnapshot({authorizedAt:100,now:100,serverAuthorized:true,guestAccepted:true,data,scope:{kind,projectId:'demo',localId:'mock',tripId:'t'}});
+  assert.ok(!JSON.stringify(snapshot).includes('PRIVATE'));assert.ok(!Object.hasOwn(snapshot.payload,'bookingSummaries'));
+ }
+ assert.ok(!Object.hasOwn(projectShare({trips:[trip],schedules:[],expenses:[],notices:[],bookingSummaries:views},'t'),'bookingSummaries'));
+});

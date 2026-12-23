@@ -1,3 +1,4 @@
+import {mountBookingSummaries} from './segment-booking-summary.mjs';
 import {mountServiceSummaries} from './segment-service-summary.mjs';
 import {dayDate} from './route-plan.mjs';
 import {mountRouteEditor,mountScheduleLink} from './route-editor.mjs';
@@ -210,6 +211,7 @@ export function mountTravel(root,api,member,{status,isCurrent,onPanel=()=>{},onG
    }
    renderConnections(route,schedules);
    mountServiceSummaries(hero,loaded.serviceSummaries);
+   mountBookingSummaries(hero,loaded.bookingSummaries);
    if(master&&store.setRouteCover&&api.media&&trip.status!=='여행완료'){
     const chooser=add(route,'details');add(chooser,'summary','대표 사진 선택');
     const options=add(chooser,'select');options.setAttribute('aria-label','사진이 있는 일정');

@@ -127,6 +127,15 @@ try{
   for(const user of [member,guest])for(const key of [booking.id,hotel.id,transport.id])await assertFails(getDoc(doc(user,'trips',t,'segmentServices',key)));
   const m=createTravelStore({...opts,f:member,session:async()=>({role:'member',memberId:'f'.repeat(48),uid:'route-member'})});
   const visible=await m.getTrip(t);assert.equal(visible.serviceSummaries.length,2);assert.ok(!JSON.stringify(visible.serviceSummaries).includes('PRIVATE'));
+  const offline=await m.getOfflineTrip(t);assert.equal(offline.bookingSummaries,undefined);assert.ok(!JSON.stringify(offline).includes('PRIVATE-TEST'));
+  assert.equal(visible.bookingSummaries.length,2);assert.equal(visible.bookingSummaries[0].reference,'PRIVATE-TEST');assert.equal(visible.bookingSummaries[0].amount,125.5);
+  assert.ok(!JSON.stringify(visible.bookingSummaries).includes('PRIVATE-MEMO'));assert.ok(!JSON.stringify(visible.bookingSummaries).includes('partial'));
+  const bookingRef=doc(member,'trips',t,'segmentBookingSummaries',booking.id);
+  const bookingDoc=await assertSucceeds(getDoc(bookingRef));assert.equal(bookingDoc.data().reference,'PRIVATE-TEST');
+  await assertFails(updateDoc(bookingRef,{amount:0}));
+  for(const user of [guest,auth('other-user')])await assertFails(getDoc(doc(user,'trips',t,'segmentBookingSummaries',booking.id)));
+  const privateBad=writeBatch(f);privateBad.update(ref(t),{route:{...a.trip.route,revision:a.trip.route.revision+1},routeWrite:a.trip.routeWrite+1});
+  privateBad.update(ref(t,'segmentBookingSummaries',booking.id),{memo:'PRIVATE-MEMO'});await assertFails(privateBad.commit());
   const memberRef=doc(member,'trips',t,'segmentServiceSummaries',hotel.id);
   const readable=await assertSucceeds(getDoc(memberRef));assert.equal(readable.data().name,'가상 숙소');
   assert.deepEqual(Object.keys(readable.data()).sort(),['checkin','checkinTime','checkout','checkoutTime','kind','name','segmentId','type']);
@@ -143,13 +152,15 @@ try{
   assert.equal(after[1].archived,true);assert.equal(after[0].payment,'partial');
   assert.equal((await m.getTrip(t)).serviceSummaries.length,1);assert.equal((await getDoc(memberRef)).exists(),false);
   const archive=await createBackupStore(opts).exportTrip(t,{full:true});
-  assert.equal(archive.schema,8);validateArchive(archive);
-  const old=structuredClone(archive);old.schema=7;delete old.records.find(r=>r.path.length===2).data.route.serviceSummaries;old.records=old.records.filter(r=>r.path[2]!=='segmentServiceSummaries');old.recordCount=old.records.length;validateArchive(old);
+  assert.equal(archive.schema,9);validateArchive(archive);
+  assert.equal((await m.getTrip(t)).bookingSummaries.length,1);
+  const v8=structuredClone(archive);v8.schema=8;delete v8.records.find(r=>r.path.length===2).data.route.bookingSummaries;v8.records=v8.records.filter(r=>r.path[2]!=='segmentBookingSummaries');v8.recordCount=v8.records.length;validateArchive(v8);
+  const old=structuredClone(v8);old.schema=7;delete old.records.find(r=>r.path.length===2).data.route.serviceSummaries;old.records=old.records.filter(r=>r.path[2]!=='segmentServiceSummaries');old.recordCount=old.records.length;validateArchive(old);
   const leak=structuredClone(archive);leak.records.find(r=>r.path[2]==='segmentServiceSummaries').data.memo='secret';assert.throws(()=>validateArchive(leak));
   const lost=structuredClone(archive);lost.records=lost.records.filter(r=>r.path[3]!==booking.id);lost.recordCount=lost.records.length;
   assert.throws(()=>validateArchive(lost));
   const target=crypto.randomUUID();await createFullRestoreStore(opts).restore(archive,groupId,target,'RESTORE_NEW_TRIP');
-  const restored=await store.getTrip(target);assert.deepEqual(await store.getSegmentServices(restored.trip,restored.plan),after);assert.deepEqual(restored.serviceSummaries,saved.serviceSummaries);
+  const restored=await store.getTrip(target);assert.deepEqual(await store.getSegmentServices(restored.trip,restored.plan),after);assert.deepEqual(restored.serviceSummaries,saved.serviceSummaries);assert.deepEqual(restored.bookingSummaries,saved.bookingSummaries);
  });
 }finally{await env.cleanup();}
 

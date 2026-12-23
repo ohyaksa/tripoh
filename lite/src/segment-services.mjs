@@ -43,7 +43,9 @@ export function localEndpoint(value){
  return {destinationId:value.destinationId,date:date(value.date),time:clock(value.time)};
 }
 export function reservationAmount(amount,currency,allowedCurrencies){
- if(typeof amount!=='number'||!Number.isFinite(amount)||amount<0||!Array.isArray(allowedCurrencies)||!allowedCurrencies.includes(currency))throw Error('예약 금액 또는 통화 확인');
+ if(!Array.isArray(allowedCurrencies))throw Error('지원 통화 확인');
+ if(amount==null){if(currency!=null&&currency!==''&&!allowedCurrencies.includes(currency))throw Error('예약 통화 확인');return {amount:null,currency:currency||null};}
+ if(typeof amount!=='number'||!Number.isFinite(amount)||amount<0||!allowedCurrencies.includes(currency))throw Error('예약 금액 또는 통화 확인');
  return {amount,currency};
 }
 
@@ -65,7 +67,7 @@ export function stayDetails(value,allowedCurrencies){
  if(!value||typeof value!=='object'||Array.isArray(value))throw Error('숙박 정보 확인');
  const {type,name,checkin,checkout,people,rooms,amount,currency}=value;
  const period=stayPeriod(checkin,checkout),money=reservationAmount(amount,currency,allowedCurrencies);
- return {type:stayType(type),name:optionalText(name,200),...period,people:positiveInt(people),rooms:positiveInt(rooms),...money,nightlyAverage:period.nights?amount/period.nights:null,address:optionalText(value.address),phone:optionalText(value.phone,100),room:optionalText(value.room,200),breakfast:optionalFlag(value.breakfast),parking:optionalFlag(value.parking),reservationId:optionalId(value.reservationId),mapUrl:optionalUrl(value.mapUrl),memo:optionalText(value.memo)};
+ return {type:stayType(type),name:optionalText(name,200),...period,people:positiveInt(people),rooms:positiveInt(rooms),...money,nightlyAverage:period.nights&&money.amount!==null?money.amount/period.nights:null,address:optionalText(value.address),phone:optionalText(value.phone,100),room:optionalText(value.room,200),breakfast:optionalFlag(value.breakfast),parking:optionalFlag(value.parking),reservationId:optionalId(value.reservationId),mapUrl:optionalUrl(value.mapUrl),memo:optionalText(value.memo)};
 }
 export function bookingDetails(value,allowedCurrencies){
  const status=reservationStatus({type:value?.type,state:value?.state,payment:value?.payment});

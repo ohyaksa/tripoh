@@ -54,3 +54,11 @@ test('transport details preserve endpoints and calculate elapsed minutes',()=>{
  const r=transportDetails(v,[{id:'s',zone:'Asia/Seoul'},{id:'r',zone:'Europe/Rome'}]);
  assert.equal(r.minutes,780);assert.equal(r.reservationId,'b');assert.deepEqual(r.departure,v.departure);
 });
+
+test('optional reservation and lodging money distinguishes blank and zero',()=>{
+ assert.deepEqual(reservationAmount(null,null,['EUR']),{amount:null,currency:null});
+ assert.deepEqual(reservationAmount(0,'EUR',['EUR']),{amount:0,currency:'EUR'});
+ assert.throws(()=>reservationAmount(0,null,['EUR']));
+ assert.throws(()=>reservationAmount(Infinity,'EUR',['EUR']));
+ assert.equal(stayDetails({type:'hotel',checkin:'2030-06-01',checkout:'2030-06-03',people:1,rooms:1,amount:null,currency:null},['EUR']).nightlyAverage,null);
+});

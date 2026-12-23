@@ -58,7 +58,7 @@ export function mountSegmentServices(parent,{visit,plan,records,originalIds}){
     select(item,'결제 상태',r.payment,pairs(PAYMENT_STATES),v=>{r.payment=v;});
     for(const [k,title,t] of [['vendor','예약 업체'],['reference','예약 번호'],['url','예약 URL'],['cancelDate','취소 기한 날짜','date'],['cancelTime','취소 기한 시간','time'],['cancelZone','취소 기한 시간대 (IANA)']])field(item,title,r,k,t);
    }
-   if(r.kind!=='transport'){field(item,'원래 금액',r,'amount','number');select(item,'통화',r.currency,[['','선택'],...currencies.map(c=>[c,c])],v=>{r.currency=v;});}
+   if(r.kind!=='transport'){add(item,'small','예약번호와 금액은 선택 입력 · 금액을 입력하면 통화가 필요합니다.');field(item,'원래 금액',r,'amount','number');select(item,'통화',r.currency,[['','선택'],...currencies.map(c=>[c,c])],v=>{r.currency=v;});}
    if(r.kind!=='reservation'){
     const bs=own().filter(b=>b.kind==='reservation'&&(!b.archived||b.id===r.reservationId));
     select(item,'연결 예약',r.reservationId,[['','연결 안 함'],...bs.map(b=>[b.id,(b.vendor||labels[b.type])+' · '+labels[b.type]])],v=>{r.reservationId=v||null;});

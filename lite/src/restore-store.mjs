@@ -82,7 +82,8 @@ export function planFullRestore(archive,{targetTripId,groupId,memberIds=[]}={}){
   }else if(archive.schema>=6&&k==='visits'&&len===2){
    const {id,order,...row}=visitData({...d,id:p[1],order:root.route.visits.indexOf(p[1])},root);v=row;rank=-1;
   }else if(archive.schema>=7&&k==='segmentServices'&&len===2){v=d;rank=0;
-  }else if(archive.schema===8&&k==='segmentServiceSummaries'&&len===2){v=d;rank=1;
+  }else if(archive.schema>=8&&k==='segmentServiceSummaries'&&len===2){v=d;rank=1;
+  }else if(archive.schema===9&&k==='segmentBookingSummaries'&&len===2){v=d;rank=1;
   }else if(k==='schedules'&&len===2){v=withArchive(d,scheduleData(d));rank=1;}
   else if(k==='expenses'&&len===2){if(d.scheduleId&&!exists('schedules',d.scheduleId))throw Error('연결 일정 누락');v=withArchive(d,expenseData(d,person(d.authorMemberId)));rank=2;}
   else if(k==='guideNotes'&&len===2){if(!validGuideKey(p[1]))throw Error('상황 메모 항목 확인');v=guideNoteData(d);rank=1;}
