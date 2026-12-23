@@ -102,12 +102,14 @@ try{
  await dayFilter.selectOption('2');
  await segmentFilter.selectOption('unlinked');
  assert.equal(await page.locator('.schedule-card').count(),0);
+ assert.equal(await page.locator('.unified-map').getAttribute('data-schedule-count'),'0');
  await segmentFilter.selectOption('all');
  assert.ok(await page.locator('.schedule-card').count()>0);
  const linked=await page.evaluate(()=>current.schedules.find(s=>s.day===2)?.visitId);
  assert.ok(linked,'day 2 schedule must retain its visit link');
  await segmentFilter.selectOption(linked);
  assert.ok(await page.locator('.schedule-card').count()>0);
+ assert.equal(Number(await page.locator('.unified-map').getAttribute('data-schedule-count')),await page.locator('.schedule-card').count());
  assert.equal(await page.locator('.schedule-card').count(),await page.evaluate(id=>current.schedules.filter(s=>s.day===2&&s.visitId===id).length,linked));
  await segmentFilter.selectOption('all');
  await toolbar.evaluate(el=>{const spacer=document.createElement('div');spacer.style.height='1000px';spacer.dataset.toolbarProbe='true';el.after(spacer);window.scrollTo(0,el.getBoundingClientRect().top+window.scrollY+100);});
