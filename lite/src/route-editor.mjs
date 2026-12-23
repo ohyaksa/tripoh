@@ -77,7 +77,7 @@ export function mountRouteEditor(form,{trip,scope,load}){
   }
   for(const [i,v] of plan.visits.entries()){
    const d=plan.destinations.find(x=>x.id===v.destinationId),row=add(path,'article');row.className='segment-legacy-card';
-   add(row,'strong',(i+1)+'. '+label(d)+(v.archived?' · 보관':''));const summary=add(row,'small',segmentDateSummary(v.start,v.end));summary.className='segment-date-summary';
+   const cardHead=add(row,'div');cardHead.className='segment-card-head';const photo=add(cardHead,'div');mountCover(photo,{schema:1,destinations:[{...d,archived:false}],visits:[]});const info=add(cardHead,'div');info.className='segment-card-info';add(info,'strong',(i+1)+'. '+label(d)+(v.archived?' · 보관':''));const summary=add(info,'small',segmentDateSummary(v.start,v.end));summary.className='segment-date-summary';
    if(!v.archived){
     const state=field(row,'방문 상태','select');for(const pair of [['undecided','미정'],['planned','예정'],['confirmed','확정']])option(state,...pair);
     state.value=v.state;state.onchange=()=>{v.state=state.value;};
