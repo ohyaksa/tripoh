@@ -104,6 +104,15 @@ try{
  assert.equal(await page.locator('.schedule-card').count(),0);
  await segmentFilter.selectOption('all');
  assert.ok(await page.locator('.schedule-card').count()>0);
+ const linked=await page.evaluate(()=>current.schedules.find(s=>s.day===2)?.visitId);
+ assert.ok(linked,'day 2 schedule must retain its visit link');
+ await segmentFilter.selectOption(linked);
+ assert.ok(await page.locator('.schedule-card').count()>0);
+ assert.equal(await page.locator('.schedule-card').count(),await page.evaluate(id=>current.schedules.filter(s=>s.day===2&&s.visitId===id).length,linked));
+ await segmentFilter.selectOption('all');
+ await toolbar.evaluate(el=>{const spacer=document.createElement('div');spacer.style.height='1000px';spacer.dataset.toolbarProbe='true';el.after(spacer);window.scrollTo(0,el.getBoundingClientRect().top+window.scrollY+100);});
+ await page.waitForFunction(()=>Math.abs(document.querySelector('.day-toolbar').getBoundingClientRect().top)<=2);
+ await page.locator('[data-toolbar-probe]').evaluate(el=>el.remove());
  await b('이전 날짜').click();assert.equal(await dayFilter.inputValue(),'1');
  await b('다음 날짜').click();assert.equal(await dayFilter.inputValue(),'2');
  await b('상세 목록').click();assert.ok(await page.locator('.schedule-more[open]').count()>0);
