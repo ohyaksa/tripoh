@@ -1,3 +1,4 @@
+import {serviceSummaries,readServiceSummaries,assertSummaryProjection,summaryViews} from './segment-service-summary.mjs';
 import {normalizeServices,serviceDelta,serviceDocument,readServiceDocuments} from './segment-service-records.mjs';
 import {currencies} from './route-plan.mjs';
 import {arrivalFields,assertLink,hydratePlan,emptyPlan,checkedPlan,linkFields,expenseVersion,routeDelta,routeIndex,versionPatch,requireFresh,routeConflict} from './route-plan.mjs';
@@ -81,6 +82,12 @@ export function createTravelStore({db,f,session,randomId}){
   requireFresh(await parent(trip.id),trip);
   return readServiceDocuments(trip.route.services??[],docs,plan,trip,currencies);
  };
+ const loadSummaries=async(trip,plan)=>{
+  if(!trip.route||!Object.hasOwn(trip.route,'serviceSummaries'))return [];
+  const docs=await list(col('trips',id(trip.id),'segmentServiceSummaries'));
+  requireFresh(await parent(trip.id),trip);
+  return readServiceSummaries(trip.route.serviceSummaries,docs,plan);
+ };
  const persistRoute=async(t,input,expected)=>{
   const user=await master(),root=doc('trips',id(t)),base=tripData(input);
   const next=checkedPlan(input.plan??emptyPlan(),base);
@@ -89,9 +96,15 @@ export function createTravelStore({db,f,session,randomId}){
   const priorServices=expected?.route?.services?await loadServices(expected,old):[];
   const services=normalizeServices(input.services??priorServices,next,base,currencies);
   const serviceEdits=serviceDelta(priorServices,services);
+  const priorSummaries=expected?.route?.serviceSummaries?await loadSummaries(expected,old):[];
+  if(expected?.route?.serviceSummaries)assertSummaryProjection(expected.route.serviceSummaries,priorSummaries,old,priorServices);
+  const summaries=serviceSummaries(services),beforeSummary=new Map(priorSummaries.map(r=>[r.id,r]));
+  const summaryEdits=summaries.filter(r=>fingerprint(r)!==fingerprint(beforeSummary.get(r.id)));
+  const afterSummary=new Set(summaries.map(r=>r.id)),summaryDeletes=priorSummaries.filter(r=>!afterSummary.has(r.id));
+  if(summaryEdits.length+summaryDeletes.length>8||new Set(edits.filter(e=>e.kind==='visits').map(e=>e.data.destinationId)).size+summaryEdits.length+summaryDeletes.length>12)throw Error('경로 및 교통·숙박 변경을 나누어 저장하세요.');
   if(serviceEdits.length>8)throw Error('한 번에 서비스 8개까지 저장하세요.');
   if(!next.destinations.length&&!expected?.route)throw Error('여행지를 먼저 선택하세요.');
-  if(edits.length+serviceEdits.length>450||new Set(edits.filter(e=>e.kind==='visits').map(e=>e.data.destinationId)).size>12)
+  if(edits.length+serviceEdits.length+summaryEdits.length+summaryDeletes.length>450||new Set(edits.filter(e=>e.kind==='visits').map(e=>e.data.destinationId)).size>12)
    throw Error('한 번에 변경하는 구간이 많습니다. 여행지 12곳 단위로 나누어 저장하세요.');
   if(expected){
    const rows=await list(col('trips',t,'schedules'));
@@ -103,7 +116,7 @@ export function createTravelStore({db,f,session,randomId}){
   }
   const route=routeIndex(next,(expected?.route?.revision??0)+1);
   if(expected?.route?.cover)route.cover=expected.route.cover;
-  if(services.length||expected?.route?.services)route.services=services.map(r=>r.id);
+  if(services.length||expected?.route?.services){route.services=services.map(r=>r.id);route.serviceSummaries=summaries.map(r=>r.id);}
   return db.runTransaction(f,async tx=>{
    const snap=await tx.get(root),v=snap.data();
    if(expected){
@@ -115,11 +128,16 @@ export function createTravelStore({db,f,session,randomId}){
    const serviceRefs=serviceEdits.map(r=>doc('trips',t,'segmentServices',r.id));
    const serviceSnapshots=await Promise.all(serviceRefs.map(r=>tx.get(r)));
    if(serviceSnapshots.some((s,i)=>s.exists()!==priorServices.some(r=>r.id===serviceEdits[i].id)))throw routeConflict();
+   const summaryRefs=[...summaryEdits,...summaryDeletes].map(r=>doc('trips',t,'segmentServiceSummaries',r.id));
+   const summarySnapshots=await Promise.all(summaryRefs.map(r=>tx.get(r)));
+   if(summarySnapshots.some((s,i)=>s.exists()!==beforeSummary.has([...summaryEdits,...summaryDeletes][i].id)))throw routeConflict();
    if((await master()).uid!==user.uid)throw Error('계정 변경');
    const data={...base,route,routeWrite:(v?.routeWrite??0)+1,scheduleRevision:v?.scheduleRevision??0};
    if(expected)tx.update(root,data);else tx.set(root,data);
    for(const {kind,id:key,data:row} of edits)tx.set(doc('trips',t,kind,key),row);
    for(let i=0;i<serviceRefs.length;i++)tx.set(serviceRefs[i],serviceDocument(serviceEdits[i]));
+   for(let i=0;i<summaryEdits.length;i++){const {id:key,...row}=summaryEdits[i];tx.set(summaryRefs[i],row);}
+   for(let i=0;i<summaryDeletes.length;i++)tx.delete(summaryRefs[summaryEdits.length+i]);
    return t;
   });
  };
@@ -176,6 +194,7 @@ export function createTravelStore({db,f,session,randomId}){
   async getTripAccess(t){return parent(t);},
   getRoute:loadRoute,
   getSegmentServices:loadServices,
+  getSegmentServiceSummaries:loadSummaries,
   async setRouteCover(expected,cover){
    await master();const t=id(expected.id),root=doc('trips',t);
    await db.runTransaction(f,async tx=>{
@@ -190,8 +209,8 @@ export function createTravelStore({db,f,session,randomId}){
     tx.update(root,{route,...versionPatch(trip)});
    });
   },
-  async getOfflineTrip(t){const trip=await parent(t);return {trip,...(trip.route?{plan:await loadRoute(trip)}:{}),schedules:await list(col('trips',t,'schedules'))};},
-  async getTrip(t){const trip=await parent(t);const [schedules,expenses]=await Promise.all([list(col('trips',t,'schedules')),list(col('trips',t,'expenses'))]);return {trip,schedules,expenses,...(trip.route?{plan:await loadRoute(trip)}:{})};},
+  async getOfflineTrip(t){const trip=await parent(t),plan=trip.route?await loadRoute(trip):null;return {trip,...(plan?{plan,...(trip.route.serviceSummaries?{serviceSummaries:summaryViews(await loadSummaries(trip,plan),plan)}:{})}:{}),schedules:await list(col('trips',t,'schedules'))};},
+  async getTrip(t){const trip=await parent(t);const [schedules,expenses,plan]=await Promise.all([list(col('trips',t,'schedules')),list(col('trips',t,'expenses')),trip.route?loadRoute(trip):null]);return {trip,schedules,expenses,...(plan?{plan,...(trip.route.serviceSummaries?{serviceSummaries:summaryViews(await loadSummaries(trip,plan),plan)}:{})}:{})};},
   async createTrip(input){await master();const t=randomId();if(input.plan?.destinations.length)return persistRoute(t,input,null);if(input.services?.length)throw Error('방문 구간 필요');await create(doc('trips',t),{...tripData(input),scheduleRevision:0});return t;},
   async updateTrip(t,input,expected){await master();
    if(expected?.route||input.plan?.destinations.length){

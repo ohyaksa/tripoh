@@ -117,25 +117,39 @@ try{
    const saved=await store.getTrip(t);assert.equal(saved.plan.visits[0].archived,flag);
   }
  });
- await test('DEV08 private services: create, reload, update, archive, deny access, backup and restore',async()=>{
+ await test('DEV08 private services and approved member summaries: create, update, archive, permissions, backup and restore',async()=>{
   const booking={id:'booking-1',segmentId:'v0',kind:'reservation',archived:false,type:'stay',state:'booked',payment:'partial',amount:125.5,currency:'EUR',reference:'PRIVATE-TEST'};
   const hotel={id:'hotel-1',segmentId:'v0',kind:'stay',archived:false,type:'hotel',name:'가상 숙소',checkin:'2027-06-01',checkout:'2027-06-03',people:2,rooms:1,amount:125.5,currency:'EUR',reservationId:booking.id};
-  const t=await store.createTrip({...trip,plan,services:[booking,hotel]});
+  const transport={id:'train-1',segmentId:'v0',kind:'transport',archived:false,type:'train',departure:{destinationId:'rome',date:'2027-06-02',time:'10:00'},arrival:{destinationId:'zurich',date:'2027-06-02',time:'16:00'},memo:'PRIVATE-MEMO',serviceNumber:'PRIVATE-NUMBER'};
+  const t=await store.createTrip({...trip,plan,services:[booking,hotel,transport]});
   const a=await store.getTrip(t),rows=await store.getSegmentServices(a.trip,a.plan);
-  assert.equal(rows.length,2);assert.equal(rows[0].reference,'PRIVATE-TEST');assert.equal(a.expenses.length,0);
-  for(const user of [member,guest])await assertFails(getDoc(doc(user,'trips',t,'segmentServices',booking.id)));
+  assert.equal(rows.length,3);assert.equal(rows[0].reference,'PRIVATE-TEST');assert.equal(a.expenses.length,0);
+  for(const user of [member,guest])for(const key of [booking.id,hotel.id,transport.id])await assertFails(getDoc(doc(user,'trips',t,'segmentServices',key)));
+  const m=createTravelStore({...opts,f:member,session:async()=>({role:'member',memberId:'f'.repeat(48),uid:'route-member'})});
+  const visible=await m.getTrip(t);assert.equal(visible.serviceSummaries.length,2);assert.ok(!JSON.stringify(visible.serviceSummaries).includes('PRIVATE'));
+  const memberRef=doc(member,'trips',t,'segmentServiceSummaries',hotel.id);
+  const readable=await assertSucceeds(getDoc(memberRef));assert.equal(readable.data().name,'가상 숙소');
+  assert.deepEqual(Object.keys(readable.data()).sort(),['checkin','checkinTime','checkout','checkoutTime','kind','name','segmentId','type']);
+  await assertFails(updateDoc(memberRef,{name:'unauthorized'}));
+  await assertFails(getDoc(doc(guest,'trips',t,'segmentServiceSummaries',hotel.id)));
+  await assertFails(getDoc(doc(auth('other-user'),'trips',t,'segmentServiceSummaries',hotel.id)));
+  const bad=writeBatch(f);bad.update(ref(t),{route:{...a.trip.route,revision:a.trip.route.revision+1},routeWrite:a.trip.routeWrite+1});
+  bad.update(ref(t,'segmentServiceSummaries',hotel.id),{reference:'PRIVATE-TEST'});await assertFails(bad.commit());
   await assertFails(updateDoc(ref(t,'segmentServices',booking.id),{payload:'{}'}));
   await assertFails(deleteDoc(ref(t,'segmentServices',booking.id)));
   await store.updateTrip(t,{...trip,plan:a.plan,services:rows.map(r=>r.kind==='stay'?{...r,archived:true}:r)},a.trip);
   await assert.rejects(store.updateTrip(t,{...trip,plan:a.plan,services:rows},a.trip),/변경/);
   const saved=await store.getTrip(t),after=await store.getSegmentServices(saved.trip,saved.plan);
   assert.equal(after[1].archived,true);assert.equal(after[0].payment,'partial');
+  assert.equal((await m.getTrip(t)).serviceSummaries.length,1);assert.equal((await getDoc(memberRef)).exists(),false);
   const archive=await createBackupStore(opts).exportTrip(t,{full:true});
-  assert.equal(archive.schema,7);validateArchive(archive);
+  assert.equal(archive.schema,8);validateArchive(archive);
+  const old=structuredClone(archive);old.schema=7;delete old.records.find(r=>r.path.length===2).data.route.serviceSummaries;old.records=old.records.filter(r=>r.path[2]!=='segmentServiceSummaries');old.recordCount=old.records.length;validateArchive(old);
+  const leak=structuredClone(archive);leak.records.find(r=>r.path[2]==='segmentServiceSummaries').data.memo='secret';assert.throws(()=>validateArchive(leak));
   const lost=structuredClone(archive);lost.records=lost.records.filter(r=>r.path[3]!==booking.id);lost.recordCount=lost.records.length;
   assert.throws(()=>validateArchive(lost));
   const target=crypto.randomUUID();await createFullRestoreStore(opts).restore(archive,groupId,target,'RESTORE_NEW_TRIP');
-  const restored=await store.getTrip(target);assert.deepEqual(await store.getSegmentServices(restored.trip,restored.plan),after);
+  const restored=await store.getTrip(target);assert.deepEqual(await store.getSegmentServices(restored.trip,restored.plan),after);assert.deepEqual(restored.serviceSummaries,saved.serviceSummaries);
  });
 }finally{await env.cleanup();}
 

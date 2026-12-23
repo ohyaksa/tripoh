@@ -8,6 +8,7 @@ page.on('pageerror',e=>{errors.push(e.message);console.error(e);});
 page.setDefaultTimeout(6000);
 try{
  const fixture=`
+ import {serviceSummaries,summaryViews} from './segment-service-summary.mjs';
  const me={uid:'u',role:'master',memberId:'m',name:'시험'};
  let trip=null,plan=null,schedules=[],services=[];
  const save=x=>{
@@ -16,7 +17,7 @@ try{
   window.current={trip,plan,schedules,services};return 't';
  };
  export async function connect(){return {watch(cb){queueMicrotask(()=>cb({uid:'u'}));},session:async()=>me,groups:async()=>[{id:'g',name:'가상 그룹'}],list:async()=>[],
-  travel:{listTrips:async()=>trip?[trip]:[],getTrip:async()=>({trip,plan,schedules,expenses:[]}),watchCore(){return ()=>{};},getTripAccess:async()=>trip,getRoute:async()=>plan,getSegmentServices:async()=>services,
+  travel:{listTrips:async()=>trip?[trip]:[],getTrip:async()=>({trip,plan,schedules,expenses:[],serviceSummaries:plan?summaryViews(serviceSummaries(services),plan):[]}),watchCore(){return ()=>{};},getTripAccess:async()=>trip,getRoute:async()=>plan,getSegmentServices:async()=>services,
    createTrip:async x=>save(x),updateTrip:async(t,x)=>save(x),
    setScheduleDone:async(t,id,done)=>{const row=schedules.find(s=>s.id===id);if(!row)throw Error('missing schedule');row.done=done;},saveSchedule:async(t,x,id)=>{const row={...x,id:id||'s'+(schedules.length+1),day:Number(x.day),budget:Number(x.budget)};if(id){const i=schedules.findIndex(s=>s.id===id);if(i<0)throw Error('missing schedule');schedules[i]=row;}else schedules.push(row);return row.id;}},
   extras:{load:async()=>({notices:[],checks:[],personal:[],cars:[]})}};}
@@ -57,7 +58,7 @@ try{
  await page.waitForFunction(()=>window.current?.services?.length===2);
  assert.equal(await page.evaluate(()=>current.services.length),2);
  assert.equal(await page.evaluate(()=>current.services[1].reservationId),await page.evaluate(()=>current.services[0].id));
- await page.locator('.route-summary').waitFor();assert.equal(await page.evaluate(()=>current.plan.destinations.length),2);
+ await page.locator('.route-summary').waitFor();await page.locator('.service-summary-list>summary').click();await page.locator('.service-summary-list').getByText('가상 숙소',{exact:true}).waitFor();assert.ok(!(await page.locator('.service-summary-list').innerText()).includes('BOOK-TEST'));assert.equal(await page.evaluate(()=>current.plan.destinations.length),2);
  const add=page.locator('.period-heading button').first();await add.click();
  const header=page.locator('.schedule-entry-header');
  assert.equal(await header.evaluate(el=>getComputedStyle(el).position),'sticky');

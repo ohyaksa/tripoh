@@ -41,7 +41,7 @@ try{
   if(u.hostname==='api.open-meteo.com')return r.fulfill({json:{daily:{time:['2027-04-01'],temperature_2m_min:[6],temperature_2m_max:[15],weather_code:[1],precipitation_probability_max:[10]}}});
   if(u.origin!=='http://localhost:5601')return r.abort();
   const path=u.pathname;
-  const expectedVersion=['/src/travel-ui.mjs','/src/travel-store.mjs','/src/pwa-shell.mjs'].includes(path)?'multi-005-services':'multi-004-home';
+  const expectedVersion=['/src/travel-ui.mjs','/src/travel-store.mjs','/src/pwa-shell.mjs'].includes(path)?'multi-006-service-summary':'multi-004-home';
   if(stalePaths.has(path)&&u.searchParams.get('online')!==expectedVersion){
    errors.push('unversioned release dependency '+path);
    return r.fulfill({contentType:'text/javascript',body:'export const staleRC3=true;'});

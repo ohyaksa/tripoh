@@ -31,3 +31,26 @@ test('unconfirmed endpoints stay explicitly unknown while fully specified DST/re
  assert.deepEqual(pending.departure,{destinationId:null,date:null,time:null});
  assert.throws(()=>normalize([{...transport,reservationId:null,arrival:{...transport.arrival,date:'2030-06-01',time:'01:00'}}]));
 });
+
+import {serviceSummaries,readServiceSummaries,summaryViews,assertSummaryProjection,safeSummaryViews} from '../src/segment-service-summary.mjs';
+import {buildSnapshot} from '../src/offline-policy.mjs';
+import {projectShare} from '../src/core.mjs';
+test('member summary allowlist excludes reservations, private fields and archived services',()=>{
+ const records=normalize([booking,{...transport,memo:'PRIVATE-MEMO',serviceNumber:'PRIVATE-NO'},stay]);
+ const summaries=serviceSummaries(records);assert.equal(summaries.length,2);
+ assert.ok(!JSON.stringify(summaries).includes('PRIVATE'));assert.ok(!JSON.stringify(summaries).includes('reservationId'));
+ assert.deepEqual(readServiceSummaries(summaries.map(r=>r.id),summaries,plan),summaries);
+ assertSummaryProjection(summaries.map(r=>r.id),summaries,plan,records);
+ assert.throws(()=>assertSummaryProjection(summaries.map(r=>r.id),[{...summaries[0],memo:'secret'},summaries[1]],plan,records));
+ assert.throws(()=>assertSummaryProjection(summaries.map(r=>r.id),[{...summaries[0],type:'train'},summaries[1]],plan,records));
+ assert.equal(serviceSummaries(records.map(r=>({...r,archived:true}))).length,0);
+});
+test('member offline summary has identical safe fields; guest/public links exclude it',()=>{
+ const values=summaryViews(serviceSummaries(normalize([booking,transport,stay])),plan);
+ const data={trip:{...trip,routeRevision:1},schedules:[],notices:[],photos:[],notes:[],serviceSummaries:values.map(r=>({...r,reference:'PRIVATE',amount:123,privateMemo:'PRIVATE'}))};
+ const common={authorizedAt:100,now:100,serverAuthorized:true,guestAccepted:true,data};
+ const snapshot=kind=>buildSnapshot({...common,scope:{kind,projectId:'demo',localId:'mock',tripId:'t'}});
+ assert.deepEqual(snapshot('member').payload.serviceSummaries,values);
+ assert.ok(!JSON.stringify(snapshot('member')).includes('PRIVATE'));assert.equal(snapshot('guest').payload.serviceSummaries,undefined);
+ assert.ok(!Object.hasOwn(projectShare({trips:[trip],schedules:[],expenses:[],notices:[],serviceSummaries:values},'t'),'serviceSummaries'));
+});
