@@ -277,6 +277,11 @@ html:is([data-tripoh-font=large],[data-tripoh-font=xlarge]):has(#travelPanel:not
 #travelRoot .segment-card-head>.route-cover>img{display:block;width:100%;height:100%;object-fit:cover}
 #travelRoot .segment-card-info{min-width:0;display:grid;gap:3px}
 #travelRoot .segment-card-info>strong,#travelRoot .segment-card-info>small{display:block;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#travelRoot .schedule-entry-header{position:sticky;top:0;z-index:5;background:var(--to-bg-ffffff,#fff);padding:6px 0;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 6px;align-items:center}
+#travelRoot .schedule-entry-header>.schedule-header-actions{grid-column:2;grid-row:1;display:flex;gap:4px}
+#travelRoot .schedule-entry-header>label{grid-column:1;grid-row:1;min-width:0;margin:0}
+#travelRoot .schedule-entry-header>label select{width:100%;min-width:0}
+#travelRoot .schedule-entry-header>.schedule-entry-timing,#travelRoot .schedule-entry-header>.schedule-detail-mode{grid-column:1/-1}
 #travelRoot .schedule-entry-form .schedule-entry-timing{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:4px 8px;align-items:end}
 #travelRoot .schedule-entry-timing>label{min-width:0}
 #travelRoot .schedule-entry-timing input{width:100%;min-width:0;box-sizing:border-box}
