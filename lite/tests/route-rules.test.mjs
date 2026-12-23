@@ -220,5 +220,39 @@ try{
   const sourceAfter=await store.getTrip(t);assert.deepEqual(sourceAfter.expenses,b.expenses);assert.deepEqual(await store.getSegmentExpenseLinks(t,sourceAfter.trip),links);
   await store.unlinkSegmentExpense(t,e,booking.id,b.trip);const c=await store.getTrip(t);assert.equal(c.expenses.length,2);assert.equal((await store.getSegmentExpenseLinks(t,c.trip)).length,1);
  });
+ await test('DEV12 member booking projection: server list/get require active assigned group and bound verified UID',async()=>{
+  const booking={id:'acl-booking',segmentId:'v0',kind:'reservation',archived:false,type:'transport',state:'booked',payment:'paid',amount:100,currency:'EUR',reference:'ACL-REF',memo:'SECRET-MEMO'};
+  const transport={id:'acl-train',segmentId:'v0',kind:'transport',archived:false,type:'train',departure:{destinationId:'rome',date:'2027-06-01',time:'10:00'},arrival:{destinationId:'zurich',date:'2027-06-01',time:'15:00'},reservationId:booking.id};
+  const t=await store.createTrip({...trip,plan,services:[booking,transport]});
+  const otherGroup='d'.repeat(48),other=auth('acl-other');
+  const spoof=env.authenticatedContext('acl-spoof',{email:'route-member@example.com',email_verified:true,firebase:{sign_in_provider:'google.com'}}).firestore();
+  const unverified=env.authenticatedContext('route-member',{email:'route-member@example.com',email_verified:false,firebase:{sign_in_provider:'google.com'}}).firestore();
+  const wrongProvider=env.authenticatedContext('route-member',{email:'route-member@example.com',email_verified:true,firebase:{sign_in_provider:'password'}}).firestore();
+  await env.withSecurityRulesDisabled(async c=>{
+   const sys=c.firestore();
+   await setDoc(doc(sys,'groups',otherGroup),{name:'격리 시험 그룹'});
+   await setDoc(doc(sys,'members','acl-other@example.com'),{active:true,email:'acl-other@example.com',uid:'acl-other',memberId:'c'.repeat(48),groupId:otherGroup,name:'타 그룹'});
+  });
+  const list=(user,kind)=>db.getDocsFromServer(db.collection(user,'trips',t,kind));
+  const get=(user,kind,key)=>db.getDocFromServer(doc(user,'trips',t,kind,key));
+  const projections=[['segmentBookingSummaries',booking.id],['segmentServiceSummaries',transport.id]];
+  async function denied(user){
+   for(const [kind,key] of projections){await assertFails(list(user,kind));await assertFails(get(user,kind,key));}
+  }
+  for(const [kind,key] of projections){
+   const visible=await assertSucceeds(get(member,kind,key));assert.ok(visible.exists());
+   assert.equal((await assertSucceeds(list(member,kind))).size,1);
+  }
+  for(const user of [guest,other,spoof,unverified,wrongProvider])await denied(user);
+  for(const user of [member,guest,other,spoof])for(const kind of ['segmentServices','segmentExpenseLinks'])await assertFails(list(user,kind));
+  const membership=doc(f,'members','route-member@example.com');
+  try{
+   await updateDoc(membership,{active:false});await denied(member);
+   await updateDoc(membership,{active:true,groupId:otherGroup});await denied(member);
+  }finally{await updateDoc(membership,{active:true,groupId});}
+  assert.ok((await assertSucceeds(get(member,'segmentBookingSummaries',booking.id))).exists());
+  await store.archiveTrip(t,true);await denied(member);
+  assert.ok((await assertSucceeds(get(f,'segmentServices',booking.id))).exists());
+ });
 }finally{await env.cleanup();}
 
