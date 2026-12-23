@@ -28,3 +28,20 @@ export function segmentServiceIndex(segmentIds,records){
  }
  return index;
 }
+
+const date=v=>{if(typeof v!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(v)||!Number.isFinite(Date.parse(v))||new Date(v).toISOString().slice(0,10)!==v)throw Error('날짜 확인');return v;};
+const clock=v=>{if(typeof v!=='string'||!/^([01]\d|2[0-3]):[0-5]\d$/.test(v))throw Error('시간 확인');return v;};
+export function stayPeriod(checkin,checkout){
+ const a=date(checkin),b=date(checkout);
+ const nights=(Date.parse(b)-Date.parse(a))/86400000;
+ if(nights<0)throw Error('체크아웃 날짜 확인');
+ return {checkin:a,checkout:b,nights};
+}
+export function localEndpoint(value){
+ if(!value||typeof value!=='object'||Array.isArray(value)||!id(value.destinationId))throw Error('이동 여행지 확인');
+ return {destinationId:value.destinationId,date:date(value.date),time:clock(value.time)};
+}
+export function reservationAmount(amount,currency,allowedCurrencies){
+ if(typeof amount!=='number'||!Number.isFinite(amount)||amount<0||!Array.isArray(allowedCurrencies)||!allowedCurrencies.includes(currency))throw Error('예약 금액 또는 통화 확인');
+ return {amount,currency};
+}
