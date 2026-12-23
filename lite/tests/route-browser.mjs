@@ -46,6 +46,15 @@ try{
  const add=page.locator('.period-heading button').first();await add.click();
  const link=input('연결 여행지와 방문 구간');
  assert.match(await link.inputValue(),/^v/);
+ await field('time').fill('23:30');
+ await b('60분').click();
+ assert.match(await page.locator('.schedule-end-preview').innerText(),/다음 날 00:30/);
+ await b('상세 입력').click();
+ assert.equal(await page.locator('.schedule-detail-mode button[aria-pressed=true]').innerText(),'상세 입력');
+ await b('간편 입력').click();
+ assert.equal(await field('durationMinutes').inputValue(),'60');
+ for(const w of [320,360,390]){await page.setViewportSize({width:w,height:780});await width();}
+ await page.setViewportSize({width:360,height:780});
  await field('place').fill('로마 시장');await field('budget').fill('5000');
  await width();await b('저장').click();await page.locator('.schedule-card').first().waitFor({state:'attached'});
  assert.equal(await page.evaluate(()=>current.schedules[0].visitId===current.plan.visits[0].id),true);
