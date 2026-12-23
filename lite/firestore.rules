@@ -260,8 +260,12 @@ service cloud.firestore {
   function linkOk(t,d) {
    let a=d.get('destinationId',null);
    let b=d.get('visitId',null);
-   return a==null ? b==null : (idOk(a) && indexedLink(t,a,b) && existsAfter(destPath(t,a)) &&
+   return a==null ? b==null : (idOk(a) && existsAfter(destPath(t,a)) &&
     (b==null || (idOk(b) && getAfter(visitPath(t,b)).data.destinationId==a)));
+  }
+  function scheduleLinkOk(t,d) {
+   let a=d.get('destinationId',null);
+   return linkOk(t,d) && (a==null || indexedLink(t,a,d.get('visitId',null)));
   }
   function arrivalOk(t,d) {
    let a=d.get('arrival',null);
@@ -963,8 +967,8 @@ service cloud.firestore {
    }
    match /schedules/{scheduleId} {
     allow get,list: if tripAccess(tripId);
-    allow create: if master() && (scheduleWriteGuard(tripId) || newEditableTrip(tripId) || restoreOpen(tripId)) && idOk(scheduleId) && linkOk(tripId,request.resource.data) && arrivalOk(tripId,request.resource.data) && scheduleShape(request.resource.data);
-    allow update: if master() && scheduleWriteGuard(tripId) && idOk(scheduleId) && linkOk(tripId,request.resource.data) && arrivalOk(tripId,request.resource.data) && scheduleShape(request.resource.data) && (!(resource.data.get('done',false) || resource.data.get('timeFixed',false)) ||
+    allow create: if master() && (scheduleWriteGuard(tripId) || newEditableTrip(tripId) || restoreOpen(tripId)) && idOk(scheduleId) && scheduleLinkOk(tripId,request.resource.data) && arrivalOk(tripId,request.resource.data) && scheduleShape(request.resource.data);
+    allow update: if master() && scheduleWriteGuard(tripId) && idOk(scheduleId) && scheduleLinkOk(tripId,request.resource.data) && arrivalOk(tripId,request.resource.data) && scheduleShape(request.resource.data) && (!(resource.data.get('done',false) || resource.data.get('timeFixed',false)) ||
       !request.resource.data.diff(resource.data).affectedKeys().hasAny(['destinationId','visitId','arrival','archived','day','time']))
      && (resource.data.get('timeFixed',false)==false || (request.resource.data.day==resource.data.day && request.resource.data.time==resource.data.time));
     match /photos/{slot} {
