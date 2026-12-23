@@ -199,8 +199,7 @@ service cloud.firestore {
   function archiveFields(d) { return d.get('archived',false) is bool; }
   function tripEpoch(d) { return d.get('shareEpoch',0); }
   function validTripArchive(d,o) {
-   return archiveFields(d) && tripEpoch(d) is int && tripEpoch(d)>=0 &&
-     ((o.get('archived',false)==false && d.get('archived',false)==true && tripEpoch(d)==tripEpoch(o)+1)
+   return ((o.get('archived',false)==false && d.get('archived',false)==true && tripEpoch(d)==tripEpoch(o)+1)
       || (!(o.get('archived',false)==false && d.get('archived',false)==true) && tripEpoch(d)==tripEpoch(o)));
   }
   function tripAccess(t) {
@@ -211,9 +210,16 @@ service cloud.firestore {
   function moneyOk(v) { return v is int && v >= 0 && v <= 1000000000000; }
   function dateOk(v) { return v is string && v.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$'); }
   function scheduleRevisionOk(d) { return !d.keys().hasAny(['scheduleRevision']) || (d.scheduleRevision is int && d.scheduleRevision>=0 && d.scheduleRevision<9007199254740991); }
+  function revisionEligible(d,o) {
+   return o.get('archived',false)==false && o.status!='여행완료' && d.diff(o).affectedKeys().hasOnly(['scheduleRevision','routeWrite']);
+  }
+  // tripShape independently verifies scheduleRevision type/range on every root update.
+  // Evaluate the costly changed-field check only for activation/increment, not ordinary route saves.
   function revisionUpdate(d,o) {
-   let eligible=o.get('archived',false)==false && o.status!='여행완료' && d.diff(o).affectedKeys().hasOnly(['scheduleRevision','routeWrite']);
-   return scheduleRevisionOk(d) && ((!o.keys().hasAny(['scheduleRevision']) && (!d.keys().hasAny(['scheduleRevision']) || (d.scheduleRevision==0 && eligible))) || (o.keys().hasAny(['scheduleRevision']) && d.keys().hasAny(['scheduleRevision']) && (d.scheduleRevision==o.scheduleRevision || (d.scheduleRevision==o.scheduleRevision+1 && eligible))));
+   let before=o.get('scheduleRevision',null);
+   let after=d.get('scheduleRevision',null);
+   return !o.keys().hasAny(['scheduleRevision']) ? (!d.keys().hasAny(['scheduleRevision']) || (after==0 && revisionEligible(d,o))) :
+    (after!=null && (after==before || (after==before+1 && revisionEligible(d,o))));
   }
   function scheduleWriteGuard(t) {
    let before=get(tripPath(t)).data; let after=getAfter(tripPath(t)).data;
@@ -247,8 +253,7 @@ service cloud.firestore {
        && d.route.visits.hasAll(o.get('route',{}).get('visits',[]))
        && d.route.get('services',[]).hasAll(o.get('route',{}).get('services',[]))
        && (!o.get('route',{}).keys().hasAny(['serviceSummaries']) || d.route.keys().hasAny(['serviceSummaries']))
-       && d.route.get('waypoints',[]).hasAll(o.get('route',{}).get('waypoints',[]))
-       && (!o.get('route',{}).keys().hasAny(['waypoints']) || d.route.keys().hasAny(['waypoints']))
+       && (!o.get('route',{}).keys().hasAny(['waypoints']) || (d.route.keys().hasAny(['waypoints']) && d.route.waypoints.hasAll(o.route.waypoints)))
        && (!o.get('route',{}).keys().hasAny(['bookingSummaries']) || d.route.keys().hasAny(['bookingSummaries'])))));
   }
   function destPath(t,k) { return /databases/$(database)/documents/trips/$(t)/destinations/$(k); }
