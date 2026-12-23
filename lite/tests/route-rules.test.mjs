@@ -120,13 +120,13 @@ try{
  await test('DEV08 private services and approved member summaries: create, update, archive, permissions, backup and restore',async()=>{
   const booking={id:'booking-1',segmentId:'v0',kind:'reservation',archived:false,type:'stay',state:'booked',payment:'partial',amount:125.5,currency:'EUR',reference:'PRIVATE-TEST'};
   const hotel={id:'hotel-1',segmentId:'v0',kind:'stay',archived:false,type:'hotel',name:'가상 숙소',checkin:'2027-06-01',checkout:'2027-06-03',people:2,rooms:1,amount:125.5,currency:'EUR',reservationId:booking.id};
-  const transport={id:'train-1',segmentId:'v0',kind:'transport',archived:false,type:'train',departure:{destinationId:'rome',date:'2027-06-02',time:'10:00'},arrival:{destinationId:'zurich',date:'2027-06-02',time:'16:00'},memo:'PRIVATE-MEMO',serviceNumber:'PRIVATE-NUMBER'};
+  const transport={id:'train-1',segmentId:'v0',kind:'transport',archived:false,type:'train',departure:{destinationId:'rome',date:'2027-06-02',time:'10:00'},arrival:{destinationId:'zurich',date:'2027-06-02',time:'16:00'},memo:'PRIVATE-MEMO',serviceNumber:'PRIVATE-NUMBER',details:{rail:'기존 메모',railFrom:'PRIVATE-RAIL-FROM',railSeat:'001A',airSeat:'OLD-AIR'}};
   const t=await store.createTrip({...trip,plan,services:[booking,hotel,transport]});
   const a=await store.getTrip(t),rows=await store.getSegmentServices(a.trip,a.plan);
-  assert.equal(rows.length,3);assert.equal(rows[0].reference,'PRIVATE-TEST');assert.equal(a.expenses.length,0);
+  assert.equal(rows.length,3);assert.equal(rows[2].details.railSeat,'001A');assert.equal(rows[2].details.airSeat,'OLD-AIR');assert.equal(rows[0].reference,'PRIVATE-TEST');assert.equal(a.expenses.length,0);
   for(const user of [member,guest])for(const key of [booking.id,hotel.id,transport.id])await assertFails(getDoc(doc(user,'trips',t,'segmentServices',key)));
   const m=createTravelStore({...opts,f:member,session:async()=>({role:'member',memberId:'f'.repeat(48),uid:'route-member'})});
-  const visible=await m.getTrip(t);assert.equal(visible.serviceSummaries.length,2);assert.ok(!JSON.stringify(visible.serviceSummaries).includes('PRIVATE'));
+  const visible=await m.getTrip(t);assert.equal(visible.serviceSummaries.length,2);assert.ok(!JSON.stringify(visible.serviceSummaries).includes('PRIVATE'));assert.ok(!JSON.stringify(visible.bookingSummaries).includes('001A'));
   const offline=await m.getOfflineTrip(t);assert.equal(offline.bookingSummaries,undefined);assert.ok(!JSON.stringify(offline).includes('PRIVATE-TEST'));
   assert.equal(visible.bookingSummaries.length,2);assert.equal(visible.bookingSummaries[0].reference,'PRIVATE-TEST');assert.equal(visible.bookingSummaries[0].amount,125.5);
   assert.ok(!JSON.stringify(visible.bookingSummaries).includes('PRIVATE-MEMO'));assert.ok(!JSON.stringify(visible.bookingSummaries).includes('partial'));

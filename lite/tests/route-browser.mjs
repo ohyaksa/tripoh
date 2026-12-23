@@ -197,6 +197,22 @@ try{
  await stayPanel.locator('button').filter({hasText:'숙박 연결 조회'}).waitFor({state:'attached'});
  await stayPanel.locator('summary').click();await stayPanel.getByRole('button',{name:'숙박 연결 조회'}).click();
  await stayPanel.getByRole('button',{name:'세부 일정 → 숙박 날짜·시간',exact:true}).waitFor();
+ await page.locator('.manage-actions>summary').click();await b('여행 수정').click();
+ await page.locator('.route-editor summary').first().click();
+ const transportPanel=page.locator('.segment-services').first();await transportPanel.locator('summary').first().click();
+ await transportPanel.getByRole('button',{name:'교통 추가',exact:true}).click();
+ const transportItem=transportPanel.locator(':scope > div > details').last();
+ await transportItem.getByLabel('차량 이용 방식',{exact:true}).selectOption('rent');
+ await transportItem.getByLabel('차종·차량명',{exact:true}).fill('가상 차량');
+ await transportItem.getByLabel('유형',{exact:true}).selectOption('air');
+ await transportItem.getByLabel('좌석 번호',{exact:true}).fill('007A');
+ await transportItem.getByLabel('유형',{exact:true}).selectOption('walk');
+ await transportItem.getByLabel('도보 거리 (km)',{exact:true}).fill('3.5');
+ await transportItem.getByLabel('유형',{exact:true}).selectOption('car');
+ assert.equal(await transportItem.getByLabel('차종·차량명',{exact:true}).inputValue(),'가상 차량');
+ await transportItem.getByLabel('유형',{exact:true}).selectOption('air');
+ assert.equal(await transportItem.getByLabel('좌석 번호',{exact:true}).inputValue(),'007A');
+ await b('저장').click();await page.waitForFunction(()=>current.services.some(r=>r.kind==='transport'&&r.details.airSeat==='007A'&&r.details.walkKm===3.5&&r.details.carUse==='rent'));
  assert.deepEqual(errors,[]);console.log('PASS: T26 360px create with two cities, confirmed visit, schedule binding, repeat visit, retained trip ID');
 }catch(e){console.error((await page.locator('body').innerText()).slice(0,1200));throw e;}finally{await browser.close();}
 

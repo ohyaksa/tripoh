@@ -1,6 +1,33 @@
 import {instants} from './route-time.mjs';
-// In-memory contract only; no persistence or migration.
+// Service validation contract; persisted via segment-service-records.
 export const TRANSPORT_TYPES=Object.freeze(['car','air','train','bus','ship','walk','camper','other']);
+// Optional mode-specific fields. Existing free-text values are retained independently.
+const f=(key,label,max=120)=>Object.freeze({key,label,max});
+const choice=(key,label,options)=>Object.freeze({key,label,options:Object.freeze(options)});
+const km=(key,label)=>Object.freeze({key,label,number:true});
+export const TRANSPORT_DETAIL_FIELDS=Object.freeze({
+ car:Object.freeze([choice('carUse','차량 이용 방식',[['','미정'],['own','자가용'],['rent','렌터카'],['taxi','택시'],['other','기타']]),f('carModel','차종·차량명'),f('carPickup','차량 인수 장소',200),f('carReturn','차량 반납 장소',200),f('carParking','주차 정보',200)]),
+ air:Object.freeze([f('airFrom','출발 공항'),f('airTo','도착 공항'),f('airFromTerminal','출발 터미널'),f('airToTerminal','도착 터미널'),f('airGate','탑승구'),f('airCabin','좌석 등급'),f('airSeat','좌석 번호')]),
+ train:Object.freeze([f('railFrom','출발역'),f('railTo','도착역'),f('railPlatform','승강장'),f('railCar','객차 번호'),f('railSeat','좌석 번호')]),
+ bus:Object.freeze([f('busFrom','출발 정류장·터미널'),f('busTo','도착 정류장·터미널'),f('busPlatform','승차장'),f('busSeat','좌석 번호')]),
+ ship:Object.freeze([f('shipFrom','출발 항구'),f('shipTo','도착 항구'),f('shipName','선박명'),f('shipCabin','객실·좌석')]),
+ walk:Object.freeze([f('walkRoute','도보 경로',300),km('walkKm','도보 거리 (km)')]),
+ camper:Object.freeze([choice('camperUse','캠핑카 이용 방식',[['','미정'],['own','자가용'],['rent','렌트'],['other','기타']]),f('camperModel','캠핑카 차종'),f('camperPickup','차량 인수 장소',200),f('camperReturn','차량 반납 장소',200),f('camperSite','캠핑장·주차 장소',200)]),
+ other:Object.freeze([f('otherMode','교통수단 이름'),f('otherFrom','출발 장소'),f('otherTo','도착 장소'),f('otherRoute','이동 경로',300)])
+});
+const legacyDetailKeys=['vehicle','flight','rail','bus','ship','walking','camper','other'];
+const detailSpecs=new Map([...legacyDetailKeys.map(key=>[key,f(key,key,300)]),...Object.values(TRANSPORT_DETAIL_FIELDS).flat().map(x=>[x.key,x])]);
+export function normalizeTransportDetails(value={}){
+ if(!value||typeof value!=='object'||Array.isArray(value))throw Error('교통 상세 정보 확인');
+ const result={};
+ for(const [key,v] of Object.entries(value)){
+  const spec=detailSpecs.get(key);if(!spec)throw Error('지원하지 않는 교통 상세 필드');
+  if(spec.number){if(v!==null&&(typeof v!=='number'||!Number.isFinite(v)||v<0||v>40075))throw Error(spec.label+' 확인');result[key]=v;}
+  else if(spec.options){if(typeof v!=='string'||!spec.options.some(([k])=>k===v))throw Error(spec.label+' 확인');result[key]=v;}
+  else result[key]=optionalText(v,spec.max);
+ }
+ return result;
+}
 export const STAY_TYPES=Object.freeze(['hotel','rental','transport','other']);
 export const RESERVATION_TYPES=Object.freeze(['transport','stay','rental','attraction','restaurant','other']);
 export const RESERVATION_STATES=Object.freeze(['unbooked','booked','canceled']);

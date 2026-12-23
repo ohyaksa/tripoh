@@ -1,5 +1,5 @@
 // Private master-managed segment records. Existing visit IDs remain authoritative.
-import {stayDetails,transportDetails,transportType,bookingDetails,validateServiceLinks,cancellationInstant} from './segment-services.mjs';
+import {stayDetails,transportDetails,transportType,bookingDetails,validateServiceLinks,cancellationInstant,normalizeTransportDetails} from './segment-services.mjs';
 const id=v=>typeof v==='string'&&/^[-_a-zA-Z0-9]{1,128}$/.test(v);
 const plain=v=>v&&typeof v==='object'&&!Array.isArray(v);
 const ordered=v=>Array.isArray(v)?v.map(ordered):plain(v)?Object.fromEntries(Object.keys(v).sort().map(k=>[k,ordered(v[k])])):v;
@@ -8,7 +8,6 @@ const fields=(v,keys)=>{if(!plain(v)||Object.keys(v).some(k=>!keys.includes(k)))
 const text=(v,max)=>{if(v==null)return '';if(typeof v!=='string'||v.length>max)throw Error('상세 정보 확인');return v;};
 const date=v=>{if(typeof v!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(v)||!Number.isFinite(Date.parse(v))||new Date(v).toISOString().slice(0,10)!==v)throw Error('날짜 확인');return v;};
 const time=v=>{if(v==null||v==='')return null;if(typeof v!=='string'||!/^([01]\d|2[0-3]):[0-5]\d$/.test(v))throw Error('시간 확인');return v;};
-const typeFields=['vehicle','flight','rail','bus','ship','walking','camper','other'];
 const base=['id','segmentId','kind','type','archived'];
 const keys={
  transport:[...base,'departure','arrival','operator','serviceNumber','reservationId','memo','details'],
@@ -36,7 +35,7 @@ export function normalizeServices(records,plan,trip,currencies){
    const reservationId=r.reservationId||null;if(reservationId&&!id(reservationId))throw Error('연결 ID 확인');
    const d={type:transportType(r.type),departure,arrival,operator:text(r.operator,200),serviceNumber:text(r.serviceNumber,100),reservationId,memo:text(r.memo,2000)};
    if([departure,arrival].every(e=>e.destinationId&&e.date&&e.time&&ds.get(e.destinationId)?.zone))transportDetails(d,plan.destinations.map(x=>r.archived?{...x,archived:false}:x));
-   fields(r.details??{},typeFields);const details=Object.fromEntries(typeFields.filter(k=>Object.hasOwn(r.details??{},k)).map(k=>[k,text(r.details[k],300)]));
+   const details=normalizeTransportDetails(r.details??{});
    return {...identity,...d,details};
   }
   if(r.kind==='stay'){

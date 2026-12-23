@@ -1,4 +1,4 @@
-import {TRANSPORT_TYPES,STAY_TYPES,RESERVATION_TYPES,RESERVATION_STATES,PAYMENT_STATES,transportElapsed,stayPeriod} from './segment-services.mjs';
+import {TRANSPORT_TYPES,STAY_TYPES,RESERVATION_TYPES,RESERVATION_STATES,PAYMENT_STATES,transportElapsed,stayPeriod,TRANSPORT_DETAIL_FIELDS} from './segment-services.mjs';
 import {label,currencies} from './route-plan.mjs';
 const labels={
  transport:'교통',stay:'숙박',reservation:'예약',car:'자동차',air:'항공기',train:'기차',bus:'버스',ship:'선박',walk:'도보',camper:'캠핑카',other:'기타·미정',hotel:'호텔·리조트·모텔',rental:'렌트·펜션·에어비앤비',attraction:'관광·입장권',restaurant:'식당',
@@ -46,6 +46,14 @@ export function mountSegmentServices(parent,{visit,plan,records,originalIds}){
     }
     field(item,'운영사',r,'operator');field(item,'편명·서비스 번호',r,'serviceNumber');
     field(item,detailLabel[r.type],r.details,detailKey[r.type]);
+    const specifics=add(item,'fieldset');specifics.className='transport-specific-fields';add(specifics,'legend',labels[r.type]+' 상세 (선택)');
+    for(const spec of TRANSPORT_DETAIL_FIELDS[r.type]){
+     if(spec.options){select(specifics,spec.label,r.details[spec.key],spec.options,v=>{r.details[spec.key]=v;});continue;}
+     const e=field(specifics,spec.label,r.details,spec.key,spec.number?'number':'text');
+     if(spec.number){e.max='40075';e.step='any';}else e.maxLength=spec.max;
+    }
+    if(Object.keys(r.details).some(k=>!TRANSPORT_DETAIL_FIELDS[r.type].some(x=>x.key===k)&&k!==detailKey[r.type]))add(specifics,'small','다른 교통수단에 입력한 정보도 보존됩니다.');
+
    }else if(r.kind==='stay'){
     field(item,'숙소 이름',r,'name');
     for(const [key,title] of [['checkin','체크인'],['checkout','체크아웃']]){field(item,title+' 날짜',r,key,'date');field(item,title+' 시각',r,key+'Time','time');}
@@ -67,7 +75,7 @@ export function mountSegmentServices(parent,{visit,plan,records,originalIds}){
    if(r.kind!=='reservation'){
     const summary=add(item,'output');summary.className='segment-service-summary';
     const refresh=()=>{try{
-     if(r.kind==='transport'){const span=transportElapsed(r.departure,r.arrival,plan.destinations);summary.textContent='실제 이동 '+Math.floor(span.minutes/60)+'시간 '+(span.minutes%60)+'분';}
+     if(r.kind==='transport'){const span=transportElapsed(r.departure,r.arrival,plan.destinations);summary.textContent='입력 기준 이동 '+Math.floor(span.minutes/60)+'시간 '+(span.minutes%60)+'분';}
      else{const {nights}=stayPeriod(r.checkin,r.checkout);summary.textContent='숙박 '+nights+'박'+(r.amount!=null&&r.currency&&nights?' · 1박 평균 '+(r.amount/nights).toLocaleString('ko-KR',{maximumFractionDigits:2})+' '+r.currency:'')+(r.includedInTransport?' · 운송요금 포함':'');}
     }catch{summary.textContent='날짜·시간대 입력 확인';}};
     item.addEventListener('input',refresh);item.addEventListener('change',refresh);refresh();

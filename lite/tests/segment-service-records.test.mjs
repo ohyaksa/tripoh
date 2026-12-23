@@ -95,3 +95,24 @@ test('stay linkage uses stable IDs, optional time, no financial/private copy and
  assert.throws(()=>stayScheduleChanges(source,plan,trip,[{...generated[0],archived:true}]),/상태/);
  assert.throws(()=>staySchedulePlan({...source,checkout:'2030-06-05'},plan,trip));
 });
+import {TRANSPORT_DETAIL_FIELDS,normalizeTransportDetails} from '../src/segment-services.mjs';
+test('eight transport modes retain structured and legacy fields across type switches; private projections unchanged',()=>{
+ const structured={vehicle:'기존 차량',flight:'기존 항공'};
+ for(const [mode,specs] of Object.entries(TRANSPORT_DETAIL_FIELDS)){
+  assert.ok(specs.length>=2,mode);
+  for(const spec of specs)structured[spec.key]=spec.number?0:spec.options?spec.options[1][0]:'SECRET-'+spec.key;
+ }
+ assert.equal(Object.keys(TRANSPORT_DETAIL_FIELDS).length,8);
+ for(const type of Object.keys(TRANSPORT_DETAIL_FIELDS)){
+  // All types preserve previous mode inputs rather than losing them on selection changes.
+  const rows=normalize([{...transport,type,reservationId:null,details:structured}]);
+  assert.deepEqual(rows[0].details,structured);
+  const docs=rows.map(r=>({id:r.id,...serviceDocument(r)}));
+  assert.deepEqual(readServiceDocuments(rows.map(r=>r.id),docs,plan,trip,currencies),rows);
+  assert.ok(!JSON.stringify(serviceSummaries(rows)).includes('SECRET'));
+  assert.ok(!JSON.stringify(bookingSummaries(rows)).includes('SECRET'));
+ }
+ assert.deepEqual(normalizeTransportDetails({vehicle:'기존 값'}),{vehicle:'기존 값'});
+ for(const details of [{walkKm:-1},{walkKm:Infinity},{walkKm:'10'},{walkKm:40076},{carUse:'unknown'},{airSeat:123},{airGate:'x'.repeat(121)},{unapproved:'value'}])assert.throws(()=>normalizeTransportDetails(details));
+ assert.deepEqual(normalizeTransportDetails({walkKm:null,airSeat:'001A',carUse:''}),{walkKm:null,airSeat:'001A',carUse:''});
+});
