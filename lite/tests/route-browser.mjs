@@ -120,5 +120,21 @@ try{
  await b('상세 목록').click();assert.ok(await page.locator('.schedule-more[open]').count()>0);
  await b('간편 목록').click();assert.equal(await page.locator('.schedule-more[open]').count(),0);
  for(const w of [320,360,390]){await page.setViewportSize({width:w,height:780});await width();}
+ await dayFilter.selectOption('1');
+ const card=page.locator('.schedule-card').first();
+ assert.equal(await card.locator('.schedule-time-label').innerText(),'23:30');
+ assert.match(await card.locator('.schedule-duration-label').innerText(),/체류 60분/);
+ assert.match(await card.locator('.schedule-duration-label').innerText(),/이동 30분/);
+ assert.equal(await card.getAttribute('data-category'),await page.evaluate(()=>current.schedules[0].category));
+ assert.ok(await card.locator('.schedule-head').evaluate(el=>el.getBoundingClientRect().height>=64));
+ const slot=card.locator('.schedule-photo-thumb');
+ const before=await slot.evaluate(el=>({w:el.offsetWidth,h:el.offsetHeight}));
+ assert.deepEqual(before,{w:32,h:32});
+ await slot.evaluate(el=>{const img=document.createElement('img');img.alt='시험 사진';el.append(img);});
+ assert.deepEqual(await slot.evaluate(el=>({w:el.offsetWidth,h:el.offsetHeight})),before);
+ await slot.locator('img[alt="시험 사진"]').evaluate(el=>el.remove());
+ const colors=await card.evaluate(el=>{const old=el.dataset.category;const values=['관광','식당','카페','숙박','교통비','쇼핑','출발/귀가','기타'].map(c=>{el.dataset.category=c;return getComputedStyle(el).getPropertyValue('--schedule-accent').trim()});el.dataset.category=old;return values;});
+ assert.equal(new Set(colors).size,8);
+ for(const w of [320,360,390]){await page.setViewportSize({width:w,height:780});await width();}
  assert.deepEqual(errors,[]);console.log('PASS: T26 360px create with two cities, confirmed visit, schedule binding, repeat visit, retained trip ID');
 }catch(e){console.error((await page.locator('body').innerText()).slice(0,1200));throw e;}finally{await browser.close();}
