@@ -1,3 +1,4 @@
+import {foreignDisplay,formatAppliedRate} from './expense-fx.mjs';
 import {mountBookingSummaries} from './segment-booking-summary.mjs';
 import {mountServiceSummaries} from './segment-service-summary.mjs';
 import {dayDate} from './route-plan.mjs';
@@ -168,15 +169,17 @@ export function mountTravel(root,api,member,{status,isCurrent,onPanel=()=>{},onG
    const opts=c.lodging.options();if(!opts)return store.saveSchedule(t,input,s?.id??null,loaded.trip);if(input.arrival)throw Error('숙박 자동 등록과 이동 도착지는 별도 일정으로 입력하세요.');const planned=lodgingPlan(input,opts);const first=planned[0];if(loaded.schedules.some(r=>r.day===first.day&&r.place===first.place))throw Error('같은 숙소 체크인 일정이 이미 있습니다. 기존 일정을 먼저 확인하세요.');if(loaded.plan)for(const row of planned)assertLink(row,loaded.plan,loaded.trip);
    await store.saveLodgingSchedules(t,input,opts,c.operationId,loaded.trip);return {notice:planned.length+'개 숙박 일정 등록'};},{bottom:true,next:s?null:v=>{const fallback={day:Number(v.day),time:''};const maxDay=Math.min(366,Math.max(1,daysBetween(loaded.trip.start,loaded.trip.end)+1));scheduleEditor(null,safeNextSchedule(v,maxDay,loaded.trip,loaded.plan));}});
  }
- function expenseEditor(e,preferred=null){
-  const t=loaded.trip.id,schedules=(loaded.plan?localRows(loaded.trip,loaded.plan,loaded.schedules):loaded.schedules).filter(s=>master||s.budget>=1);
-  const local=loaded.plan?.destinations.find(d=>d.id===preferred?.destinationId);
-  const clock=tripClock(loaded.plan?{...loaded.trip,localZone:local?.zone??zoneAt(loaded.plan,schedules)}:loaded.trip,readPreferences());const suggestions=!e&&!preferred?nearbySchedules(loaded.trip,schedules,clock):[];const newFields={spentDate:clock.date,spentTime:clock.time},stage=clock.date<loaded.trip.start?'여행전':clock.date>loaded.trip.end?'여행후':'여행중';const x=e??{...(preferred?expenseSeed(preferred):{scheduleId:'',cat:'식당',place:'',amount:0,memo:''}),stage,...newFields};
+ function expenseEditor(e,preferred=null,serviceSeed=null){
+  const operationId=serviceSeed?'segpay-'+crypto.randomUUID():null;
+  const t=loaded.trip.id,schedules=(loaded.plan?localRows(loaded.trip,loaded.plan,loaded.schedules):loaded.schedules).filter(s=>(master||s.budget>=1)&&(!serviceSeed||s.visitId===serviceSeed.segmentId));
+  const local=loaded.plan?.destinations.find(d=>d.id===(preferred?.destinationId??loaded.plan?.visits.find(v=>v.id===serviceSeed?.segmentId)?.destinationId));
+  const clock=tripClock(loaded.plan?{...loaded.trip,localZone:local?.zone??zoneAt(loaded.plan,schedules)}:loaded.trip,readPreferences());const suggestions=!e&&!preferred?nearbySchedules(loaded.trip,schedules,clock):[];const newFields={spentDate:clock.date,spentTime:clock.time},stage=clock.date<loaded.trip.start?'여행전':clock.date>loaded.trip.end?'여행후':'여행중';const x=e??{...(preferred?expenseSeed(preferred):{scheduleId:'',cat:serviceSeed?.category??'식당',place:'',amount:0,memo:''}),stage,...newFields};
   formFor(e?'지출 수정':'지출 입력',f=>{
    if(!e){add(f,'small',api.accounting?'기존 여행 지출 기록 · 공동정산 분류 및 나만의 가계부는 별도 메뉴에서 확인하세요.':'금액과 연결 일정을 확인하고 저장하세요.');add(f,'small','지출 날짜·시각 기본값: '+clock.label);}
+   if(serviceSeed)add(f,'small','예약·서비스 연결 실제 지출 · 예약금액은 자동 입력하지 않습니다. 기존 지출이 있다면 신규 저장 대신 연결하세요.');
    field(f,'지출 시기','stage',x.stage,['여행전','여행중','여행후']);
    const linked=field(f,'연결 일정','scheduleId',x.scheduleId,[{value:'',label:master?'연결 없음':'일정 선택'},...schedules.map(s=>({value:s.id,label:s.day+'일차 '+s.time+' '+s.place}))], 'text',!master);
-   const paymentDestination=()=>loaded.plan?.destinations.find(d=>d.id===(e?.destinationId??schedules.find(s=>s.id===linked.value)?.destinationId));
+   const paymentDestination=()=>loaded.plan?.destinations.find(d=>d.id===(e?.destinationId??schedules.find(s=>s.id===linked.value)?.destinationId??local?.id));
    const hint=add(f,'small');let suggestFx=null;
    function showCurrency(){
     const d=paymentDestination();suggestFx?.(d?.currency);hint.textContent=d?routeLabel(d)+' · '+(d.currency||'통화 미정')+' · 실제 결제 통화는 직접 선택할 수 있습니다.':'';
@@ -190,7 +193,7 @@ export function mountTravel(root,api,member,{status,isCurrent,onPanel=()=>{},onG
   },async(v,c)=>{const val=c.fx?.prepare();
    const tr=loaded.trip,link=e??schedules.find(s=>s.id===c.linked.value);
    const binding=tr.route?{routeRevision:tr.route.revision,recordRevision:(e?.recordRevision??0)+1,destinationId:link?.destinationId??null,visitId:link?.visitId??null}:{};
-   const input={...v,...binding,scheduleId:c.linked.value,cat:c.cat.value,...(val?{amount:val.amount,fx:val.fx}:{})};await store.saveExpense(t,input,e?.id??null);if(active()&&val&&!await c.fx.afterSave(val))return {notice:'이후 환율은 현재 로그인에서만 유지됩니다. 기기 저장을 확인하세요.'};},{next:e?null:v=>expenseEditor(null,loaded.schedules.find(s=>s.id===v.scheduleId&&(master||s.budget>=1))??null)});
+   const input={...v,...binding,scheduleId:c.linked.value,cat:c.cat.value,...(val?{amount:val.amount,fx:val.fx}:{})};if(serviceSeed){if(!confirm('실제 결제 사실을 확인했으며 기존 지출과 중복되지 않습니까? 새 지출 1건을 등록합니다.'))throw Error('실제 지출 등록을 취소했습니다.');await store.saveSegmentExpense(t,serviceSeed.id,input,operationId,tr);}else await store.saveExpense(t,input,e?.id??null);if(active()&&val&&!await c.fx.afterSave(val))return {notice:'이후 환율은 현재 로그인에서만 유지됩니다. 기기 저장을 확인하세요.'};},{next:e||serviceSeed?null:v=>expenseEditor(null,loaded.schedules.find(s=>s.id===v.scheduleId&&(master||s.budget>=1))??null)});
  }
  async function commitStayLink(trip,stayId,direction){
   if(!active()||selected!==trip.id||changed||writeBusy()||hasEditor())throw Error('열린 입력을 저장하거나 최신 여행을 다시 조회하세요.');
@@ -220,6 +223,43 @@ export function mountTravel(root,api,member,{status,isCurrent,onPanel=()=>{},onG
    }
   });
  }
+ function mountSegmentExpenseLinks(root,trip){
+  if(!master||trip.status==='여행완료'||!store.getSegmentExpenseLinks||!store.linkSegmentExpense||!store.saveSegmentExpense)return;
+  const panel=add(root,'details');panel.className='segment-expense-panel';add(panel,'summary','예약·서비스 실제 지출 연결');
+  const body=add(panel,'div');
+  action(body,'실제 지출 연결 조회',async()=>{
+   const [services,links]=await Promise.all([store.getSegmentServices(trip,loaded.plan),store.getSegmentExpenseLinks(trip.id,trip)]);
+   if(!active()||selected!==trip.id||!body.isConnected)return;
+   const {expenseTarget,expenseCategory}=await import('./segment-expense-links.mjs');
+   body.replaceChildren();add(body,'small','입력 예약금액과 실제 지출은 별도입니다. 공동정산 분류는 기존 가계부 메뉴에서 확인합니다. 환불·취소 상태는 실제 원본 경비를 자동 차감하지 않습니다.');
+   const commit=async(fn,question)=>{
+    if(!active()||selected!==trip.id||changed||writeBusy()||hasEditor())throw Error('최신 여행을 확인하고 열린 입력을 저장하세요.');
+    if(!confirm(question))return;saving=true;try{await fn();await refresh();status('지출 연결 저장 완료');}finally{saving=false;}
+   };
+   const targets=new Map();
+   for(const s of services.filter(s=>!s.archived)){try{const r=expenseTarget(services,s.id);targets.set(r.id,r);}catch{/* included transport cost or invalid link: no separate payment action */}}
+   // Historical links remain visible even when a service was archived or later linked to a reservation.
+   for(const l of links){const r=services.find(s=>s.id===l.serviceId);if(r&&!targets.has(r.id))targets.set(r.id,r);}
+   for(const r of targets.values()){
+    const box=add(body,'article'),title=r.kind==='reservation'?'예약':r.kind==='stay'?'숙박':'교통';
+    add(box,'strong',title+' · '+(r.name||r.vendor||r.type));
+    if(r.amount!=null)add(box,'small','입력 금액 '+r.amount.toLocaleString('ko-KR')+' '+r.currency+' (지출 합계 제외)');
+    if(r.kind==='reservation')add(box,'small','결제 상태 '+({unpaid:'미결제',partial:'일부 결제',paid:'완료',refunded:'환불'}[r.payment]??'미정'));
+    const own=links.filter(l=>l.serviceId===r.id);
+    const activeOwn=own.filter(l=>!l.expense.archived);add(box,'p','연결된 실제 지출 '+activeOwn.length+'건 · '+activeOwn.reduce((n,l)=>n+l.expense.amount,0).toLocaleString('ko-KR')+'원 (원본 합계)');
+    for(const l of own){const e=l.expense;
+     add(box,'small',[e.place,e.spentDate,e.amount.toLocaleString('ko-KR')+'원',e.archived?'보관':'',e.fx?.payment?('원래 금액 '+foreignDisplay(e.fx.payment)+' · '+formatAppliedRate(e.fx.payment)):''].filter(Boolean).join(' · '));
+     if(store.unlinkSegmentExpense)action(box,'연결만 해제',()=>commit(()=>store.unlinkSegmentExpense(trip.id,l.id,r.id,trip),'연결만 해제할까요? 실제 지출은 삭제하지 않습니다.'));
+    }
+    let current;try{current=expenseTarget(services,r.id);}catch{continue;}if(current.id!==r.id)continue;
+    const candidates=loaded.expenses.filter(e=>!links.some(l=>l.id===e.id)&&(!e.visitId||e.visitId===r.segmentId));
+    if(candidates.length){const sel=add(box,'select');sel.setAttribute('aria-label','기존 실제 지출 선택');add(sel,'option','기존 지출 선택').value='';for(const e of candidates)add(sel,'option',e.place+' · '+e.amount.toLocaleString('ko-KR')+'원 · '+(e.spentDate||'날짜 미정')).value=e.id;
+     action(box,'기존 지출 연결',()=>{if(!sel.value)throw Error('기존 지출을 선택하세요.');return commit(()=>store.linkSegmentExpense(trip.id,r.id,sel.value,trip),'기존 지출을 이 예약·서비스에 연결할까요? 금액은 복제하지 않습니다.');});}
+    action(box,'신규 실제 지출 입력',()=>expenseEditor(null,null,{id:r.id,segmentId:r.segmentId,category:expenseCategory(r)}));
+   }
+   if(!targets.size)add(body,'small','연결 가능한 예약·교통·숙박 정보가 없습니다.');
+  });
+ }
  function render(){
   stopClock();releaseWake();detail.replaceChildren();if(!loaded)return;const {expenses}=loaded,prefs=readPreferences();
   const schedules=loaded.plan?localRows(loaded.trip,loaded.plan,loaded.schedules):loaded.schedules;
@@ -241,6 +281,7 @@ export function mountTravel(root,api,member,{status,isCurrent,onPanel=()=>{},onG
    mountServiceSummaries(hero,loaded.serviceSummaries);
    mountBookingSummaries(hero,loaded.bookingSummaries);
    mountStayLinks(hero,loaded.trip);
+   mountSegmentExpenseLinks(hero,loaded.trip);
    if(master&&store.setRouteCover&&api.media&&trip.status!=='여행완료'){
     const chooser=add(route,'details');add(chooser,'summary','대표 사진 선택');
     const options=add(chooser,'select');options.setAttribute('aria-label','사진이 있는 일정');

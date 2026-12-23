@@ -8,19 +8,25 @@ page.on('pageerror',e=>{errors.push(e.message);console.error(e);});
 page.setDefaultTimeout(6000);
 try{
  const fixture=`
+ import {expenseTarget,expenseLinkDocument,expenseLinkView} from './segment-expense-links.mjs';
  import {stayScheduleChanges,stayFromSchedules} from './segment-stay-link.mjs';
  import {bookingSummaries,bookingViews} from './segment-booking-summary.mjs';
  import {serviceSummaries,summaryViews} from './segment-service-summary.mjs';
  const me={uid:'u',role:'master',memberId:'m',name:'시험'};
- let trip=null,plan=null,schedules=[],services=[];
+ let trip=null,plan=null,schedules=[],services=[],expenseLinks=[],expenses=[{id:'existing-e',stage:'여행중',cat:'숙박비',place:'기존 결제',amount:2000,scheduleId:'',memo:'',authorMemberId:'master'}];
  const save=x=>{
   const {plan:p,services:s,...fields}=x;plan=structuredClone(p);if(s)services=structuredClone(s);
   trip={...fields,id:'t',scheduleRevision:0,...(plan?.destinations.length?{route:{revision:1},routeWrite:1}:{})};
-  window.current={trip,plan,schedules,services};return 't';
+  window.current={trip,plan,schedules,services,expenses,expenseLinks};return 't';
  };
  export async function connect(){return {watch(cb){queueMicrotask(()=>cb({uid:'u'}));},session:async()=>me,groups:async()=>[{id:'g',name:'가상 그룹'}],list:async()=>[],
-  travel:{listTrips:async()=>trip?[trip]:[],getTrip:async()=>({trip,plan,schedules,expenses:[],bookingSummaries:plan?bookingViews(bookingSummaries(services),plan):[],serviceSummaries:plan?summaryViews(serviceSummaries(services),plan):[]}),watchCore(){return ()=>{};},getTripAccess:async()=>trip,getRoute:async()=>plan,getSegmentServices:async()=>services,
+  travel:{listTrips:async()=>trip?[trip]:[],getTrip:async()=>({trip,plan,schedules,expenses,bookingSummaries:plan?bookingViews(bookingSummaries(services),plan):[],serviceSummaries:plan?summaryViews(serviceSummaries(services),plan):[]}),watchCore(){return ()=>{};},getTripAccess:async()=>trip,getRoute:async()=>plan,getSegmentServices:async()=>services,
    createTrip:async x=>save(x),updateTrip:async(t,x)=>save(x),
+   getSegmentExpenseLinks:async()=>expenseLinkView(expenseLinks,services,expenses),
+   linkSegmentExpense:async(t,id,e)=>{expenseLinks.push({id:e,...expenseLinkDocument(expenseTarget(services,id))});return e;},
+   saveSegmentExpense:async(t,id,x,key)=>{expenses.push({...x,id:key,amount:Number(x.amount),authorMemberId:'master'});expenseLinks.push({id:key,...expenseLinkDocument(expenseTarget(services,id))});return key;},
+   unlinkSegmentExpense:async()=>{},
+
    syncStaySchedules:async(t,id)=>{const changes=stayScheduleChanges(services.find(r=>r.id===id),plan,trip,schedules);for(const c of changes)if(c.create)schedules.push(c.create);else Object.assign(schedules.find(r=>r.id===c.id),c.patch);return changes.length;},
    syncStayFromSchedules:async(t,id)=>{const i=services.findIndex(r=>r.id===id);services[i]=stayFromSchedules(services[i],plan,trip,schedules);return 1;},
    setScheduleDone:async(t,id,done)=>{const row=schedules.find(s=>s.id===id);if(!row)throw Error('missing schedule');row.done=done;},saveSchedule:async(t,x,id)=>{const row={...x,id:id||'s'+(schedules.length+1),day:Number(x.day),budget:Number(x.budget)};if(id){const i=schedules.findIndex(s=>s.id===id);if(i<0)throw Error('missing schedule');schedules[i]=row;}else schedules.push(row);return row.id;}},
@@ -213,6 +219,20 @@ try{
  await transportItem.getByLabel('유형',{exact:true}).selectOption('air');
  assert.equal(await transportItem.getByLabel('좌석 번호',{exact:true}).inputValue(),'007A');
  await b('저장').click();await page.waitForFunction(()=>current.services.some(r=>r.kind==='transport'&&r.details.airSeat==='007A'&&r.details.walkKm===3.5&&r.details.carUse==='rent'));
+ const expPanel=page.locator('.segment-expense-panel');
+ await expPanel.locator('button').filter({hasText:'실제 지출 연결 조회'}).waitFor({state:'attached'});
+ await expPanel.locator('summary').click();await expPanel.getByRole('button',{name:'실제 지출 연결 조회'}).click();
+ const target=expPanel.locator('article').filter({hasText:'가상 예약'}).first();
+ await target.getByLabel('기존 실제 지출 선택').selectOption('existing-e');page.once('dialog',d=>d.accept());
+ await target.getByRole('button',{name:'기존 지출 연결',exact:true}).click();
+ await page.waitForFunction(()=>current.expenseLinks.length===1);
+ await expPanel.locator('button').filter({hasText:'실제 지출 연결 조회'}).waitFor({state:'attached'});
+ await expPanel.locator('summary').click();await expPanel.getByRole('button',{name:'실제 지출 연결 조회'}).click();
+ await target.getByRole('button',{name:'신규 실제 지출 입력',exact:true}).click();
+ assert.equal(await field('amount').inputValue(),'');await field('place').fill('가상 부분 결제');await field('amount').fill('4000');
+ page.once('dialog',d=>d.accept());await b('저장').click();
+ await page.waitForFunction(()=>current.expenseLinks.length===2&&current.expenses.length===2);
+ assert.equal(await page.evaluate(()=>current.expenses.reduce((n,e)=>n+e.amount,0)),6000);
  assert.deepEqual(errors,[]);console.log('PASS: T26 360px create with two cities, confirmed visit, schedule binding, repeat visit, retained trip ID');
 }catch(e){console.error((await page.locator('body').innerText()).slice(0,1200));throw e;}finally{await browser.close();}
 

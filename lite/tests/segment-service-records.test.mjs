@@ -116,3 +116,17 @@ test('eight transport modes retain structured and legacy fields across type swit
  for(const details of [{walkKm:-1},{walkKm:Infinity},{walkKm:'10'},{walkKm:40076},{carUse:'unknown'},{airSeat:123},{airGate:'x'.repeat(121)},{unapproved:'value'}])assert.throws(()=>normalizeTransportDetails(details));
  assert.deepEqual(normalizeTransportDetails({walkKm:null,airSeat:'001A',carUse:''}),{walkKm:null,airSeat:'001A',carUse:''});
 });
+import {expenseTarget,validateExpenseLinks,expenseLinkDocument,expenseLinkView} from '../src/segment-expense-links.mjs';
+import {projectGroupLedger} from '../src/group-ledger-source.mjs';
+test('DEV09 canonical payment link never duplicates amounts, supports partial payments and rejects orphan or included stay',()=>{
+ const records=normalize([booking,transport,stay]),target=expenseTarget(records,'m');
+ assert.equal(target.id,'b');assert.throws(()=>expenseTarget(records,'h'),/운송요금/);
+ const a={id:'e1',amount:1000},b={id:'e2',amount:2000},data=expenseLinkDocument(target),links=[{id:a.id,...data},{id:b.id,...data}];
+ assert.deepEqual(validateExpenseLinks(links,records,[a,b]),links);
+ assert.equal(expenseLinkView(links,records,[a,b]).reduce((n,l)=>n+l.expense.amount,0),3000);
+ assert.throws(()=>validateExpenseLinks([...links,links[0]],records,[a,b]));
+ assert.throws(()=>validateExpenseLinks(links,records,[a]));
+ assert.throws(()=>validateExpenseLinks([{...links[0],amount:1000}],records,[a,b]));
+ const ledger=projectGroupLedger({config:{policy:{shared:true,fund:true},participantIds:['a','b'],treasurerId:'a'},legacyExpenses:[a,b],classifications:[{sourceId:'e1',kind:'commonFund',payerId:'a',beneficiaryId:''},{sourceId:'e2',kind:'commonFund',payerId:'a',beneficiaryId:''}]});
+ assert.equal(ledger.rows.length,2);assert.equal(ledger.rows.reduce((n,r)=>n+r.amount,0),3000);
+});

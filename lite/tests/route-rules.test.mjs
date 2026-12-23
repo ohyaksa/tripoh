@@ -184,5 +184,31 @@ try{
   const target=crypto.randomUUID();await createFullRestoreStore(opts).restore(archive,groupId,target,'RESTORE_NEW_TRIP');
   const restored=await store.getTrip(target);assert.equal(await store.syncStaySchedules(target,stay.id,restored.trip),0);
  });
+ await test('DEV09 explicit payment link, atomic creation, retry, permission and schema 10 restore',async()=>{
+  const booking={id:'pay-res',segmentId:'v0',kind:'reservation',archived:false,type:'transport',state:'booked',payment:'partial',amount:100,currency:'EUR',reference:'PRIVATE-REF'};
+  const transport={id:'pay-train',segmentId:'v0',kind:'transport',archived:false,type:'train',departure:{destinationId:'rome',date:'2027-06-01',time:'10:00'},arrival:{destinationId:'zurich',date:'2027-06-01',time:'15:00'},reservationId:booking.id};
+  const other={...booking,id:'other-res'};
+  const t=await store.createTrip({...trip,plan,services:[booking,transport,other]});
+  const a=await store.getTrip(t);
+  const e=await store.saveExpense(t,{...expense,routeRevision:a.trip.route.revision,scheduleId:''});
+  await store.linkSegmentExpense(t,transport.id,e,a.trip);
+  await store.linkSegmentExpense(t,booking.id,e,a.trip);
+  await assert.rejects(store.linkSegmentExpense(t,other.id,e,a.trip),/이미/);
+  const input={stage:'여행중',cat:'교통비',place:'부분 결제',amount:14000,scheduleId:'',fx:{payment:{currency:'EUR',foreignMinor:1000,method:'card',rateMicros:1400000000,source:'manual',rateDate:'',billedKrw:null},history:[]}};
+  const key='segpay-op';assert.equal(await store.saveSegmentExpense(t,booking.id,input,key,a.trip),key);
+  assert.equal(await store.saveSegmentExpense(t,booking.id,input,key,a.trip),key);
+  await assert.rejects(store.saveSegmentExpense(t,other.id,input,key,a.trip),/작업 ID/);
+  const b=await store.getTrip(t),links=await store.getSegmentExpenseLinks(t,b.trip);
+  assert.equal(b.expenses.length,2);assert.equal(links.length,2);assert.ok(links.every(l=>l.serviceId===booking.id));assert.equal(links.find(l=>l.id===key).expense.fx.payment.foreignMinor,1000);
+  const m=createTravelStore({...opts,f:member,session:async()=>({role:'member',memberId:'f'.repeat(48),uid:'route-member'})});
+  await assert.rejects(m.getSegmentExpenseLinks(t,b.trip),/마스터/);await assert.rejects(m.saveSegmentExpense(t,booking.id,input,'bad-op',b.trip),/마스터/);
+  await assertFails(getDoc(doc(member,'trips',t,'segmentExpenseLinks',key)));
+  await assertFails(setDoc(ref(t,'segmentExpenseLinks','missing-expense'),{serviceId:booking.id,segmentId:'v0'}));
+  const archive=await createBackupStore(opts).exportTrip(t,{full:true});assert.equal(archive.schema,10);assert.equal(archive.linkCount,2);validateArchive(archive);
+  const corrupted=structuredClone(archive);corrupted.records=corrupted.records.filter(r=>!(r.path[2]==='segmentExpenseLinks'&&r.path[3]===key));corrupted.recordCount=corrupted.records.length;assert.throws(()=>validateArchive(corrupted));
+  const target=crypto.randomUUID();await createFullRestoreStore(opts).restore(archive,groupId,target,'RESTORE_NEW_TRIP');
+  const restored=await store.getTrip(target);assert.deepEqual(await store.getSegmentExpenseLinks(target,restored.trip),links);
+  await store.unlinkSegmentExpense(t,e,booking.id,b.trip);const c=await store.getTrip(t);assert.equal(c.expenses.length,2);assert.equal((await store.getSegmentExpenseLinks(t,c.trip)).length,1);
+ });
 }finally{await env.cleanup();}
 

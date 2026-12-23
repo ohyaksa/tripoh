@@ -274,6 +274,63 @@ export function createTravelStore({db,f,session,randomId}){
   async saveLodgingSchedules(t,input,options,operationId,expected){await master();const {lodgingPlan}=await import('./lodging-plan.mjs');const op=id(operationId),root=doc('trips',id(t));const rows=lodgingPlan(input,options).map(scheduleData);const keys=rows.map((_,i)=>id('lodging-'+op+'-'+i));const refs=keys.map(k=>doc('trips',t,'schedules',k));const canonical=v=>Array.isArray(v)?v.map(canonical):v&&typeof v==='object'?Object.fromEntries(Object.keys(v).sort().map(k=>[k,canonical(v[k])])):v;return db.runTransaction(f,async tx=>{const v=await editable(tx,root);requireFresh(v,expected);for(const row of rows)scopeDay(v,row.day);const existing=await Promise.all(refs.map(r=>tx.get(r)));if(existing.some(r=>r.exists())){if(existing.every((r,i)=>r.exists()&&exact(canonical(r.data()),canonical(rows[i]))))return keys;throw Error('숙박 일정 저장 결과가 다릅니다. 새로고침 후 확인하세요.');}for(let i=0;i<refs.length;i++)tx.set(refs[i],rows[i]);bump(tx,root,v);return keys;});},
   async saveSchedule(t,input,s=null,expected){await master();const d=scheduleData(input),key=s?id(s):id(randomId()),r=doc('trips',id(t),'schedules',key);await scheduleMutation(t,async(tx,v)=>{requireFresh(v,expected);if(v.route)scopeDay(v,d.day);const old=await tx.get(r);if(s){if(!old.exists()||old.data().archived===true)throw Error('활성 일정 없음');if(old.data().done===true&&(d.day!==old.data().day||d.time!==(old.data().time??'')||!d.done))throw Error('방문 완료를 먼저 해제하세요.');
     if(old.data().timeFixed===true&&(d.day!==old.data().day||d.time!==old.data().time))throw Error('시간 고정을 먼저 해제하여 저장하세요.');tx.update(r,d);}else{if(old.exists())throw Error('중복 ID');tx.set(r,d);}});return key;},
+  async getSegmentExpenseLinks(t,expected){
+   await master();const trip=await parent(t);requireFresh(trip,expected);
+   const plan=await loadRoute(trip),services=await loadServices(trip,plan);
+   const [links,expenses]=await Promise.all([list(col('trips',id(t),'segmentExpenseLinks')),list(col('trips',t,'expenses'))]);
+   requireFresh(await parent(t),trip);
+   const {expenseLinkView}=await import('./segment-expense-links.mjs');
+   return expenseLinkView(links,services,expenses);
+  },
+  async linkSegmentExpense(t,serviceId,expenseId,expected){
+   await master();const trip=await parent(t);requireFresh(trip,expected);
+   const plan=await loadRoute(trip),services=await loadServices(trip,plan);
+   const {expenseTarget,expenseLinkDocument}=await import('./segment-expense-links.mjs');
+   const target=expenseTarget(services,serviceId),data=expenseLinkDocument(target),key=id(expenseId);if(!trip.route.bookingSummaries)throw Error('최신 여행 저장 후 지출을 연결하세요.');
+   const root=doc('trips',id(t)),ref=doc('trips',t,'segmentExpenseLinks',key),er=doc('trips',t,'expenses',key);
+   return db.runTransaction(f,async tx=>{
+    const current=await editable(tx,root);requireFresh(current,trip);
+    const [old,expense,closure]=await Promise.all([tx.get(ref),tx.get(er),tx.get(doc('trips',t,'accounting','closure'))]);
+    if(closure.exists())throw Error('정산 확인 또는 확정 중에는 연결을 변경할 수 없습니다.');
+    if(!expense.exists()||expense.data().archived)throw Error('활성 실제 지출 확인');
+    if(old.exists()){if(fingerprint(old.data())===fingerprint(data))return key;throw Error('이미 다른 예약·서비스에 연결된 지출입니다. 기존 연결을 확인하세요.');}
+    if(expense.data().visitId&&expense.data().visitId!==target.segmentId)throw Error('지출의 방문 구간이 다릅니다.');
+    tx.set(ref,data);return key;
+   });
+  },
+  async unlinkSegmentExpense(t,expenseId,serviceId,expected){
+   await master();const key=id(expenseId),ref=doc('trips',id(t),'segmentExpenseLinks',key);
+   return db.runTransaction(f,async tx=>{
+    const current=await editable(tx,doc('trips',t));requireFresh(current,expected);
+    const [old,closure]=await Promise.all([tx.get(ref),tx.get(doc('trips',t,'accounting','closure'))]);
+    if(closure.exists())throw Error('정산 확인 또는 확정 중에는 연결을 변경할 수 없습니다.');
+    if(!old.exists()||old.data().serviceId!==serviceId)throw Error('연결이 변경되었습니다.');
+    tx.delete(ref);return key;
+   });
+  },
+  async saveSegmentExpense(t,serviceId,input,operationId,expected){
+   await master();const trip=await parent(t);requireFresh(trip,expected);
+   const plan=await loadRoute(trip),services=await loadServices(trip,plan);
+   const {expenseTarget,expenseLinkDocument}=await import('./segment-expense-links.mjs');
+   const target=expenseTarget(services,serviceId),data=expenseLinkDocument(target),visit=plan.visits.find(v=>v.id===target.segmentId&&!v.archived);
+   if(!visit||!trip.route.bookingSummaries)throw Error('최신 여행 저장 후 실제 지출을 연결하세요.');
+   const key=id(operationId),root=doc('trips',id(t)),ref=doc('trips',t,'segmentExpenseLinks',key),er=doc('trips',t,'expenses',key);
+   const d=expenseData({...input,routeRevision:trip.route.revision,recordRevision:1,destinationId:visit.destinationId,visitId:visit.id},'master');
+   if(d.amount<=0)throw Error('실제 결제 금액을 입력하세요.');
+   if(d.fx?.history.length)throw Error('신규 결제의 환율 변경 이력 확인');
+   // Explicit stable operation ID prevents duplicate creation on retries. No reservation amount is copied.
+   return db.runTransaction(f,async tx=>{
+    const current=await editable(tx,root);requireFresh(current,trip);
+    const [old,expense,closure]=await Promise.all([tx.get(ref),tx.get(er),tx.get(doc('trips',t,'accounting','closure'))]);
+    if(old.exists()||expense.exists()){
+     if(old.exists()&&expense.exists()&&fingerprint(old.data())===fingerprint(data)&&sameExpense(expense.data(),d))return key;
+     throw Error('이미 사용된 결제 작업 ID입니다. 새로고침 후 확인하세요.');
+    }
+    if(closure.exists())throw Error('정산 확인 또는 확정 중에는 실제 지출을 등록할 수 없습니다.');
+    if(d.scheduleId){const sc=await tx.get(doc('trips',t,'schedules',d.scheduleId));if(!sc.exists()||sc.data().archived||sc.data().visitId!==visit.id||sc.data().destinationId!==visit.destinationId)throw Error('연결 일정과 방문 구간을 확인하세요.');}
+    tx.set(er,d);tx.set(ref,data);return key;
+   });
+  },
   // Stable-ID create for the offline outbox; existing online saveExpense is unchanged.
   async syncNewExpense(t,input,operationId,expectedUid,{verifyOnly=false,active=()=>true}={}){
    const u=await session();

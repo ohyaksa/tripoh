@@ -1,3 +1,4 @@
+import {validateExpenseLinks} from './segment-expense-links.mjs';
 import {assertBookingProjection} from './segment-booking-summary.mjs';
 import {assertSummaryProjection} from './segment-service-summary.mjs';
 import {readServiceDocuments} from './segment-service-records.mjs';
@@ -24,9 +25,9 @@ export function itineraryHistoryData(d){
 }
 export const archiveBaseSchema=v=>v.schema>=5?v.baseSchema:v.schema;
 export function validateArchive(v){
- if(!plain(v)||v.format!=='tripoh-travel-archive'||![1,2,3,4,5,6,7,8,9].includes(v.schema)||!id(v.tripId)||!Array.isArray(v.records)||v.records.length>MAX_DOCS)throw Error('여행 백업 형식 확인');
+ if(!plain(v)||v.format!=='tripoh-travel-archive'||![1,2,3,4,5,6,7,8,9,10].includes(v.schema)||!id(v.tripId)||!Array.isArray(v.records)||v.records.length>MAX_DOCS)throw Error('여행 백업 형식 확인');
  const base=archiveBaseSchema(v);if(v.schema>=5&&![2,3,4].includes(base))throw Error('일정 이력 백업 기반 형식 확인');const paths=new Set();let root=0;
- for(const r of v.records){if(!plain(r)||!Array.isArray(r.path)||r.path.some(x=>!id(x))||r.path[0]!=='trips'||r.path[1]!==v.tripId||!plain(r.data))throw Error('여행 경로/자료 확인');const p=r.path;const extended=base>=2&&(p.length===4&&['guestHistory','guideNotes'].includes(p[2])||p.length===6&&p[2]==='personalChecks'&&p[3]==='master'&&p[4]==='items'||p.length===8&&p[2]==='menus'&&p[4]==='items'&&p[6]==='guestOrders');const itinerary=v.schema>=5&&p.length===4&&p[2]==='itineraryChanges';if(itinerary)itineraryHistoryData(r.data);const valid=v.schema>=6&&p.length===4&&['destinations','visits'].includes(p[2])||v.schema>=7&&p.length===4&&p[2]==='segmentServices'||v.schema>=8&&p.length===4&&p[2]==='segmentServiceSummaries'||v.schema===9&&p.length===4&&p[2]==='segmentBookingSummaries'||extended||itinerary||base>=3&&isGroupArchivePath(p)||base===4&&isClosureArchivePath(p)||p.length===2||p.length===4&&['schedules','expenses','notices','checklists','cars','menus'].includes(p[2])||p.length===6&&((p[2]==='schedules'&&p[4]==='photos'&&/^[1-5]$/.test(p[5]))||(p[2]==='expenses'&&p[4]==='receipts'&&/^[1-3]$/.test(p[5]))||(p[2]==='menus'&&p[4]==='items'))||p.length===8&&p[2]==='menus'&&p[4]==='items'&&p[6]==='orders';
+ for(const r of v.records){if(!plain(r)||!Array.isArray(r.path)||r.path.some(x=>!id(x))||r.path[0]!=='trips'||r.path[1]!==v.tripId||!plain(r.data))throw Error('여행 경로/자료 확인');const p=r.path;const extended=base>=2&&(p.length===4&&['guestHistory','guideNotes'].includes(p[2])||p.length===6&&p[2]==='personalChecks'&&p[3]==='master'&&p[4]==='items'||p.length===8&&p[2]==='menus'&&p[4]==='items'&&p[6]==='guestOrders');const itinerary=v.schema>=5&&p.length===4&&p[2]==='itineraryChanges';if(itinerary)itineraryHistoryData(r.data);const valid=v.schema>=6&&p.length===4&&['destinations','visits'].includes(p[2])||v.schema>=7&&p.length===4&&p[2]==='segmentServices'||v.schema>=8&&p.length===4&&p[2]==='segmentServiceSummaries'||v.schema>=9&&p.length===4&&p[2]==='segmentBookingSummaries'||v.schema===10&&p.length===4&&p[2]==='segmentExpenseLinks'||extended||itinerary||base>=3&&isGroupArchivePath(p)||base===4&&isClosureArchivePath(p)||p.length===2||p.length===4&&['schedules','expenses','notices','checklists','cars','menus'].includes(p[2])||p.length===6&&((p[2]==='schedules'&&p[4]==='photos'&&/^[1-5]$/.test(p[5]))||(p[2]==='expenses'&&p[4]==='receipts'&&/^[1-3]$/.test(p[5]))||(p[2]==='menus'&&p[4]==='items'))||p.length===8&&p[2]==='menus'&&p[4]==='items'&&p[6]==='orders';
   if(!valid)throw Error('허용되지 않은 백업 경로');const key=p.join('/');if(paths.has(key))throw Error('중복 백업 경로');paths.add(key);if(p.length===2)root++;
  }
  if(root!==1)throw Error('여행 원본 문서 없음');
@@ -36,12 +37,14 @@ export function validateArchive(v){
  if(v.schema>=6){
   if(!guarded||!Number.isSafeInteger(v.recordCount)||v.recordCount!==v.records.length)throw Error('복수 여행지 백업 누락');
   const plan=archivePlan(v.records);
-  if(Boolean(rootData.route.services)!==(v.schema>=7)||Boolean(rootData.route.serviceSummaries)!==(v.schema>=8)||Boolean(rootData.route.bookingSummaries)!==(v.schema===9))throw Error('서비스 및 요약 백업 형식 확인');
+  if(Boolean(rootData.route.services)!==(v.schema>=7)||Boolean(rootData.route.serviceSummaries)!==(v.schema>=8)||Boolean(rootData.route.bookingSummaries)!==(v.schema>=9))throw Error('서비스 및 요약 백업 형식 확인');
   const serviceRows=k=>v.records.filter(r=>r.path.length===4&&r.path[2]===k).map(r=>{if(Object.hasOwn(r.data,'id'))throw Error('서비스 원본 ID 중복');return {...r.data,id:r.path[3]};});
   if(v.schema>=7){
    const services=readServiceDocuments(rootData.route.services,serviceRows('segmentServices'),plan,rootData,currencies);
    if(v.schema>=8)assertSummaryProjection(rootData.route.serviceSummaries,serviceRows('segmentServiceSummaries'),plan,services);
-   if(v.schema===9)assertBookingProjection(rootData.route.bookingSummaries,serviceRows('segmentBookingSummaries'),plan,services);
+   if(v.schema>=9)assertBookingProjection(rootData.route.bookingSummaries,serviceRows('segmentBookingSummaries'),plan,services);
+   if(v.schema===10){const links=serviceRows('segmentExpenseLinks');if(!links.length||v.linkCount!==links.length)throw Error('실제 지출 연결 백업 누락');validateExpenseLinks(links,services,serviceRows('expenses'));}
+
   }
  }
  if(new TextEncoder().encode(JSON.stringify(v)).length>MAX_BYTES)throw Error('백업 용량 제한 초과');
@@ -66,12 +69,17 @@ export function createBackupStore({db,f,session}){
   if(closure?.exists()&&closure.data().state!=='closed')throw Error('정산 확인 중에는 백업할 수 없습니다. 확인을 완료하거나 취소하세요.');
   const closureSignature=locked?documentSignature(closure):null,historySignature=locked?collectionSignature(history):null;
   const rootRef=db.doc(f,...path),root=await db.getDocFromServer(rootRef);if(!root.exists())throw Error('여행 없음');const guarded=Object.hasOwn(root.data(),'scheduleRevision');const rootSignature=documentSignature(root);add(path,root.data());const beganAt=new Date().toISOString();const itineraryIds=await list([...path,'itineraryChanges']);const itineraryIncluded=guarded||itineraryIds.length>0;if(itineraryIncluded&&!full)throw Error('일정 변경 이력이 있는 여행은 전체 백업을 사용하세요.');
+  let linkCount=0,linkSignature=null;
   if(root.data().route){
    if(!full)throw Error('복수 여행지 전체 백업 필요');
    for(const k of ['destinations','visits'])await list([...path,k]);
    if(root.data().route.services)await list([...path,'segmentServices']);
    if(root.data().route.serviceSummaries)await list([...path,'segmentServiceSummaries']);
-   if(root.data().route.bookingSummaries)await list([...path,'segmentBookingSummaries']);
+   if(root.data().route.bookingSummaries){
+    await list([...path,'segmentBookingSummaries']);
+    const links=await db.getDocsFromServer(db.collection(f,...path,'segmentExpenseLinks'));linkSignature=collectionSignature(links);linkCount=links.docs.length;
+    for(const row of links.docs)add([...path,'segmentExpenseLinks',row.id],row.data());
+   }
   }
   const ss=await list([...path,'schedules']),es=await list([...path,'expenses']);for(const k of ['notices','checklists','cars'])await list([...path,k]);
   const menus=await list([...path,'menus']);const itemIds=new Map();
@@ -87,8 +95,9 @@ export function createBackupStore({db,f,session}){
    }
   }
   if(full){ensure();if(documentSignature(await readConfig())!==cfgSignature)throw Error('백업 중 공동정산 설정이 변경되었습니다. 다시 백업하세요.');if(locked&&(documentSignature(await readClosure())!==closureSignature||collectionSignature(await readHistory())!==historySignature))throw Error('백업 중 정산 확인 상태가 변경되었습니다. 다시 백업하세요.');}
+  ensure();if(linkSignature!==null&&collectionSignature(await db.getDocsFromServer(db.collection(f,...path,'segmentExpenseLinks')))!==linkSignature)throw Error('백업 중 실제 지출 연결이 변경되었습니다. 다시 백업하세요.');
   ensure();if(documentSignature(await db.getDocFromServer(rootRef))!==rootSignature)throw Error('백업 중 여행 또는 일정 변경번호가 달라졌습니다. 다시 백업하세요.');const after=await session();if(after.role!=='master'||after.uid!==u.uid)throw Error('계정이 변경되었습니다.');
-  const baseSchema=closureIncluded?4:groupIncluded?3:full?2:1;const value={format:'tripoh-travel-archive',schema:root.data().route?.bookingSummaries?9:root.data().route?.serviceSummaries?8:root.data().route?.services?7:root.data().route?6:itineraryIncluded?5:baseSchema,...(root.data().route?{recordCount:records.length}:{}),...(itineraryIncluded?{baseSchema}:{}),tripId:t,beganAt,finishedAt:new Date().toISOString(),complete:false,consistency:'sequential-server-reads',excludes:[...(full?['otherMembersPersonalChecks','liveGuestTokens']:['personalChecks','guestInvites']),'members','groups','system','shareRegistry','sharedTrips','privateExpenses',...(!full?['groupAccounting']:[])],records};
+  const baseSchema=closureIncluded?4:groupIncluded?3:full?2:1;const value={format:'tripoh-travel-archive',schema:linkCount?10:root.data().route?.bookingSummaries?9:root.data().route?.serviceSummaries?8:root.data().route?.services?7:root.data().route?6:itineraryIncluded?5:baseSchema,...(root.data().route?{recordCount:records.length}:{}),...(linkCount?{linkCount}:{}),...(itineraryIncluded?{baseSchema}:{}),tripId:t,beganAt,finishedAt:new Date().toISOString(),complete:false,consistency:'sequential-server-reads',excludes:[...(full?['otherMembersPersonalChecks','liveGuestTokens']:['personalChecks','guestInvites']),'members','groups','system','shareRegistry','sharedTrips','privateExpenses',...(!full?['groupAccounting']:[])],records};
   validateArchive(value);if(archiveBaseSchema(value)===4)await verifyArchivedClosure(value.records);ensure();const finalUser=await session();if(finalUser.uid!==u.uid||finalUser.role!=='master')throw Error('계정 변경');return value;
  }};
 }

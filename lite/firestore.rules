@@ -881,6 +881,22 @@ service cloud.firestore {
      && serviceShape(tripId,key,request.resource.data);
    }
    function servicePath(t,k) { return /databases/$(database)/documents/trips/$(t)/segmentServices/$(k); }
+   // Master-only reference; document ID equals the existing expense ID. No second amount.
+   match /segmentExpenseLinks/{expenseId} {
+    function refValid(d) {
+     return idOk(expenseId) && d.keys().hasOnly(['serviceId','segmentId']) && idOk(d.serviceId) && idOk(d.segmentId)
+      && getAfter(servicePath(tripId,d.serviceId)).data.segmentId==d.segmentId
+      && existsAfter(/databases/$(database)/documents/trips/$(tripId)/expenses/$(expenseId));
+    }
+    allow get,list: if master();
+    allow create: if master() && refValid(request.resource.data)
+     && (restoreOpen(tripId) || (editableTrip(tripId) && acLedgerOpen(tripId)
+      && get(tripPath(tripId)).data.route.keys().hasAny(['bookingSummaries']) && request.resource.data.serviceId in get(tripPath(tripId)).data.route.services
+      && getAfter(servicePath(tripId,request.resource.data.serviceId)).data.archived==false
+      && getAfter(/databases/$(database)/documents/trips/$(tripId)/expenses/$(expenseId)).data.get('archived',false)==false
+      && getAfter(/databases/$(database)/documents/trips/$(tripId)/expenses/$(expenseId)).data.get('visitId',null) in [null,request.resource.data.segmentId]));
+    allow delete: if master() && editableTrip(tripId) && acLedgerOpen(tripId);
+   }
    function summaryEndpoint(e,p) {
     return e is map && e.keys().hasOnly(['destinationId','date','time'])
      && (e.destinationId==null || (idOk(e.destinationId) && e.destinationId in p.route.destinations))
