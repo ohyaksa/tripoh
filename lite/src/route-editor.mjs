@@ -24,6 +24,12 @@ function choices(el,items){
  const fill=options=>{list.replaceChildren();for(const v of options)option(list,v,v);};fill(items);return fill;
 }
 const zones=[...new Set(['UTC',...Object.values(presets).map(p=>p[0]).filter(Boolean),...(Intl.supportedValuesOf?.('timeZone')??[])])];
+export function segmentDateSummary(start,end){
+ const base=(start??'미정')+' ~ '+(end??'미정');
+ const parse=s=>{if(typeof s!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(s))return NaN;const t=Date.parse(s+'T00:00:00Z');return Number.isFinite(t)&&new Date(t).toISOString().slice(0,10)===s?t:NaN;};
+ const n=(parse(end)-parse(start))/86400000;
+ return Number.isInteger(n)&&n>=0?base+' · '+n+'박 (달력 기준)':base;
+}
 export function mountRouteEditor(form,{trip,scope,load}){
  const box=add(form,'details');box.className='route-editor';
  const title=add(box,'summary','② 여행지와 방문 순서 · 선택');
@@ -71,12 +77,12 @@ export function mountRouteEditor(form,{trip,scope,load}){
   }
   for(const [i,v] of plan.visits.entries()){
    const d=plan.destinations.find(x=>x.id===v.destinationId),row=add(path,'article');row.className='segment-legacy-card';
-   add(row,'strong',(i+1)+'. '+label(d)+(v.archived?' · 보관':''));const summary=add(row,'small',(v.start??'미정')+' ~ '+(v.end??'미정'));summary.className='segment-date-summary';
+   add(row,'strong',(i+1)+'. '+label(d)+(v.archived?' · 보관':''));const summary=add(row,'small',segmentDateSummary(v.start,v.end));summary.className='segment-date-summary';
    if(!v.archived){
     const state=field(row,'방문 상태','select');for(const pair of [['undecided','미정'],['planned','예정'],['confirmed','확정']])option(state,...pair);
     state.value=v.state;state.onchange=()=>{v.state=state.value;};
     for(const [k,name] of [['start','방문 시작'],['end','방문 종료']]){
-     const input=field(row,name,'date',v[k]);input.oninput=()=>{v[k]=input.value||null;summary.textContent=(v.start??'미정')+' ~ '+(v.end??'미정');};
+     const input=field(row,name,'date',v[k]);input.oninput=()=>{v[k]=input.value||null;summary.textContent=segmentDateSummary(v.start,v.end);};
     }
     for(const [delta,text] of [[-1,'위로'],[1,'아래로']]){
      const j=i+delta;button(row,text,()=>{[plan.visits[i],plan.visits[j]]=[plan.visits[j],v];draw();}).disabled=!plan.visits[j];
