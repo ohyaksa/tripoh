@@ -140,7 +140,7 @@ export function regionalPlaceQuery(value,trip={},regional=true){
 }
 function regionControl(root,trip){
  if(trip.route){
-  const label=add(root,'label'),input=add(label,'input');input.type='checkbox';input.checked=true;
+  const label=add(root,'label'),input=add(label,'input');input.type='checkbox';input.checked=true;input.setAttribute('aria-label','여행 지역 우선 검색');
   label.append(document.createTextNode('선택한 여행지 우선 검색'));return ()=>input.checked;
  }
  const regions=tripSearchRegions(trip);
@@ -191,7 +191,7 @@ export function categorySearchTerms(category){
 function mountSearchTerms(root,form,keyword){
  const row=add(root,'div');row.className='action-row search-term-options';
  const category=form.elements.namedItem('category');
- const refresh=()=>{row.replaceChildren();for(const term of categorySearchTerms(category?.value)){const b=add(row,'button',term);b.type='button';b.onclick=()=>{keyword.value=term;keyword.focus();};}};
+ let previous;const refresh=()=>{const value=category?.value;if(value===previous)return;previous=value;row.replaceChildren();for(const term of categorySearchTerms(value)){const b=add(row,'button',term);b.type='button';b.onclick=()=>{keyword.value=term;keyword.focus();};}};
  category?.addEventListener('change',refresh);form.addEventListener('input',refresh);refresh();
 }
 export function providerSearchUrl(q,provider){
