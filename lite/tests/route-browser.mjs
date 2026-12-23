@@ -18,7 +18,7 @@ try{
  export async function connect(){return {watch(cb){queueMicrotask(()=>cb({uid:'u'}));},session:async()=>me,groups:async()=>[{id:'g',name:'가상 그룹'}],list:async()=>[],
   travel:{listTrips:async()=>trip?[trip]:[],getTrip:async()=>({trip,plan,schedules,expenses:[]}),watchCore(){return ()=>{};},getTripAccess:async()=>trip,getRoute:async()=>plan,
    createTrip:async x=>save(x),updateTrip:async(t,x)=>save(x),
-   saveSchedule:async(t,x)=>{schedules.push({...x,id:'s'+(schedules.length+1),day:Number(x.day),budget:Number(x.budget)});return schedules.at(-1).id;}},
+   setScheduleDone:async(t,id,done)=>{const row=schedules.find(s=>s.id===id);if(!row)throw Error('missing schedule');row.done=done;},saveSchedule:async(t,x,id)=>{const row={...x,id:id||'s'+(schedules.length+1),day:Number(x.day),budget:Number(x.budget)};if(id){const i=schedules.findIndex(s=>s.id===id);if(i<0)throw Error('missing schedule');schedules[i]=row;}else schedules.push(row);return row.id;}},
   extras:{load:async()=>({notices:[],checks:[],personal:[],cars:[]})}};}
  `;
  await page.route('**/*',async r=>{
@@ -135,14 +135,22 @@ try{
  await slot.locator('img[alt="시험 사진"]').evaluate(el=>el.remove());
  const colors=await card.evaluate(el=>{const old=el.dataset.category;const values=['관광','식당','카페','숙박','교통비','쇼핑','출발/귀가','기타'].map(c=>{el.dataset.category=c;return getComputedStyle(el).getPropertyValue('--schedule-accent').trim()});el.dataset.category=old;return values;});
  assert.equal(new Set(colors).size,8);
- // Verify rendering of persisted completion and time-lock flags without altering production data.
- await page.evaluate(()=>{current.schedules[0].done=true;current.schedules[0].timeFixed=true;});
- await dayFilter.selectOption('2');await dayFilter.selectOption('1');
- assert.equal(await card.getAttribute('data-done'),'true');
+ // Exercise actual UI actions and reload from the mock persistence adapter.
+ await card.getByRole('button',{name:'일정 수정',exact:true}).click();
+ await field('timeFixed').selectOption('yes');await b('저장').click();
+ await dayFilter.selectOption('1');
  assert.match(await card.locator('.schedule-info strong').innerText(),/고정/);
- await page.evaluate(()=>{current.schedules[0].done=false;current.schedules[0].timeFixed=false;});
- await dayFilter.selectOption('2');await dayFilter.selectOption('1');
+ await card.locator('.schedule-more').evaluate(el=>el.open=true);
+ await card.getByRole('button',{name:'방문 완료',exact:true}).click();
+ await dayFilter.selectOption('1');
+ assert.equal(await card.getAttribute('data-done'),'true');
+ await card.locator('.schedule-more').evaluate(el=>el.open=true);
+ await card.getByRole('button',{name:'방문 완료 취소',exact:true}).click();
+ await dayFilter.selectOption('1');
  assert.equal(await card.getAttribute('data-done'),null);
+ await card.getByRole('button',{name:'일정 수정',exact:true}).click();
+ await field('timeFixed').selectOption('no');await b('저장').click();
+ await dayFilter.selectOption('1');
  assert.doesNotMatch(await card.locator('.schedule-info strong').innerText(),/고정/);
  await dayFilter.selectOption('2');
  assert.equal(await page.locator('.schedule-card .schedule-time-label').first().innerText(),'01:00');
