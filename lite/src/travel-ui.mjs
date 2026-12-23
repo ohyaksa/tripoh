@@ -33,6 +33,15 @@ import {mountMenu,mountMedia} from './menu-media-ui.mjs';
 import {renderExtras} from './extras-ui.mjs';
 import {MAX_ALTERNATIVES,alternativeData} from './travel-store.mjs';
 // V27 minimal server-backed travel UI. No local demo fallback. All writes use the V26 repository.
+export function suggestNextSchedule({day,time,durationMinutes,bufferMinutes,moveMinutes},maxDay){
+ const fallback={day:Number(day),time:''};
+ if(!Number.isInteger(fallback.day)||fallback.day<1||fallback.day>maxDay||!/^([01]\d|2[0-3]):[0-5]\d$/.test(time??'')||durationMinutes==null||durationMinutes==='')return fallback;
+ const parts=[durationMinutes,bufferMinutes,moveMinutes].map(v=>v==null||v===''?0:Number(v));
+ if(parts.some(v=>!Number.isInteger(v)||v<0||v>1440))return fallback;
+ const [h,m]=time.split(':').map(Number),total=h*60+m+parts.reduce((a,b)=>a+b,0),nextDay=fallback.day+Math.floor(total/1440);
+ if(nextDay>maxDay)return fallback;
+ return {day:nextDay,time:String(Math.floor(total%1440/60)).padStart(2,'0')+':'+String(total%60).padStart(2,'0')};
+}
 export function scheduleEndPreview(time,duration){
  const m=/^(\d{2}):(\d{2})$/.exec(time),n=Number(duration);
  if(!m||Number(m[1])>23||Number(m[2])>59||duration===''||!Number.isInteger(n)||n<0||n>1440)return '종료시간 미정';
