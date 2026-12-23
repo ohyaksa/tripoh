@@ -135,6 +135,19 @@ try{
  await slot.locator('img[alt="시험 사진"]').evaluate(el=>el.remove());
  const colors=await card.evaluate(el=>{const old=el.dataset.category;const values=['관광','식당','카페','숙박','교통비','쇼핑','출발/귀가','기타'].map(c=>{el.dataset.category=c;return getComputedStyle(el).getPropertyValue('--schedule-accent').trim()});el.dataset.category=old;return values;});
  assert.equal(new Set(colors).size,8);
+ // Verify rendering of persisted completion and time-lock flags without altering production data.
+ await page.evaluate(()=>{current.schedules[0].done=true;current.schedules[0].timeFixed=true;});
+ await dayFilter.selectOption('2');await dayFilter.selectOption('1');
+ assert.equal(await card.getAttribute('data-done'),'true');
+ assert.match(await card.locator('.schedule-info strong').innerText(),/고정/);
+ await page.evaluate(()=>{current.schedules[0].done=false;current.schedules[0].timeFixed=false;});
+ await dayFilter.selectOption('2');await dayFilter.selectOption('1');
+ assert.equal(await card.getAttribute('data-done'),null);
+ assert.doesNotMatch(await card.locator('.schedule-info strong').innerText(),/고정/);
+ await dayFilter.selectOption('2');
+ assert.equal(await page.locator('.schedule-card .schedule-time-label').first().innerText(),'01:00');
+ assert.match(await page.locator('.schedule-card .schedule-info strong').first().innerText(),/추천 수정 시험/);
+ assert.equal(await page.locator('.schedule-card').count(),1);
  for(const w of [320,360,390]){await page.setViewportSize({width:w,height:780});await width();}
  assert.deepEqual(errors,[]);console.log('PASS: T26 360px create with two cities, confirmed visit, schedule binding, repeat visit, retained trip ID');
 }catch(e){console.error((await page.locator('body').innerText()).slice(0,1200));throw e;}finally{await browser.close();}
