@@ -96,5 +96,18 @@ try{
  assert.equal(await page.evaluate(()=>current.schedules[2].time),'01:00');
  assert.equal(await page.evaluate(()=>current.schedules[2].day),2);
  assert.equal(await page.evaluate(()=>current.schedules.filter(s=>s.place==='추천 수정 시험').length),1);
+ const toolbar=page.locator('.day-toolbar');
+ assert.equal(await toolbar.evaluate(el=>getComputedStyle(el).position),'sticky');
+ const segmentFilter=input('일정 구간 선택'),dayFilter=input('일정 일차 선택');
+ await dayFilter.selectOption('2');
+ await segmentFilter.selectOption('unlinked');
+ assert.equal(await page.locator('.schedule-card').count(),0);
+ await segmentFilter.selectOption('all');
+ assert.ok(await page.locator('.schedule-card').count()>0);
+ await b('이전 날짜').click();assert.equal(await dayFilter.inputValue(),'1');
+ await b('다음 날짜').click();assert.equal(await dayFilter.inputValue(),'2');
+ await b('상세 목록').click();assert.ok(await page.locator('.schedule-more[open]').count()>0);
+ await b('간편 목록').click();assert.equal(await page.locator('.schedule-more[open]').count(),0);
+ for(const w of [320,360,390]){await page.setViewportSize({width:w,height:780});await width();}
  assert.deepEqual(errors,[]);console.log('PASS: T26 360px create with two cities, confirmed visit, schedule binding, repeat visit, retained trip ID');
 }catch(e){console.error((await page.locator('body').innerText()).slice(0,1200));throw e;}finally{await browser.close();}
