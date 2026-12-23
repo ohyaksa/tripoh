@@ -64,7 +64,18 @@ try{
  for(const w of [320,360,390]){await page.setViewportSize({width:w,height:780});await width();}
  await page.setViewportSize({width:360,height:780});
  await field('place').fill('로마 시장');await field('budget').fill('5000');
- await width();await b('저장').click();await page.locator('.schedule-card').first().waitFor({state:'attached'});
+ await width();
+ await page.locator('.schedule-entry-header').evaluate(el=>{const spacer=document.createElement('div');spacer.style.height='1000px';spacer.dataset.scrollProbe='true';el.after(spacer);});
+ await page.locator('.schedule-entry-header').evaluate(el=>window.scrollTo(0,el.getBoundingClientRect().top+window.scrollY+120));
+ await page.waitForFunction(()=>Math.abs(document.querySelector('.schedule-entry-header').getBoundingClientRect().top)<=2);
+ await page.locator('[data-scroll-probe]').evaluate(el=>el.remove());
+ await b('저장+다음').click();
+ await page.waitForFunction(()=>window.current.schedules.length===1);
+ await page.waitForFunction(()=>document.querySelector('.schedule-entry-form [name=place]')?.value==='');
+ assert.equal(await field('time').inputValue(),'');
+ await b('취소').click();
+ assert.equal(await page.evaluate(()=>current.schedules.length),1);
+ await page.locator('.schedule-card').first().waitFor({state:'attached'});
  assert.equal(await page.evaluate(()=>current.schedules[0].visitId===current.plan.visits[0].id),true);
  await page.locator('.manage-actions>summary').click();await b('여행 수정').click();
  await page.locator('.route-editor summary').first().click();await b('방문 추가').click();
