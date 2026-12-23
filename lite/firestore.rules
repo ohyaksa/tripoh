@@ -316,11 +316,14 @@ service cloud.firestore {
     && (p.billedKrw==null || moneyOk(p.billedKrw))
     && fxConverted(p)<1000000000000.5;
   }
+  function fxRoundingMatch(p,amount) {
+   let converted=fxConverted(p);
+   return amount>converted-0.5 && amount<=converted+0.5;
+  }
   function fxShape(f,amount) {
    return f is map && f.keys().hasAll(['payment','history']) && f.keys().hasOnly(['payment','history'])
     && fxPaymentShape(f.payment) && f.history is list && f.history.size()<=8
-    && (f.payment.billedKrw!=null ? amount==f.payment.billedKrw
-      : (amount>fxConverted(f.payment)-0.5 && amount<=fxConverted(f.payment)+0.5));
+    && (f.payment.billedKrw!=null ? amount==f.payment.billedKrw : fxRoundingMatch(f.payment,amount));
   }
   function fxNew(d) { return !d.keys().hasAny(['fx']) || d.fx.history.size()==0; }
   function fxChange(old,d) {
@@ -977,7 +980,16 @@ service cloud.firestore {
         (google() && expenseMember(t,d) && d.scheduleId==old.scheduleId && old.get('archived',false)==false && old.cat==d.cat && memberExpenseLink(t,d)));
     }
     allow get,list: if tripAccess(tripId);
-    allow create: if idOk(expenseId) && acLedgerOpen(tripId) && validPaymentRoute(tripId,request.resource.data,{}) && canCreateExpense(tripId,request.resource.data) && expenseShape(request.resource.data) && expenseFxValid(request.resource.data);
+    // Explicit staged branch avoids trying live access when the restore root is not yet present.
+    function stagedExpenseCreate(t,d) {
+     return linkOk(t,d) && fxNew(d) && (d.scheduleId=='' || existsAfter(schedulePath(t,d.scheduleId)));
+    }
+    allow create: if idOk(expenseId) && acLedgerOpen(tripId)
+     && (exists(tripPath(tripId))
+       ? (validPaymentRoute(tripId,request.resource.data,{}) && canCreateExpense(tripId,request.resource.data))
+       : (restoreOpen(tripId) ? stagedExpenseCreate(tripId,request.resource.data)
+         : (validPaymentRoute(tripId,request.resource.data,{}) && canCreateExpense(tripId,request.resource.data))))
+     && expenseShape(request.resource.data) && expenseFxValid(request.resource.data);
     // Mutually exclusive live/staged paths avoid evaluating live-trip rules
     // against a nonexistent root, and avoid comparing historical maps twice.
     function restoreFxAppend(old,d) {
