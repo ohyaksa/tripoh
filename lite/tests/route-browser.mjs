@@ -44,6 +44,14 @@ try{
  await width();await b('저장').click();
  await page.locator('.route-summary').waitFor();assert.equal(await page.evaluate(()=>current.plan.destinations.length),2);
  const add=page.locator('.period-heading button').first();await add.click();
+ const header=page.locator('.schedule-entry-header');
+ assert.equal(await header.evaluate(el=>getComputedStyle(el).position),'sticky');
+ assert.equal(await header.getByRole('button',{name:'저장',exact:true}).count(),1);
+ assert.equal(await header.getByRole('button',{name:'취소',exact:true}).count(),1);
+ await header.getByRole('button',{name:'취소',exact:true}).click();
+ assert.equal(await header.count(),0);
+ assert.equal(await page.evaluate(()=>current.schedules.length),0);
+ await add.click();
  const link=input('연결 여행지와 방문 구간');
  assert.match(await link.inputValue(),/^v/);
  await field('time').fill('23:30');
