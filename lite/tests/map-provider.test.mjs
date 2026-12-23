@@ -34,3 +34,9 @@ test('saved Kakao link is opened directly, never an unsafe URL',()=>{const link=
 test('Kakao saved URL is a place link and not a calculated route',()=>{const link='https://kko.to/tKQIbKUJN8';const route=externalRoutes(null,{place:'점심',kakaoPlaceUrl:link},'domestic').find(x=>x.id==='kakao');assert.equal(route.url,link);assert.equal(route.kind,'장소 연결');});
 
 import {externalRoutes} from '../src/map-provider.mjs';
+
+import {categorySearchTerms,providerSearchUrl} from '../src/map-provider.mjs';
+import {test as searchTest} from 'node:test';
+import searchAssert from 'node:assert/strict';
+searchTest('category suggestions preserve unrestricted search and return independent arrays',()=>{searchAssert.deepEqual(categorySearchTerms('관광'),['관광명소','박물관','전망대']);searchAssert.deepEqual(categorySearchTerms('기타'),[]);searchAssert.deepEqual(categorySearchTerms('__proto__'),[]);const a=categorySearchTerms('식당');a.push('test');searchAssert.equal(categorySearchTerms('식당').length,2);});
+searchTest('explicit external provider selection encodes query and rejects invalid provider',()=>{const q='서울 & 카페';for(const [id,host] of [['kakao','map.kakao.com'],['google','www.google.com'],['naver','map.naver.com']]){const u=new URL(providerSearchUrl(q,id));searchAssert.equal(u.hostname,host);searchAssert.ok(decodeURIComponent(u.href).replaceAll('+',' ').includes(q));}searchAssert.throws(()=>providerSearchUrl('', 'google'));searchAssert.throws(()=>providerSearchUrl(q,'invalid'));});
