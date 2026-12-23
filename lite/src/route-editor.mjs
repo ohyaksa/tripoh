@@ -70,13 +70,13 @@ export function mountRouteEditor(form,{trip,scope,load}){
    });
   }
   for(const [i,v] of plan.visits.entries()){
-   const d=plan.destinations.find(x=>x.id===v.destinationId),row=add(path,'article');
-   add(row,'strong',(i+1)+'. '+label(d)+(v.archived?' · 보관':''));
+   const d=plan.destinations.find(x=>x.id===v.destinationId),row=add(path,'article');row.className='segment-legacy-card';
+   add(row,'strong',(i+1)+'. '+label(d)+(v.archived?' · 보관':''));const summary=add(row,'small',(v.start??'미정')+' ~ '+(v.end??'미정'));summary.className='segment-date-summary';
    if(!v.archived){
     const state=field(row,'방문 상태','select');for(const pair of [['undecided','미정'],['planned','예정'],['confirmed','확정']])option(state,...pair);
     state.value=v.state;state.onchange=()=>{v.state=state.value;};
     for(const [k,name] of [['start','방문 시작'],['end','방문 종료']]){
-     const input=field(row,name,'date',v[k]);input.oninput=()=>{v[k]=input.value||null;};
+     const input=field(row,name,'date',v[k]);input.oninput=()=>{v[k]=input.value||null;summary.textContent=(v.start??'미정')+' ~ '+(v.end??'미정');};
     }
     for(const [delta,text] of [[-1,'위로'],[1,'아래로']]){
      const j=i+delta;button(row,text,()=>{[plan.visits[i],plan.visits[j]]=[plan.visits[j],v];draw();}).disabled=!plan.visits[j];
