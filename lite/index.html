@@ -277,6 +277,14 @@ html:is([data-tripoh-font=large],[data-tripoh-font=xlarge]):has(#travelPanel:not
 #travelRoot .segment-card-head>.route-cover>img{display:block;width:100%;height:100%;object-fit:cover}
 #travelRoot .segment-card-info{min-width:0;display:grid;gap:3px}
 #travelRoot .segment-card-info>strong,#travelRoot .segment-card-info>small{display:block;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#travelRoot .schedule-entry-form .schedule-entry-timing{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:4px 8px;align-items:end}
+#travelRoot .schedule-entry-timing>label{min-width:0}
+#travelRoot .schedule-entry-timing input{width:100%;min-width:0;box-sizing:border-box}
+#travelRoot .schedule-entry-date-summary{grid-column:1/-1;overflow-wrap:anywhere}
+#travelRoot .schedule-detail-mode{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:6px}
+#travelRoot .schedule-detail-mode button[aria-pressed=true]{outline:2px solid currentColor;outline-offset:-2px}
+#travelRoot .duration-presets{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:4px}
+#travelRoot .schedule-end-preview{grid-column:1/-1;overflow-wrap:anywhere}
 /* Approved trip list layout: cover left, three content rows right. */
 #travelRoot .trip-folder .trip-card{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,3fr);gap:6px;align-items:center}
 #travelRoot .trip-card-cover{min-width:0;overflow:hidden}
