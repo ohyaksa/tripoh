@@ -80,11 +80,11 @@ export function mountRouteEditor(form,{trip,scope,load,loadServices}){
   }
   for(const [i,v] of plan.visits.entries()){
    const d=plan.destinations.find(x=>x.id===v.destinationId),row=add(path,'article');row.className='segment-legacy-card';
-   const cardHead=add(row,'div');cardHead.className='segment-card-head';const photo=add(cardHead,'div');mountCover(photo,{schema:1,destinations:[{...d,archived:false}],visits:[]});const info=add(cardHead,'div');info.className='segment-card-info';add(info,'strong',(i+1)+'. '+label(d)+(v.segmentType?' · '+segmentLabels[v.segmentType]:'')+(v.archived?' · 보관':''));const summary=add(info,'small',segmentDateSummary(v.start,v.end));summary.className='segment-date-summary';
+   const cardHead=add(row,'div');cardHead.className='segment-card-head';const photo=add(cardHead,'div');mountCover(photo,{schema:1,destinations:[{...d,archived:false}],visits:[]});const info=add(cardHead,'div');info.className='segment-card-info';const heading=add(info,'strong');const refreshHeading=()=>{heading.textContent=(i+1)+'. '+label(d)+(v.segmentType?' · '+segmentLabels[v.segmentType]:'')+(v.archived?' · 보관':'');};refreshHeading();const summary=add(info,'small',segmentDateSummary(v.start,v.end)+(v.dateLocked===true?' · 고정':''));summary.className='segment-date-summary';
    if(!v.archived){
     const type=field(row,'구간 유형','select');
     if(!v.segmentType)option(type,'','선택');for(const [key,name] of Object.entries(segmentLabels))option(type,key,name);
-    type.value=v.segmentType??'';type.onchange=()=>{if(type.value)v.segmentType=type.value;else if(newVisitIds.has(v.id))delete v.segmentType;else type.value=v.segmentType??'';};
+    type.value=v.segmentType??'';type.onchange=()=>{if(type.value)v.segmentType=type.value;else if(newVisitIds.has(v.id))delete v.segmentType;else type.value=v.segmentType??'';refreshHeading();};
     const locked=field(row,'날짜 고정','select');
     if(!Object.hasOwn(v,'dateLocked'))option(locked,'','기존 설정 없음');option(locked,'false','고정 안 함');option(locked,'true','고정');
     locked.value=Object.hasOwn(v,'dateLocked')?String(v.dateLocked):'';

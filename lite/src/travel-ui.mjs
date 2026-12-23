@@ -275,7 +275,9 @@ export function mountTravel(root,api,member,{status,isCurrent,onPanel=()=>{},onG
    const route=add(hero,'details');route.className='route-summary';add(route,'summary',routeText(loaded.plan)||'방문지 미정');
    for(const v of loaded.plan.visits.filter(x=>!x.archived)){
     const d=loaded.plan.destinations.find(x=>x.id===v.destinationId);
-    add(route,'p',[routeLabel(d),v.start||'미정',v.end||'미정',{confirmed:'확정',planned:'예정',undecided:'미정'}[v.state],d.zone,d.currency].filter(Boolean).join(' · '));
+    const type={stay:'체류',move:'이동',mixed:'복합'}[v.segmentType];
+    const dateStatus=Object.hasOwn(v,'dateLocked')?(v.dateLocked?'날짜 고정':'날짜 고정 안 함'):{confirmed:'확정',planned:'예정',undecided:'미정'}[v.state];
+    add(route,'p',[routeLabel(d),type,v.start||'미정',v.end||'미정',dateStatus,d.zone,d.currency].filter(Boolean).join(' · '));
    }
    renderConnections(route,schedules);
    mountServiceSummaries(hero,loaded.serviceSummaries);

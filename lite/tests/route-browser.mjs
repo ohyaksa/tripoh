@@ -51,6 +51,7 @@ try{
   await input('국가 검색').fill(code);await input('도시 검색 또는 직접 입력').fill(city);await b('여행지 추가').click();
  }
  await b('방문 추가').click();await input('구간 유형').selectOption('stay');
+ assert.match(await page.locator('.segment-card-info strong').first().innerText(),/체류$/);
  assert.equal(await page.getByLabel('방문 상태',{exact:true}).count(),0);
  await input('방문 시작').fill('2030-06-01');await input('방문 종료').fill('2030-06-02');await input('날짜 고정').selectOption('true');assert.equal(await input('방문 종료').isDisabled(),true);
  const service=page.locator('.segment-services').first();await service.locator('summary').first().click();
@@ -69,7 +70,10 @@ try{
  await page.waitForFunction(()=>window.current?.services?.length===2);
  assert.equal(await page.evaluate(()=>current.services.length),2);
  assert.equal(await page.evaluate(()=>current.services[1].reservationId),await page.evaluate(()=>current.services[0].id));
- await page.locator('.route-summary').waitFor();await page.locator('.service-summary-list>summary').click();await page.locator('.service-summary-list').getByText('가상 숙소',{exact:true}).waitFor();assert.ok(!(await page.locator('.service-summary-list').innerText()).includes('BOOK-TEST'));await page.locator('.booking-summary-list>summary').click();await page.locator('.booking-summary-list').getByText('예약번호 BOOK-TEST',{exact:true}).waitFor();assert.equal(await page.evaluate(()=>current.plan.destinations.length),2);
+ await page.locator('.route-summary').waitFor();
+ const lockedSummary=await page.locator('.route-summary > p').first().textContent();
+ assert.match(lockedSummary,/체류.*날짜 고정/);assert.ok(!lockedSummary.includes('미정'));
+ await page.locator('.service-summary-list>summary').click();await page.locator('.service-summary-list').getByText('가상 숙소',{exact:true}).waitFor();assert.ok(!(await page.locator('.service-summary-list').innerText()).includes('BOOK-TEST'));await page.locator('.booking-summary-list>summary').click();await page.locator('.booking-summary-list').getByText('예약번호 BOOK-TEST',{exact:true}).waitFor();assert.equal(await page.evaluate(()=>current.plan.destinations.length),2);
  const add=page.locator('.period-heading button').first();await add.click();
  const header=page.locator('.schedule-entry-header');
  assert.equal(await header.evaluate(el=>getComputedStyle(el).position),'sticky');
@@ -108,6 +112,7 @@ try{
  await page.locator('.route-editor summary').first().click();await page.locator('.segment-services summary').first().click();assert.equal(await page.getByLabel('예약 번호',{exact:true}).inputValue(),'BOOK-TEST');assert.equal(await input('구간 유형').inputValue(),'stay');assert.equal(await input('날짜 고정').inputValue(),'true');assert.equal(await input('방문 종료').isDisabled(),true);await b('방문 추가').click();await page.getByLabel('구간 유형',{exact:true}).last().selectOption('mixed');
  await b('저장').click();await page.waitForFunction(()=>window.current.plan.visits.length===2);
  assert.equal(await page.evaluate(()=>current.trip.id),'t');await width();
+ await page.waitForFunction(()=>Array.from(document.querySelectorAll('.route-summary > p')).some(p=>p.textContent.includes('복합')&&p.textContent.includes('날짜 고정 안 함')));
  // Isolated single-zone fixture; retain the preceding multi-zone regression.
  await page.evaluate(()=>{current.plan.destinations.splice(1);current.plan.visits.splice(1);current.plan.visits[0].end='2030-06-05';});
  await add.click();
