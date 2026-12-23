@@ -206,8 +206,18 @@ try{
   await assertFails(setDoc(ref(t,'segmentExpenseLinks','missing-expense'),{serviceId:booking.id,segmentId:'v0'}));
   const archive=await createBackupStore(opts).exportTrip(t,{full:true});assert.equal(archive.schema,10);assert.equal(archive.linkCount,2);validateArchive(archive);
   const corrupted=structuredClone(archive);corrupted.records=corrupted.records.filter(r=>!(r.path[2]==='segmentExpenseLinks'&&r.path[3]===key));corrupted.recordCount=corrupted.records.length;assert.throws(()=>validateArchive(corrupted));
-  const target=crypto.randomUUID();await createFullRestoreStore(opts).restore(archive,groupId,target,'RESTORE_NEW_TRIP');
+  // DEV11: stop after staged expenses but before their private links; retry same archive and target.
+  const target=crypto.randomUUID(),restore=createFullRestoreStore(opts);
+  const prepared=await restore.inspect(archive,groupId,target);
+  const beforeLinks=prepared.writes.filter(w=>w.rank<3).length;
+  assert.ok(beforeLinks>0&&prepared.writes.some(w=>w.rank===3));
+  let active=true;
+  const run=options=>restore.restore(archive,groupId,target,'RESTORE_NEW_TRIP',options);
+  await assert.rejects(run({active:()=>active,onProgress:({done})=>{if(done>=beforeLinks)active=false;}}),/일시 중지/);
+  assert.equal((await getDoc(ref(target))).exists(),false);
+  await run();await run();
   const restored=await store.getTrip(target);assert.deepEqual(await store.getSegmentExpenseLinks(target,restored.trip),links);
+  const sourceAfter=await store.getTrip(t);assert.deepEqual(sourceAfter.expenses,b.expenses);assert.deepEqual(await store.getSegmentExpenseLinks(t,sourceAfter.trip),links);
   await store.unlinkSegmentExpense(t,e,booking.id,b.trip);const c=await store.getTrip(t);assert.equal(c.expenses.length,2);assert.equal((await store.getSegmentExpenseLinks(t,c.trip)).length,1);
  });
 }finally{await env.cleanup();}

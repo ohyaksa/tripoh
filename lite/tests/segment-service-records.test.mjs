@@ -130,3 +130,23 @@ test('DEV09 canonical payment link never duplicates amounts, supports partial pa
  const ledger=projectGroupLedger({config:{policy:{shared:true,fund:true},participantIds:['a','b'],treasurerId:'a'},legacyExpenses:[a,b],classifications:[{sourceId:'e1',kind:'commonFund',payerId:'a',beneficiaryId:''},{sourceId:'e2',kind:'commonFund',payerId:'a',beneficiaryId:''}]});
  assert.equal(ledger.rows.length,2);assert.equal(ledger.rows.reduce((n,r)=>n+r.amount,0),3000);
 });
+
+import {createBackupStore} from '../src/backup-store.mjs';
+test('DEV11 BK-05/06 full backup detects changed, added or removed financial rows even without root revision change',async()=>{
+ const original={e1:{amount:14000,fx:{payment:{currency:'EUR',foreignMinor:1000,rateMicros:1400000000},history:[]}}};
+ const snapshot=rows=>({docs:Object.entries(rows).map(([id,data])=>({id,data:()=>structuredClone(data)}))});
+ const root={name:'synthetic',start:'2030-06-01',end:'2030-06-04',scope:'overseas'};
+ async function run(second){
+  let reads=0;
+  const db={
+   doc:(_,...p)=>p,collection:(_,...p)=>p,query:p=>p,where:()=>null,
+   getDocFromServer:async p=>({exists:()=>p.length===2,data:()=>structuredClone(root)}),
+   getDocsFromServer:async p=>p.join('/')==='trips/t/expenses'?snapshot(++reads===1?original:second):snapshot({})
+  };
+  return createBackupStore({db,f:null,session:async()=>({role:'master',uid:'mock'})}).exportTrip('t',{full:true});
+ }
+ const stable=await run(original);
+ assert.deepEqual(stable.records.find(r=>r.path[2]==='expenses').data,original.e1);
+ for(const second of [{e1:{...original.e1,amount:15000}},{e1:{...original.e1,fx:{...original.e1.fx,payment:{...original.e1.fx.payment,rateMicros:1500000000}}}},{...original,e2:{amount:1}},{}])
+  await assert.rejects(run(second),/백업 중 지출/);
+});

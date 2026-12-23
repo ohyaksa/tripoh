@@ -55,7 +55,7 @@ export function createBackupStore({db,f,session}){
   if(!id(t))throw Error('여행 선택 필요');const u=await session();if(u.role!=='master')throw Error('마스터만 가능');
   const records=[];let bytes=0;const ensure=()=>{if(!active())throw Error('백업 작업이 취소되었습니다.');};
   function add(path,data){ensure();const r={path,data:JSON.parse(JSON.stringify(data))};bytes+=new TextEncoder().encode(JSON.stringify(r)).length;if(records.length>=MAX_DOCS||bytes>MAX_BYTES-4096)throw Error('백업 최대 용량 또는 문서 수 초과. 일부 자료만 저장하지 않습니다.');records.push(r);}
-  async function list(path){ensure();const snap=await db.getDocsFromServer(db.collection(f,...path));ensure();for(const row of snap.docs)add([...path,row.id],row.data());return snap.docs.map(x=>x.id);}
+  async function list(path,observe){ensure();const snap=await db.getDocsFromServer(db.collection(f,...path));ensure();if(observe)observe(snap);for(const row of snap.docs)add([...path,row.id],row.data());return snap.docs.map(x=>x.id);}
   const path=['trips',t];
   // Full archives must not silently cross a group activation or closure boundary.
   // These checks do not make sequential reads an atomic snapshot.
@@ -81,7 +81,8 @@ export function createBackupStore({db,f,session}){
     for(const row of links.docs)add([...path,'segmentExpenseLinks',row.id],row.data());
    }
   }
-  const ss=await list([...path,'schedules']),es=await list([...path,'expenses']);for(const k of ['notices','checklists','cars'])await list([...path,k]);
+  let expenseSignature=null;
+  const ss=await list([...path,'schedules']),es=await list([...path,'expenses'],full?snap=>{expenseSignature=collectionSignature(snap);}:null);for(const k of ['notices','checklists','cars'])await list([...path,k]);
   const menus=await list([...path,'menus']);const itemIds=new Map();
   for(const s of ss)await list([...path,'schedules',s,'photos']);
   for(const e of es)await list([...path,'expenses',e,'receipts']);
@@ -95,6 +96,8 @@ export function createBackupStore({db,f,session}){
    }
   }
   if(full){ensure();if(documentSignature(await readConfig())!==cfgSignature)throw Error('백업 중 공동정산 설정이 변경되었습니다. 다시 백업하세요.');if(locked&&(documentSignature(await readClosure())!==closureSignature||collectionSignature(await readHistory())!==historySignature))throw Error('백업 중 정산 확인 상태가 변경되었습니다. 다시 백업하세요.');}
+  // Expense edits do not necessarily increment the trip root revision.
+  ensure();if(expenseSignature!==null&&collectionSignature(await db.getDocsFromServer(db.collection(f,...path,'expenses')))!==expenseSignature)throw Error('백업 중 지출이 변경되었습니다. 다시 백업하세요.');
   ensure();if(linkSignature!==null&&collectionSignature(await db.getDocsFromServer(db.collection(f,...path,'segmentExpenseLinks')))!==linkSignature)throw Error('백업 중 실제 지출 연결이 변경되었습니다. 다시 백업하세요.');
   ensure();if(documentSignature(await db.getDocFromServer(rootRef))!==rootSignature)throw Error('백업 중 여행 또는 일정 변경번호가 달라졌습니다. 다시 백업하세요.');const after=await session();if(after.role!=='master'||after.uid!==u.uid)throw Error('계정이 변경되었습니다.');
   const baseSchema=closureIncluded?4:groupIncluded?3:full?2:1;const value={format:'tripoh-travel-archive',schema:linkCount?10:root.data().route?.bookingSummaries?9:root.data().route?.serviceSummaries?8:root.data().route?.services?7:root.data().route?6:itineraryIncluded?5:baseSchema,...(root.data().route?{recordCount:records.length}:{}),...(linkCount?{linkCount}:{}),...(itineraryIncluded?{baseSchema}:{}),tripId:t,beganAt,finishedAt:new Date().toISOString(),complete:false,consistency:'sequential-server-reads',excludes:[...(full?['otherMembersPersonalChecks','liveGuestTokens']:['personalChecks','guestInvites']),'members','groups','system','shareRegistry','sharedTrips','privateExpenses',...(!full?['groupAccounting']:[])],records};
