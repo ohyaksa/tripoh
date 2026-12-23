@@ -21,7 +21,10 @@ test('compat baseline rejects duplicate visit IDs',()=>{
 });
 test('compat baseline rejects unapproved persisted fields',()=>{
  const p=fixture();p.visits[0].dateLocked=true;
- assert.throws(()=>normalizeDestinationPlan(p,trip));
+ // TO-DEC-010-DEV13-001 A authorizes the new Boolean field, not arbitrary extras.
+ assert.equal(normalizeDestinationPlan(p,trip).visits[0].dateLocked,true);
+ p.visits[0].unexpectedField=true;assert.throws(()=>normalizeDestinationPlan(p,trip));
+ delete p.visits[0].unexpectedField;p.visits[0].dateLocked='true';assert.throws(()=>normalizeDestinationPlan(p,trip));
 });
 test('compat baseline preserves archived references only for history',()=>{
  const p=fixture();p.visits[0].archived=true;
