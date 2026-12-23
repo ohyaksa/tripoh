@@ -126,3 +126,18 @@ test('next schedule suggestion preserves unknown and rejects invalid or out-of-t
   assert.deepEqual(suggestNextSchedule({day:1,time:'09:00',durationMinutes:60,...input},1),{day:1,time:''});
  }
 });
+
+
+import {safeNextSchedule} from '../src/travel-ui.mjs';
+test('next suggestion refuses DST gaps, overlaps and offset transitions',()=>{
+ const plan={destinations:[{zone:'America/New_York'}]};
+ const v={day:1,time:'01:30',durationMinutes:60};
+ assert.deepEqual(safeNextSchedule(v,2,{start:'2026-03-08'},plan),{day:1,time:''});
+ assert.deepEqual(safeNextSchedule(v,2,{start:'2026-11-01'},plan),{day:1,time:''});
+ assert.deepEqual(safeNextSchedule(v,2,{start:'2026-03-09'},plan),{day:1,time:'02:30'});
+});
+test('next suggestion refuses unknown and multiple time zones',()=>{
+ const v={day:1,time:'09:00',durationMinutes:60,manualMins:30,bufferMinutes:15},trip={start:'2026-12-23'};
+ for(const destinations of [[],[{zone:null}],[{zone:'Asia/Seoul'},{zone:'Asia/Tokyo'}]])assert.deepEqual(safeNextSchedule(v,2,trip,{destinations}),{day:1,time:''});
+ assert.deepEqual(safeNextSchedule(v,2,trip,{destinations:[{zone:'Asia/Seoul'}]}),{day:1,time:'10:45'});
+});
