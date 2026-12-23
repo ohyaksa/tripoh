@@ -273,5 +273,23 @@ try{
   await store.updateTrip(t,{...c.trip,plan:changed},c.trip);
   assert.deepEqual((await store.getTrip(t)).plan,changed);assert.deepEqual((await store.getTrip(target)).plan,b.plan);
  });
+ await test('DEV15 security: root date guards and indexed links, legitimate guarded save retained',async()=>{
+  const t=await create(),a=await store.getTrip(t);
+  const configured={...a.plan,visits:a.plan.visits.map((v,i)=>i? v:{...v,start:'2027-06-02',end:'2027-06-04',dateLocked:true,segmentType:'stay'})};
+  await store.updateTrip(t,{...a.trip,plan:configured},a.trip);
+  const b=await store.getTrip(t),rw=b.trip.routeWrite+1;
+  await assertFails(updateDoc(ref(t),{end:'2027-06-03',routeWrite:rw}));
+  await assertFails(updateDoc(ref(t),{scope:'domestic',routeWrite:rw}));
+  await assertFails(updateDoc(ref(t),{start:'2027-06-09',route:{...b.trip.route,revision:b.trip.route.revision+1},routeWrite:rw}));
+  // A physically present orphan is not an authorized link target.
+  await env.withSecurityRulesDisabled(async c=>setDoc(doc(c.firestore(),'trips',t,'destinations','orphan'),{countryCode:'IT',region:'',city:'orphan',zone:null,currency:null,archived:false}));
+  await assert.rejects(store.getTrip(t),/누락/);
+  await assertFails(store.saveSchedule(t,{...sc,day:2,destinationId:'orphan',visitId:null},null,b.trip));
+  await env.withSecurityRulesDisabled(async c=>deleteDoc(doc(c.firestore(),'trips',t,'destinations','orphan')));
+  const legitimate=await store.saveSchedule(t,{...sc,day:2},null,b.trip);assert.ok(legitimate);
+  const c=await store.getTrip(t);assert.equal(c.schedules.length,1);
+  await store.updateTrip(t,{...c.trip,plan:c.plan,end:'2027-06-09'},c.trip);
+  assert.equal((await store.getTrip(t)).trip.end,'2027-06-09');
+ });
 }finally{await env.cleanup();}
 
