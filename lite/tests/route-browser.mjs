@@ -54,6 +54,7 @@ try{
  await service.getByLabel('원래 금액',{exact:true}).last().fill('125.5');
  assert.match(await service.locator('.segment-service-summary').innerText(),/숙박 1박/);
  await width();await b('저장').click();
+ await page.waitForFunction(()=>window.current?.services?.length===2);
  assert.equal(await page.evaluate(()=>current.services.length),2);
  assert.equal(await page.evaluate(()=>current.services[1].reservationId),await page.evaluate(()=>current.services[0].id));
  await page.locator('.route-summary').waitFor();assert.equal(await page.evaluate(()=>current.plan.destinations.length),2);

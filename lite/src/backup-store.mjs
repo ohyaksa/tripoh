@@ -35,7 +35,7 @@ export function validateArchive(v){
   if(!guarded||!Number.isSafeInteger(v.recordCount)||v.recordCount!==v.records.length)throw Error('복수 여행지 백업 누락');
   const plan=archivePlan(v.records);
   if(Boolean(rootData.route.services)!==(v.schema===7))throw Error('서비스 포함 Schema 7 백업 필요');
-  if(v.schema===7)readServiceDocuments(rootData.route.services,v.records.filter(r=>r.path.length===4&&r.path[2]==='segmentServices').map(r=>({...r.data,id:r.path[3]})),plan,rootData,currencies);
+  if(v.schema===7)readServiceDocuments(rootData.route.services,v.records.filter(r=>r.path.length===4&&r.path[2]==='segmentServices').map(r=>{if(Object.hasOwn(r.data,'id'))throw Error('서비스 원본 ID 중복');return {...r.data,id:r.path[3]};}),plan,rootData,currencies);
  }
  if(new TextEncoder().encode(JSON.stringify(v)).length>MAX_BYTES)throw Error('백업 용량 제한 초과');
  return {records:v.records.length,tripId:v.tripId,restorable:false,...(v.schema>=5?{itineraryHistory:hist.length,guarded,restoreMode:'새 여행으로 이력 보존 복원 · 이전 여행 되돌리기 제외'}:{}),...(group?{group,...(v.schema>=5?{}:{restoreMode:'새 여행으로 전체 단계별 복원만 지원'})}:{}),counts:Object.fromEntries([...new Set(v.records.map(r=>r.path.at(-2)))].map(k=>[k,v.records.filter(r=>r.path.at(-2)===k).length]))};
