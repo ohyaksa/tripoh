@@ -77,7 +77,7 @@ export function routeIndex(plan,revision){
 export function hydratePlan(trip,destinations,visits){
  const idx=trip.route;
  if(!idx){if(destinations.length||visits.length)throw Error('여행지 목록 누락');return emptyPlan();}
- if(!valid(idx.revision)||!idx.revision||!valid(trip.routeWrite)||Object.keys(idx).some(k=>!['destinations','revision','visits','cover'].includes(k))||idx.cover!=null&&(!validId(idx.cover.scheduleId)||!['1','2','3','4','5'].includes(idx.cover.slot)||Object.keys(idx.cover).length!==2))throw Error('여행지 변경번호 확인');
+ if(!valid(idx.revision)||!idx.revision||!valid(trip.routeWrite)||Object.keys(idx).some(k=>!['destinations','revision','visits','cover','services'].includes(k))||idx.cover!=null&&(!validId(idx.cover.scheduleId)||!['1','2','3','4','5'].includes(idx.cover.slot)||Object.keys(idx.cover).length!==2))throw Error('여행지 변경번호 확인');
  function ordered(kind,rows){
   const ids=idx[kind],m=new Map(rows.map(x=>[x.id,x]));
   if(!Array.isArray(ids)||ids.length!==rows.length||new Set(ids).size!==ids.length||ids.some(i=>!m.has(i)))throw Error('누락 또는 중복된 여행지·방문 구간');
@@ -125,3 +125,4 @@ export function routeDelta(previous,next){
  }
  return changes;
 }
+

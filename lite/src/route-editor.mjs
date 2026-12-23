@@ -1,3 +1,5 @@
+import {mountSegmentServices} from './segment-service-editor.mjs';
+import {normalizeServices} from './segment-service-records.mjs';
 import {mountCover} from './route-cover.mjs';
 import {countries,countryName,currencies,label,emptyPlan,checkedPlan,routeText,dayDate,assertLink} from './route-plan.mjs';
 import {suggestDestination} from './multi-destination.mjs';
@@ -30,7 +32,7 @@ export function segmentDateSummary(start,end){
  const n=(parse(end)-parse(start))/86400000;
  return Number.isInteger(n)&&n>=0?base+' · '+n+'박 (달력 기준)':base;
 }
-export function mountRouteEditor(form,{trip,scope,load}){
+export function mountRouteEditor(form,{trip,scope,load,loadServices}){
  const box=add(form,'details');box.className='route-editor';
  const title=add(box,'summary','② 여행지와 방문 순서 · 선택');
  const info=add(box,'p','날짜와 도시는 나중에 정해도 됩니다. 같은 도시는 한 번 등록한 후 방문을 추가하세요.');
@@ -46,7 +48,7 @@ export function mountRouteEditor(form,{trip,scope,load}){
  }
  function home(){country.value=scope.value==='domestic'?'대한민국 (KR)':'';preset();}
  home();scope.addEventListener('change',home);country.oninput=preset;
- let plan=emptyPlan(),ready=!trip?.route,pending=false;
+ let services=[],originalIds=new Set(),plan=emptyPlan(),ready=!trip?.route,pending=false;
  const error=add(box,'p');error.setAttribute('role','alert');
  const plus=button(box,'여행지 추가',()=>{
   try{
@@ -88,6 +90,7 @@ export function mountRouteEditor(form,{trip,scope,load}){
      const j=i+delta;button(row,text,()=>{[plan.visits[i],plan.visits[j]]=[plan.visits[j],v];draw();}).disabled=!plan.visits[j];
     }
    }
+   if(loadServices)mountSegmentServices(row,{visit:v,plan,records:services,originalIds});
    button(row,v.archived?'구간 복구':'구간 보관',()=>{if(d.archived){error.textContent='여행지를 먼저 복구하세요.';return;}v.archived=!v.archived;draw();});
   }
  }
@@ -95,8 +98,9 @@ export function mountRouteEditor(form,{trip,scope,load}){
   if(pending)return;pending=true;
   try{
    const next=await load(trip);
+   const nextServices=!ready&&loadServices?await loadServices(trip,next):[];
    if(!form.isConnected)return;
-   if(!ready){plan=structuredClone(next);ready=true;draw();}
+   if(!ready){plan=structuredClone(next);services=structuredClone(nextServices);originalIds=new Set(services.map(r=>r.id));ready=true;draw();}
    else comparison.textContent='서버 경로 · '+(routeText(next)||'미정')+' / 입력 경로 · '+(routeText(plan)||'미정')+' · 입력을 복사한 뒤 취소하고 새로고침하세요.';
   }catch(e){error.textContent=e.message;}finally{pending=false;}
  }
@@ -110,7 +114,7 @@ export function mountRouteEditor(form,{trip,scope,load}){
   if(!ready)throw Error('경로 조회 후 저장하세요.');
   if(city.value.trim()||region.value.trim()||country.value.trim()&&scope.value!=='domestic')throw Error('입력한 여행지를 추가하거나 검색어를 지워 주세요.');
   return checkedPlan({...plan,visits:plan.visits.map((v,order)=>({...v,order}))},data);
- }};
+ },serviceValue(data,checked){return normalizeServices(services,checked,data,currencies);}};
 }
 
 export function mountScheduleLink(form,{trip,plan,schedules,source,day,time,isEdit}){
@@ -166,3 +170,4 @@ export function mountScheduleLink(form,{trip,plan,schedules,source,day,time,isEd
   return result;
  }};
 }
+

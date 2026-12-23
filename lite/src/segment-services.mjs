@@ -89,7 +89,7 @@ export function validateServiceLinks(segmentIds,records){
   const ref=optionalId(r.reservationId);
   if(!ref)continue;
   const b=bookings.get(ref);
-  if(!b||b.segmentId!==r.segmentId||b.type!==r.kind)throw Error('예약 연결 확인');
+  if(!b||b.segmentId!==r.segmentId||(b.type!==r.kind&&!(b.type==='rental'&&((r.kind==='stay'&&r.type==='rental')||(r.kind==='transport'&&['car','camper'].includes(r.type))))))throw Error('예약 연결 확인');
  }
  return index;
 }
@@ -102,3 +102,4 @@ export function cancellationInstant(value,zone){
  if(times.length!==1)throw Error('취소 기한 현지 시각 확인');
  return times[0];
 }
+

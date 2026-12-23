@@ -221,11 +221,12 @@ service cloud.firestore {
   }
   // A route index changes atomically with its children. No hard deletes or ID recycling.
   function validRouteIndex(r) {
-   return r is map && r.keys().hasOnly(['revision','destinations','visits','cover'])
+   return r is map && r.keys().hasOnly(['revision','destinations','visits','cover','services'])
     && (!r.keys().hasAny(['cover']) || (r.cover is map && r.cover.keys().hasOnly(['scheduleId','slot']) && idOk(r.cover.scheduleId) && r.cover.slot in ['1','2','3','4','5']))
     && r.revision is int && r.revision>=1 && r.revision<9007199254740991
     && r.destinations is list && r.destinations.size()>=1 && r.destinations.size()<=128
     && r.visits is list && r.visits.size()<=366
+    && (!r.keys().hasAny(['services']) || (r.services is list && r.services.size()<=300 && r.services.toSet().size()==r.services.size()))
     && r.destinations.toSet().size()==r.destinations.size() && r.visits.toSet().size()==r.visits.size();
   }
   function validRouteRoot(d) {
@@ -240,7 +241,8 @@ service cloud.firestore {
       (o.status!='여행완료' && !o.get('archived',false) && d.status!='여행완료' && !d.get('archived',false)
        && d.route.revision==o.get('route',{}).get('revision',0)+1
        && d.route.destinations.hasAll(o.get('route',{}).get('destinations',[]))
-       && d.route.visits.hasAll(o.get('route',{}).get('visits',[])))));
+       && d.route.visits.hasAll(o.get('route',{}).get('visits',[]))
+       && d.route.get('services',[]).hasAll(o.get('route',{}).get('services',[])))));
   }
   function destPath(t,k) { return /databases/$(database)/documents/trips/$(t)/destinations/$(k); }
   function visitPath(t,k) { return /databases/$(database)/documents/trips/$(t)/visits/$(k); }
@@ -856,6 +858,22 @@ service cloud.firestore {
     allow update: if master() && exists(tripPath(tripId)) && routeEdit(tripId)
      && request.resource.data.destinationId==resource.data.destinationId && visitShape(tripId,key,request.resource.data);
    }
+   // Private master-owned planning data. Never exposed by tripAccess or guest sharing.
+   function serviceShape(t,k,d) {
+    let p=routeParent(t);
+    return idOk(k) && k in p.route.get('services',[])
+     && d.keys().hasOnly(['segmentId','kind','archived','payload'])
+     && idOk(d.segmentId) && d.segmentId in p.route.visits
+     && d.kind in ['transport','stay','reservation'] && d.archived is bool
+     && d.payload is string && d.payload.size()<=24000;
+   }
+   match /segmentServices/{key} {
+    allow get,list: if master();
+    allow create: if master() && routeEdit(tripId) && serviceShape(tripId,key,request.resource.data);
+    allow update: if master() && exists(tripPath(tripId)) && routeEdit(tripId)
+     && request.resource.data.segmentId==resource.data.segmentId && request.resource.data.kind==resource.data.kind
+     && serviceShape(tripId,key,request.resource.data);
+   }
    match /schedules/{scheduleId} {
     allow get,list: if tripAccess(tripId);
     allow create: if master() && (scheduleWriteGuard(tripId) || newEditableTrip(tripId) || restoreOpen(tripId)) && idOk(scheduleId) && linkOk(tripId,request.resource.data) && arrivalOk(tripId,request.resource.data) && scheduleShape(request.resource.data);
@@ -916,3 +934,4 @@ service cloud.firestore {
   match /{document=**} { allow read, write: if false; }
  }
 }
+

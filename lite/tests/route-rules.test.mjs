@@ -117,4 +117,25 @@ try{
    const saved=await store.getTrip(t);assert.equal(saved.plan.visits[0].archived,flag);
   }
  });
+ await test('DEV08 private services: create, reload, update, archive, deny access, backup and restore',async()=>{
+  const booking={id:'booking-1',segmentId:'v0',kind:'reservation',archived:false,type:'stay',state:'booked',payment:'partial',amount:125.5,currency:'EUR',reference:'PRIVATE-TEST'};
+  const hotel={id:'hotel-1',segmentId:'v0',kind:'stay',archived:false,type:'hotel',name:'가상 숙소',checkin:'2027-06-01',checkout:'2027-06-03',people:2,rooms:1,amount:125.5,currency:'EUR',reservationId:booking.id};
+  const t=await store.createTrip({...trip,plan,services:[booking,hotel]});
+  const a=await store.getTrip(t),rows=await store.getSegmentServices(a.trip,a.plan);
+  assert.equal(rows.length,2);assert.equal(rows[0].reference,'PRIVATE-TEST');assert.equal(a.expenses.length,0);
+  for(const user of [member,guest])await assertFails(getDoc(doc(user,'trips',t,'segmentServices',booking.id)));
+  await assertFails(updateDoc(ref(t,'segmentServices',booking.id),{payload:'{}'}));
+  await assertFails(deleteDoc(ref(t,'segmentServices',booking.id)));
+  await store.updateTrip(t,{...trip,plan:a.plan,services:rows.map(r=>r.kind==='stay'?{...r,archived:true}:r)},a.trip);
+  await assert.rejects(store.updateTrip(t,{...trip,plan:a.plan,services:rows},a.trip),/변경/);
+  const saved=await store.getTrip(t),after=await store.getSegmentServices(saved.trip,saved.plan);
+  assert.equal(after[1].archived,true);assert.equal(after[0].payment,'partial');
+  const archive=await createBackupStore(opts).exportTrip(t,{full:true});
+  assert.equal(archive.schema,7);validateArchive(archive);
+  const lost=structuredClone(archive);lost.records=lost.records.filter(r=>r.path[3]!==booking.id);lost.recordCount=lost.records.length;
+  assert.throws(()=>validateArchive(lost));
+  const target=crypto.randomUUID();await createFullRestoreStore(opts).restore(archive,groupId,target,'RESTORE_NEW_TRIP');
+  const restored=await store.getTrip(target);assert.deepEqual(await store.getSegmentServices(restored.trip,restored.plan),after);
+ });
 }finally{await env.cleanup();}
+
