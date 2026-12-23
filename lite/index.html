@@ -302,6 +302,8 @@ html:is([data-tripoh-font=large],[data-tripoh-font=xlarge]):has(#travelPanel:not
 #travelRoot .trip-card-dates{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:.73rem}
 #travelRoot .trip-card-content .trip-card-bottom>.action-row{flex:none;flex-wrap:nowrap!important}
 #travelRoot .home-briefing .briefing-card{background:var(--to-bg-eaf3fa,#eaf3fa)}
+
+.day-toolbar{position:sticky;top:0;z-index:4;background:var(--surface,#fff);display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;padding:8px 0}.day-toolbar h3{grid-column:1/-1;margin:0}.day-toolbar select,.day-toolbar button{min-width:0;max-width:100%;width:100%;white-space:normal}.day-toolbar select{text-overflow:ellipsis}
 </style>
 <!-- Online entry resolves cached shared modules to fresh release URLs. Offline fallback retains its original cached graph. -->
 <style>
