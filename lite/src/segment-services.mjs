@@ -80,3 +80,25 @@ export function transportDetails(value,destinations){
  if(!value||typeof value!=='object'||Array.isArray(value))throw Error('교통 정보 확인');
  return {type:transportType(value.type),departure:localEndpoint(value.departure),arrival:localEndpoint(value.arrival),...transportElapsed(value.departure,value.arrival,destinations),operator:optionalText(value.operator,200),serviceNumber:optionalText(value.serviceNumber,100),reservationId:optionalId(value.reservationId),memo:optionalText(value.memo)};
 }
+
+export function validateServiceLinks(segmentIds,records){
+ const index=segmentServiceIndex(segmentIds,records);
+ const bookings=new Map(records.filter(r=>r.kind==='reservation').map(r=>[r.id,r]));
+ for(const r of records){
+  if(r.kind==='reservation')continue;
+  const ref=optionalId(r.reservationId);
+  if(!ref)continue;
+  const b=bookings.get(ref);
+  if(!b||b.segmentId!==r.segmentId||b.type!==r.kind)throw Error('예약 연결 확인');
+ }
+ return index;
+}
+export function cancellationInstant(value,zone){
+ if(!value?.cancelDate){if(value?.cancelTime)throw Error('취소 기한 날짜 확인');return null;}
+ const d=date(value.cancelDate);
+ if(!value.cancelTime)return null;
+ if(!zone)throw Error('취소 기한 시간대 확인');
+ const times=instants(d,clock(value.cancelTime),zone);
+ if(times.length!==1)throw Error('취소 기한 현지 시각 확인');
+ return times[0];
+}
