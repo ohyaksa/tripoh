@@ -113,3 +113,16 @@ test('segment calendar nights: missing, reversed and invalid dates',()=>{
 import {scheduleEndPreview} from '../src/travel-ui.mjs';
 test('schedule end preview normal and midnight rollover',()=>{assert.equal(scheduleEndPreview('09:00','30'),'예상 종료 09:30 (현지 시계 기준)');assert.equal(scheduleEndPreview('23:30','60'),'예상 종료 다음 날 00:30 (현지 시계 기준)');assert.equal(scheduleEndPreview('09:00','1440'),'예상 종료 다음 날 09:00 (현지 시계 기준)');});
 test('schedule end preview rejects missing and invalid input',()=>{for(const [time,duration] of [['','60'],['24:00','60'],['09:60','60'],['09:00',''],['09:00','-1'],['09:00','1441'],['09:00','1.5']])assert.equal(scheduleEndPreview(time,duration),'종료시간 미정');});
+
+
+import {suggestNextSchedule} from '../src/travel-ui.mjs';
+test('next schedule suggestion adds stay, movement and buffer',()=>{
+ assert.deepEqual(suggestNextSchedule({day:1,time:'09:00',durationMinutes:60,moveMinutes:30,bufferMinutes:15},3),{day:1,time:'10:45'});
+ assert.deepEqual(suggestNextSchedule({day:1,time:'23:30',durationMinutes:60},3),{day:2,time:'00:30'});
+ assert.deepEqual(suggestNextSchedule({day:1,time:'09:00',durationMinutes:0,moveMinutes:1500},3),{day:2,time:'10:00'});
+});
+test('next schedule suggestion preserves unknown and rejects invalid or out-of-trip time',()=>{
+ for(const input of [{time:''},{durationMinutes:''},{durationMinutes:-1},{moveMinutes:10081},{bufferMinutes:1441},{time:'25:00'},{durationMinutes:1440}]){
+  assert.deepEqual(suggestNextSchedule({day:1,time:'09:00',durationMinutes:60,...input},1),{day:1,time:''});
+ }
+});
