@@ -91,6 +91,17 @@ try{
  await page.waitForFunction(()=>document.querySelector('.schedule-entry-form [name=place]')?.value==='');
  assert.equal(await field('day').inputValue(),'2');
  assert.equal(await field('time').inputValue(),'00:30');
+ // Search controls and reuse must not change the next schedule's date or time.
+ await field('category').selectOption('카페');
+ await page.locator('.search-term-options').getByRole('button',{name:'베이커리',exact:true}).click();
+ assert.equal(await input('장소 검색어').inputValue(),'베이커리');
+ const provider=input('외부 검색 서비스');
+ for(const id of ['kakao','naver','google']){await provider.selectOption(id);assert.equal(await provider.inputValue(),id);}
+ const reuse=input('기존 등록 장소');await reuse.locator('..').locator('summary').click();
+ await reuse.selectOption({label:'로마 시장'});await b('선택 장소 사용').click();
+ assert.equal(await field('place').inputValue(),'로마 시장');
+ assert.equal(await field('day').inputValue(),'2');assert.equal(await field('time').inputValue(),'00:30');
+
  await field('time').fill('01:00');await field('place').fill('추천 수정 시험');await field('budget').fill('0');
  await b('저장').click();await page.waitForFunction(()=>current.schedules.length===3);
  assert.equal(await page.evaluate(()=>current.schedules[2].time),'01:00');
