@@ -147,7 +147,7 @@ export function mountScheduleLink(form,{trip,plan,schedules,source,day,time,isEd
   const d=plan.destinations.find(x=>x.id===get()?.destinationId);
   Object.assign(context,{country:'',region:'',area:''},trip,d?{country:countryName(d.countryCode),region:d.region,area:[d.region,d.city].filter(Boolean).join(' '),scope:d.countryCode==='KR'?'domestic':'overseas'}:{});
   const suggested=plan.destinations.find(x=>x.id===tip.destinationId);
-  hint.textContent=d?[d.zone,d.currency,manual?'직접 선택':'확정 구간 자동 연결'].filter(Boolean).join(' · '):tip.kind==='ambiguous'?'후보가 여러 곳입니다. 직접 선택하세요.':tip.kind==='recommend'?'추천 · '+label(suggested)+' (선택해야 연결됩니다)':'미정으로 저장할 수 있습니다.';
+  hint.textContent=d?[d.zone?'구간 시간대 '+d.zone:'시간대 미정',d.currency?'구간 통화 '+d.currency:'통화 미정',manual?'직접 선택':'확정 구간 자동 연결','실제 장소가 다른 경우 연결 여행지를 확인하세요.'].filter(Boolean).join(' · '):tip.kind==='ambiguous'?'후보가 여러 곳입니다. 직접 선택하세요.':tip.kind==='recommend'?'추천 · '+label(suggested)+' (선택해야 연결됩니다)':'미정으로 저장할 수 있습니다.';
  }
  picker.onchange=()=>{manual=true;refresh();};day.addEventListener('input',refresh);time.addEventListener('input',refresh);refresh();
  return {context,fields(row){
