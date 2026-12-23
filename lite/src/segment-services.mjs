@@ -65,10 +65,18 @@ export function stayDetails(value,allowedCurrencies){
  if(!value||typeof value!=='object'||Array.isArray(value))throw Error('숙박 정보 확인');
  const {type,name,checkin,checkout,people,rooms,amount,currency}=value;
  const period=stayPeriod(checkin,checkout),money=reservationAmount(amount,currency,allowedCurrencies);
- return {type:stayType(type),name:optionalText(name,200),...period,people:positiveInt(people),rooms:positiveInt(rooms),...money,nightlyAverage:period.nights?amount/period.nights:null,address:optionalText(value.address),phone:optionalText(value.phone,100),room:optionalText(value.room,200),memo:optionalText(value.memo)};
+ return {type:stayType(type),name:optionalText(name,200),...period,people:positiveInt(people),rooms:positiveInt(rooms),...money,nightlyAverage:period.nights?amount/period.nights:null,address:optionalText(value.address),phone:optionalText(value.phone,100),room:optionalText(value.room,200),breakfast:optionalFlag(value.breakfast),parking:optionalFlag(value.parking),reservationId:optionalId(value.reservationId),mapUrl:optionalUrl(value.mapUrl),memo:optionalText(value.memo)};
 }
 export function bookingDetails(value,allowedCurrencies){
  const status=reservationStatus({type:value?.type,state:value?.state,payment:value?.payment});
  const money=reservationAmount(value.amount,value.currency,allowedCurrencies);
- return {...status,...money,vendor:optionalText(value.vendor,200),reference:optionalText(value.reference,200),cancelDate:value.cancelDate?date(value.cancelDate):null,memo:optionalText(value.memo)};
+ return {...status,...money,vendor:optionalText(value.vendor,200),reference:optionalText(value.reference,200),cancelDate:value.cancelDate?date(value.cancelDate):null,cancelTime:value.cancelTime?clock(value.cancelTime):null,url:optionalUrl(value.url),memo:optionalText(value.memo)};
+}
+
+const optionalFlag=v=>{if(v==null)return null;if(typeof v!=='boolean')throw Error('편의시설 확인');return v;};
+const optionalId=v=>{if(v==null||v==='')return null;if(!id(v))throw Error('연결 ID 확인');return v;};
+const optionalUrl=v=>{if(v==null||v==='')return '';const raw=optionalText(v,2000);const u=new URL(raw);if(!['https:','http:'].includes(u.protocol)||u.username||u.password)throw Error('웹 주소 확인');return raw;};
+export function transportDetails(value,destinations){
+ if(!value||typeof value!=='object'||Array.isArray(value))throw Error('교통 정보 확인');
+ return {type:transportType(value.type),departure:localEndpoint(value.departure),arrival:localEndpoint(value.arrival),...transportElapsed(value.departure,value.arrival,destinations),operator:optionalText(value.operator,200),serviceNumber:optionalText(value.serviceNumber,100),reservationId:optionalId(value.reservationId),memo:optionalText(value.memo)};
 }
