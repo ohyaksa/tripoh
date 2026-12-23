@@ -109,3 +109,7 @@ test('segment calendar nights: month, year and leap boundaries',()=>{
 test('segment calendar nights: missing, reversed and invalid dates',()=>{
  for(const [a,b] of [[null,'2027-03-01'],['2027-03-02','2027-03-01'],['2027-02-30','2027-03-02']])assert.doesNotMatch(segmentDateSummary(a,b),/박/);
 });
+
+import {scheduleEndPreview} from '../src/travel-ui.mjs';
+test('schedule end preview normal and midnight rollover',()=>{assert.equal(scheduleEndPreview('09:00','30'),'예상 종료 09:30 (현지 시계 기준)');assert.equal(scheduleEndPreview('23:30','60'),'예상 종료 다음 날 00:30 (현지 시계 기준)');assert.equal(scheduleEndPreview('09:00','1440'),'예상 종료 다음 날 09:00 (현지 시계 기준)');});
+test('schedule end preview rejects missing and invalid input',()=>{for(const [time,duration] of [['','60'],['24:00','60'],['09:60','60'],['09:00',''],['09:00','-1'],['09:00','1441'],['09:00','1.5']])assert.equal(scheduleEndPreview(time,duration),'종료시간 미정');});
