@@ -28,3 +28,29 @@ test('transport elapsed time uses UTC and rejects ambiguous local times',()=>{
  assert.throws(()=>transportElapsed(e('r','2030-03-31','02:30'),e('s','2030-04-01','10:00'),ds));
  assert.throws(()=>transportElapsed(e('s','2030-06-02','10:00'),e('s','2030-06-01','10:00'),ds));
 });
+
+import {stayDetails,bookingDetails,transportDetails,validateServiceLinks,cancellationInstant} from '../src/segment-services.mjs';
+test('lodging details retain original currency and optional facilities',()=>{
+ const v={type:'hotel',name:'Hotel',checkin:'2030-06-01',checkout:'2030-06-03',people:3,rooms:1,amount:200,currency:'EUR',breakfast:true,parking:false,mapUrl:'https://example.com/map'};
+ const r=stayDetails(v,['EUR']);assert.equal(r.nightlyAverage,100);assert.equal(r.breakfast,true);assert.equal(r.parking,false);assert.equal(r.currency,'EUR');
+ assert.equal(stayDetails({...v,checkout:v.checkin},['EUR']).nightlyAverage,null);
+ assert.throws(()=>stayDetails({...v,rooms:0},['EUR']));assert.throws(()=>stayDetails({...v,mapUrl:'javascript:alert(1)'},['EUR']));
+});
+test('booking detail links and cancellation deadlines',()=>{
+ const b={type:'stay',state:'booked',payment:'partial',amount:100,currency:'EUR',cancelDate:'2030-06-01',cancelTime:'12:00',url:'https://example.com'};
+ assert.equal(bookingDetails(b,['EUR']).payment,'partial');
+ assert.throws(()=>bookingDetails({...b,url:'https://user:pass@example.com'},['EUR']));
+ assert.equal(cancellationInstant(b,'Europe/Rome'),Date.parse('2030-06-01T10:00Z'));
+ assert.throws(()=>cancellationInstant({cancelTime:'12:00'},'Europe/Rome'));
+ assert.throws(()=>cancellationInstant({cancelDate:'2030-03-31',cancelTime:'02:30'},'Europe/Rome'));
+ const rows=[{id:'b',segmentId:'s',kind:'reservation',...b},{id:'h',segmentId:'s',kind:'stay',type:'hotel',reservationId:'b'}];
+ assert.equal(validateServiceLinks(['s'],rows).get('s').length,2);
+ assert.throws(()=>validateServiceLinks(['s'],[rows[1]]));
+ assert.throws(()=>validateServiceLinks(['s','t'],[rows[0],{...rows[1],segmentId:'t'}]));
+ assert.throws(()=>validateServiceLinks(['s'],[{...rows[0],type:'transport'},rows[1]]));
+});
+test('transport details preserve endpoints and calculate elapsed minutes',()=>{
+ const v={type:'air',departure:{destinationId:'s',date:'2030-06-01',time:'10:00'},arrival:{destinationId:'r',date:'2030-06-01',time:'16:00'},operator:'Air',serviceNumber:'123',reservationId:'b'};
+ const r=transportDetails(v,[{id:'s',zone:'Asia/Seoul'},{id:'r',zone:'Europe/Rome'}]);
+ assert.equal(r.minutes,780);assert.equal(r.reservationId,'b');assert.deepEqual(r.departure,v.departure);
+});
