@@ -1,3 +1,4 @@
+import {instants} from './route-time.mjs';
 // In-memory contract only; no persistence or migration.
 export const TRANSPORT_TYPES=Object.freeze(['car','air','train','bus','ship','walk','camper','other']);
 export const STAY_TYPES=Object.freeze(['hotel','rental','transport','other']);
@@ -44,4 +45,15 @@ export function localEndpoint(value){
 export function reservationAmount(amount,currency,allowedCurrencies){
  if(typeof amount!=='number'||!Number.isFinite(amount)||amount<0||!Array.isArray(allowedCurrencies)||!allowedCurrencies.includes(currency))throw Error('예약 금액 또는 통화 확인');
  return {amount,currency};
+}
+
+export function transportElapsed(departure,arrival,destinations){
+ const a=localEndpoint(departure),b=localEndpoint(arrival);
+ const zone=e=>destinations.find(d=>d.id===e.destinationId&&!d.archived)?.zone;
+ const za=zone(a),zb=zone(b);
+ if(!za||!zb)throw Error('출발·도착 시간대 확인');
+ const x=instants(a.date,a.time,za),y=instants(b.date,b.time,zb);
+ if(x.length!==1||y.length!==1)throw Error('현지 시각 중복 또는 존재하지 않는 시각 확인');
+ if(y[0]<x[0])throw Error('도착 시각이 출발보다 빠릅니다.');
+ return {departureInstant:x[0],arrivalInstant:y[0],minutes:(y[0]-x[0])/60000};
 }
