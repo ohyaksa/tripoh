@@ -18,7 +18,7 @@ install.addEventListener('click',async()=>{
 guidance();
 async function readiness(){
  try{
-  const name='tripoh-pwa-shell:'+new URL('./',location.href).pathname+':multi-003-cover';
+  const name='tripoh-pwa-shell:'+new URL('./',location.href).pathname+':multi-005-services';
   const url=new URL('./offline.html',location.href).href;
   const ready=!!navigator.serviceWorker.controller&&await caches.has(name)&&!!await caches.match(url,{cacheName:name});
   state.textContent=ready?'기본 오프라인 화면 준비 완료 · 여행별 자료 준비 필요':'기본 오프라인 화면 준비 중 · 여행별 자료 준비 필요';
@@ -30,3 +30,4 @@ if(!isSecureContext||!('serviceWorker' in navigator)||!('caches' in window)){
  navigator.serviceWorker.addEventListener('controllerchange',()=>void readiness());
  navigator.serviceWorker.register(new URL('./sw.mjs',location.href),{scope:'./',updateViaCache:'none'}).then(()=>readiness()).catch(()=>{state.textContent='기본 오프라인 화면 준비 실패 · 온라인 이용 가능';});
 }
+

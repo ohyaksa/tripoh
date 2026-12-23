@@ -9,14 +9,14 @@ page.setDefaultTimeout(6000);
 try{
  const fixture=`
  const me={uid:'u',role:'master',memberId:'m',name:'시험'};
- let trip=null,plan=null,schedules=[];
+ let trip=null,plan=null,schedules=[],services=[];
  const save=x=>{
-  const {plan:p,...fields}=x;plan=structuredClone(p);
+  const {plan:p,services:s,...fields}=x;plan=structuredClone(p);if(s)services=structuredClone(s);
   trip={...fields,id:'t',scheduleRevision:0,...(plan?.destinations.length?{route:{revision:1},routeWrite:1}:{})};
-  window.current={trip,plan,schedules};return 't';
+  window.current={trip,plan,schedules,services};return 't';
  };
  export async function connect(){return {watch(cb){queueMicrotask(()=>cb({uid:'u'}));},session:async()=>me,groups:async()=>[{id:'g',name:'가상 그룹'}],list:async()=>[],
-  travel:{listTrips:async()=>trip?[trip]:[],getTrip:async()=>({trip,plan,schedules,expenses:[]}),watchCore(){return ()=>{};},getTripAccess:async()=>trip,getRoute:async()=>plan,
+  travel:{listTrips:async()=>trip?[trip]:[],getTrip:async()=>({trip,plan,schedules,expenses:[]}),watchCore(){return ()=>{};},getTripAccess:async()=>trip,getRoute:async()=>plan,getSegmentServices:async()=>services,
    createTrip:async x=>save(x),updateTrip:async(t,x)=>save(x),
    setScheduleDone:async(t,id,done)=>{const row=schedules.find(s=>s.id===id);if(!row)throw Error('missing schedule');row.done=done;},saveSchedule:async(t,x,id)=>{const row={...x,id:id||'s'+(schedules.length+1),day:Number(x.day),budget:Number(x.budget)};if(id){const i=schedules.findIndex(s=>s.id===id);if(i<0)throw Error('missing schedule');schedules[i]=row;}else schedules.push(row);return row.id;}},
   extras:{load:async()=>({notices:[],checks:[],personal:[],cars:[]})}};}
@@ -41,7 +41,21 @@ try{
  }
  await b('방문 추가').click();await input('방문 상태').selectOption('confirmed');
  await input('방문 시작').fill('2030-06-01');await input('방문 종료').fill('2030-06-02');
+ const service=page.locator('.segment-services').first();await service.locator('summary').first().click();
+ await service.getByRole('button',{name:'예약 추가',exact:true}).click();
+ await service.getByLabel('유형',{exact:true}).selectOption('stay');
+ await service.getByLabel('예약 상태',{exact:true}).selectOption('booked');
+ await service.getByLabel('결제 상태',{exact:true}).selectOption('partial');
+ await service.getByLabel('예약 업체',{exact:true}).fill('가상 예약');
+ await service.getByLabel('예약 번호',{exact:true}).fill('BOOK-TEST');
+ await service.getByRole('button',{name:'숙박 추가',exact:true}).click();
+ await service.getByLabel('숙소 이름',{exact:true}).fill('가상 숙소');
+ await service.getByLabel('연결 예약',{exact:true}).selectOption({label:'가상 예약 · 숙박'});
+ await service.getByLabel('원래 금액',{exact:true}).last().fill('125.5');
+ assert.match(await service.locator('.segment-service-summary').innerText(),/숙박 1박/);
  await width();await b('저장').click();
+ assert.equal(await page.evaluate(()=>current.services.length),2);
+ assert.equal(await page.evaluate(()=>current.services[1].reservationId),await page.evaluate(()=>current.services[0].id));
  await page.locator('.route-summary').waitFor();assert.equal(await page.evaluate(()=>current.plan.destinations.length),2);
  const add=page.locator('.period-heading button').first();await add.click();
  const header=page.locator('.schedule-entry-header');
@@ -78,7 +92,7 @@ try{
  await page.locator('.schedule-card').first().waitFor({state:'attached'});
  assert.equal(await page.evaluate(()=>current.schedules[0].visitId===current.plan.visits[0].id),true);
  await page.locator('.manage-actions>summary').click();await b('여행 수정').click();
- await page.locator('.route-editor summary').first().click();await b('방문 추가').click();
+ await page.locator('.route-editor summary').first().click();await page.locator('.segment-services summary').first().click();assert.equal(await page.getByLabel('예약 번호',{exact:true}).inputValue(),'BOOK-TEST');await b('방문 추가').click();
  await b('저장').click();await page.waitForFunction(()=>window.current.plan.visits.length===2);
  assert.equal(await page.evaluate(()=>current.trip.id),'t');await width();
  // Isolated single-zone fixture; retain the preceding multi-zone regression.
@@ -170,3 +184,4 @@ try{
  for(const w of [320,360,390]){await page.setViewportSize({width:w,height:780});await width();}
  assert.deepEqual(errors,[]);console.log('PASS: T26 360px create with two cities, confirmed visit, schedule binding, repeat visit, retained trip ID');
 }catch(e){console.error((await page.locator('body').innerText()).slice(0,1200));throw e;}finally{await browser.close();}
+

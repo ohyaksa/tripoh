@@ -25,3 +25,9 @@ test('read-only offline projection excludes private planning data',()=>{
  const p=projectOfflineFields({trip:{...trip,route:routeIndex(plan,1),routeRevision:1,routeText:'Rome'},schedules:[],notices:[],notes:[],photos:[],segmentServices:normalize([booking,transport])});
  assert.ok(!JSON.stringify(p).includes('PRIVATE'));assert.ok(!Object.hasOwn(p,'segmentServices'));assert.ok(!Object.hasOwn(p.trip,'route'));
 });
+
+test('unconfirmed endpoints stay explicitly unknown while fully specified DST/reverse times fail',()=>{
+ const pending=normalize([{...transport,reservationId:null,departure:{destinationId:null,date:null,time:null},arrival:{destinationId:'r',date:'2030-06-02',time:null}}])[0];
+ assert.deepEqual(pending.departure,{destinationId:null,date:null,time:null});
+ assert.throws(()=>normalize([{...transport,reservationId:null,arrival:{...transport.arrival,date:'2030-06-01',time:'01:00'}}]));
+});

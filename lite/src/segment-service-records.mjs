@@ -1,5 +1,5 @@
 // Private master-managed segment records. Existing visit IDs remain authoritative.
-import {stayDetails,transportDetails,bookingDetails,validateServiceLinks,cancellationInstant} from './segment-services.mjs';
+import {stayDetails,transportDetails,transportType,bookingDetails,validateServiceLinks,cancellationInstant} from './segment-services.mjs';
 const id=v=>typeof v==='string'&&/^[-_a-zA-Z0-9]{1,128}$/.test(v);
 const plain=v=>v&&typeof v==='object'&&!Array.isArray(v);
 const ordered=v=>Array.isArray(v)?v.map(ordered):plain(v)?Object.fromEntries(Object.keys(v).sort().map(k=>[k,ordered(v[k])])):v;
@@ -31,8 +31,16 @@ export function normalizeServices(records,plan,trip,currencies){
   if(!r.archived&&visits.get(r.segmentId).archived)throw Error('서비스를 먼저 보관하세요.');
   const identity={id:r.id,segmentId:r.segmentId,kind:r.kind,archived:r.archived};
   if(r.kind==='transport'){
-   for(const e of [r.departure,r.arrival]){fields(e,['destinationId','date','time']);if(!ds.has(e.destinationId)||(!r.archived&&ds.get(e.destinationId).archived))throw Error('출도착 여행지 확인');range(e.date);}
-   const {departureInstant,arrivalInstant,minutes,...d}=transportDetails(r,plan.destinations.map(x=>r.archived?{...x,archived:false}:x));
+   const endpoint=e=>{
+    fields(e,['destinationId','date','time']);
+    const destinationId=e.destinationId||null;
+    if(destinationId&&(!ds.has(destinationId)||(!r.archived&&ds.get(destinationId).archived)))throw Error('출도착 여행지 확인');
+    return {destinationId,date:e.date?range(e.date):null,time:time(e.time)};
+   };
+   const departure=endpoint(r.departure),arrival=endpoint(r.arrival);
+   const reservationId=r.reservationId||null;if(reservationId&&!id(reservationId))throw Error('연결 ID 확인');
+   const d={type:transportType(r.type),departure,arrival,operator:text(r.operator,200),serviceNumber:text(r.serviceNumber,100),reservationId,memo:text(r.memo,2000)};
+   if([departure,arrival].every(e=>e.destinationId&&e.date&&e.time&&ds.get(e.destinationId)?.zone))transportDetails(d,plan.destinations.map(x=>r.archived?{...x,archived:false}:x));
    fields(r.details??{},typeFields);const details=Object.fromEntries(typeFields.filter(k=>Object.hasOwn(r.details??{},k)).map(k=>[k,text(r.details[k],300)]));
    return {...identity,...d,details};
   }

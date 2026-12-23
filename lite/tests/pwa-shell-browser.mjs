@@ -5,7 +5,7 @@ import { readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 const root=new URL('../',import.meta.url);
 const allowed=new Map([['/lite/index.html','index.html'],['/lite/offline.html','offline.html'],['/lite/sw.mjs','sw.mjs'],['/lite/src/pwa-shell.mjs','src/pwa-shell.mjs'],['/lite/src/offline-policy.mjs','src/offline-policy.mjs'],['/lite/src/offline-store.mjs','src/offline-store.mjs'],['/lite/src/offline-view.mjs','src/offline-view.mjs'],['/lite/src/offline-prepare.mjs','src/offline-prepare.mjs'],['/lite/manifest.webmanifest','manifest.webmanifest'],['/lite/icons/tripoh-192.png','icons/tripoh-192.png'],['/lite/icons/tripoh-512.png','icons/tripoh-512.png']]);
-for(const n of ["offline-expense-ui","offline-note-ui","offline-queue","travel-store","route-plan","multi-destination","expense-fx","guide-notes","core","trip-watch","media-store","ui-icons","money-input"])allowed.set('/lite/src/'+n+'.mjs','src/'+n+'.mjs');
+for(const n of ["offline-expense-ui","offline-note-ui","offline-queue","travel-store","route-plan","multi-destination","expense-fx","guide-notes","core","trip-watch","media-store","ui-icons","money-input","segment-service-records","segment-services","route-time"])allowed.set('/lite/src/'+n+'.mjs','src/'+n+'.mjs');
 allowed.set('/lite/src/friendly-dialog.mjs','src/friendly-dialog.mjs');
 for(const n of ['offline-auto-sync','offline-sync','route-time'])allowed.set('/lite/src/'+n+'.mjs','src/'+n+'.mjs');
 for(const n of ['tripoh-180.png','tripoh-maskable-512.png','tripoh-invite.jpg'])allowed.set('/lite/icons/'+n,'icons/'+n);
@@ -19,7 +19,7 @@ const server=createServer(async(req,res)=>{
  if(u.pathname==='/lite/private-data'){res.end('private fixture');return;}
  const path=allowed.get(u.pathname);
  if(!path){res.statusCode=404;res.end('not found');return;}
- try{const mime=path.endsWith('.mjs')?'text/javascript':path.endsWith('.png')?'image/png':path.endsWith('.jpg')?'image/jpeg':path.endsWith('.webp')?'image/webp':path.endsWith('.webmanifest')?'application/manifest+json':'text/html; charset=utf-8';res.setHeader('Content-Type',mime);res.setHeader('Cache-Control','no-store');const bytes=await readFile(fileURLToPath(new URL(path,root)));res.end(previousWorker&&['sw.mjs','src/pwa-shell.mjs'].includes(path)?bytes.toString('utf8').replaceAll('multi-003-cover','v48-rc4'):bytes);}catch{res.statusCode=404;res.end('not found');}
+ try{const mime=path.endsWith('.mjs')?'text/javascript':path.endsWith('.png')?'image/png':path.endsWith('.jpg')?'image/jpeg':path.endsWith('.webp')?'image/webp':path.endsWith('.webmanifest')?'application/manifest+json':'text/html; charset=utf-8';res.setHeader('Content-Type',mime);res.setHeader('Cache-Control','no-store');const bytes=await readFile(fileURLToPath(new URL(path,root)));res.end(previousWorker&&['sw.mjs','src/pwa-shell.mjs'].includes(path)?bytes.toString('utf8').replaceAll('multi-005-services','v48-rc4'):bytes);}catch{res.statusCode=404;res.end('not found');}
 });
 await new Promise(r=>server.listen(0,'127.0.0.1',r));
 const url='http://127.0.0.1:'+server.address().port+'/lite/';
@@ -122,8 +122,8 @@ try{
  });
  const additionalBranding=await page.evaluate(async()=>{const urls=[document.querySelector('link[rel="apple-touch-icon"]').href,document.querySelector('.invite-brand-image').src];const sizes=await Promise.all(urls.map(src=>new Promise((resolve,reject)=>{const img=new Image();img.onload=()=>resolve([img.naturalWidth,img.naturalHeight]);img.onerror=reject;img.src=src;})));return {sizes,og:document.querySelector('meta[property="og:image"]').content};});
  assert.deepEqual(additionalBranding,{sizes:[[180,180],[1200,600]],og:'https://ohyaksa.github.io/tripoh/lite/icons/tripoh-invite.jpg'});
- const keys=await page.evaluate(async()=>{const c=await caches.open('tripoh-pwa-shell:/lite/:multi-003-cover');return (await c.keys()).map(x=>new URL(x.url).pathname).sort();});
- assert.deepEqual(keys,[...['/lite/src/route-cover.mjs','/lite/src/cover-catalog.mjs',...Array.from({length:150},(_,i)=>'/lite/icons/covers/'+String(i+1).padStart(3,'0')+'.webp'),'/lite/icons/tripoh-180.png','/lite/icons/tripoh-maskable-512.png','/lite/icons/tripoh-invite.jpg','/lite/icons/tripoh-192.png','/lite/icons/tripoh-512.png','/lite/manifest.webmanifest','/lite/offline.html','/lite/src/offline-policy.mjs','/lite/src/offline-store.mjs','/lite/src/offline-view.mjs'],...["offline-expense-ui","offline-note-ui","offline-queue","travel-store","route-plan","multi-destination","expense-fx","guide-notes","core","trip-watch","media-store","ui-icons","money-input"].map(n=>'/lite/src/'+n+'.mjs')].sort());
+ const keys=await page.evaluate(async()=>{const c=await caches.open('tripoh-pwa-shell:/lite/:multi-005-services');return (await c.keys()).map(x=>new URL(x.url).pathname).sort();});
+ assert.deepEqual(keys,[...['/lite/src/route-cover.mjs','/lite/src/cover-catalog.mjs',...Array.from({length:150},(_,i)=>'/lite/icons/covers/'+String(i+1).padStart(3,'0')+'.webp'),'/lite/icons/tripoh-180.png','/lite/icons/tripoh-maskable-512.png','/lite/icons/tripoh-invite.jpg','/lite/icons/tripoh-192.png','/lite/icons/tripoh-512.png','/lite/manifest.webmanifest','/lite/offline.html','/lite/src/offline-policy.mjs','/lite/src/offline-store.mjs','/lite/src/offline-view.mjs'],...["offline-expense-ui","offline-note-ui","offline-queue","travel-store","route-plan","multi-destination","expense-fx","guide-notes","core","trip-watch","media-store","ui-icons","money-input","segment-service-records","segment-services","route-time"].map(n=>'/lite/src/'+n+'.mjs')].sort());
  // Playwright context offline does not reliably disable Service Worker fetches.
  // Simulate a real unreachable origin as well; no offline response is mocked.
  outage=true;
@@ -205,4 +205,5 @@ try{
  await context.close();
  console.log('PASS: PWA public shell offline reload/reopen, no token or private data caching');
 }finally{await browser?.close();await new Promise(r=>server.close(r));}
+
 
