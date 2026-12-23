@@ -194,7 +194,7 @@ try{
  page.once('dialog',d=>d.accept());
  await stayPanel.getByRole('button',{name:'숙박 → 체크인·체크아웃',exact:true}).click();
  await page.waitForFunction(()=>current.schedules.filter(r=>r.id.startsWith('stay-')).length===2);
- await stayPanel.getByRole('button',{name:'숙박 연결 조회'}).waitFor({state:'attached'});
+ await stayPanel.locator('button').filter({hasText:'숙박 연결 조회'}).waitFor({state:'attached'});
  await stayPanel.locator('summary').click();await stayPanel.getByRole('button',{name:'숙박 연결 조회'}).click();
  await stayPanel.getByRole('button',{name:'세부 일정 → 숙박 날짜·시간',exact:true}).waitFor();
  assert.deepEqual(errors,[]);console.log('PASS: T26 360px create with two cities, confirmed visit, schedule binding, repeat visit, retained trip ID');
