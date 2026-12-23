@@ -57,3 +57,18 @@ export function transportElapsed(departure,arrival,destinations){
  if(y[0]<x[0])throw Error('도착 시각이 출발보다 빠릅니다.');
  return {departureInstant:x[0],arrivalInstant:y[0],minutes:(y[0]-x[0])/60000};
 }
+
+ // Optional text fields are preserved, never silently truncated.
+const optionalText=(v,max=2000)=>{if(v==null)return '';if(typeof v!=='string'||v.length>max)throw Error('상세 정보 확인');return v;};
+const positiveInt=v=>{if(!Number.isSafeInteger(v)||v<1)throw Error('인원 또는 객실 수 확인');return v;};
+export function stayDetails(value,allowedCurrencies){
+ if(!value||typeof value!=='object'||Array.isArray(value))throw Error('숙박 정보 확인');
+ const {type,name,checkin,checkout,people,rooms,amount,currency}=value;
+ const period=stayPeriod(checkin,checkout),money=reservationAmount(amount,currency,allowedCurrencies);
+ return {type:stayType(type),name:optionalText(name,200),...period,people:positiveInt(people),rooms:positiveInt(rooms),...money,nightlyAverage:period.nights?amount/period.nights:null,address:optionalText(value.address),phone:optionalText(value.phone,100),room:optionalText(value.room,200),memo:optionalText(value.memo)};
+}
+export function bookingDetails(value,allowedCurrencies){
+ const status=reservationStatus({type:value?.type,state:value?.state,payment:value?.payment});
+ const money=reservationAmount(value.amount,value.currency,allowedCurrencies);
+ return {...status,...money,vendor:optionalText(value.vendor,200),reference:optionalText(value.reference,200),cancelDate:value.cancelDate?date(value.cancelDate):null,memo:optionalText(value.memo)};
+}
