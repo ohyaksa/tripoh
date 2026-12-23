@@ -1,6 +1,9 @@
 // TO-DEC-009-004 C / 005 A. Pure contract shared by the editor, repository and archives.
 export const DESTINATION_SCHEMA=1;
 export const MAX_DESTINATIONS=128, MAX_VISITS=366;
+export const SEGMENT_TYPES=Object.freeze(['stay','move','mixed']);
+// Explicit date lock supersedes legacy confirmation for new scheduling decisions.
+export const visitConfirmed=v=>Object.hasOwn(v,'dateLocked')?v.dateLocked===true:v.state==='confirmed';
 const fail=m=>{throw Error(m);};
 const record=v=>v!==null&&typeof v==='object'&&!Array.isArray(v);
 const exact=(v,keys)=>{if(!record(v)||Object.keys(v).some(k=>!keys.includes(k)))fail('지원하지 않는 여행지 필드');};
@@ -16,11 +19,13 @@ export function destinationData(input){
  return {id:id(input.id),countryCode:code(input.countryCode,2),region:text(input.region??'',160),city:text(input.city??'',160),zone:nullable(input.zone,zone),currency:nullable(input.currency,v=>code(v,3)),archived:archived(input.archived)};
 }
 export function visitData(input,trip){
- exact(input,['id','destinationId','order','start','end','state','archived']);
+ exact(input,['id','destinationId','order','start','end','state','archived','segmentType','dateLocked']);
  const v={id:id(input.id),destinationId:id(input.destinationId),order:input.order,start:nullable(input.start,date),end:nullable(input.end,date),state:input.state,archived:archived(input.archived)};
+ if(Object.hasOwn(input,'segmentType')){if(!SEGMENT_TYPES.includes(input.segmentType))fail('구간 유형 확인');v.segmentType=input.segmentType;}
+ if(Object.hasOwn(input,'dateLocked')){if(typeof input.dateLocked!=='boolean')fail('날짜 고정 확인');v.dateLocked=input.dateLocked;}
  const first=date(trip.start),last=date(trip.end);
  if(first>last||!Number.isInteger(v.order)||v.order<0||v.order>=MAX_VISITS||!['confirmed','planned','undecided'].includes(v.state))fail('방문 구간 확인');
- if((v.start&&(v.start<first||v.start>last))||(v.end&&(v.end<first||v.end>last))||(v.start&&v.end&&v.start>v.end)||(v.state==='confirmed'&&(!v.start||!v.end)))fail('방문 기간 확인');
+ if((v.start&&(v.start<first||v.start>last))||(v.end&&(v.end<first||v.end>last))||(v.start&&v.end&&v.start>v.end)||(visitConfirmed(v)&&(!v.start||!v.end)))fail('방문 기간 확인');
  return v;
 }
 const unique=(xs,key)=>{const s=new Set();for(const x of xs){const k=key(x);if(s.has(k))fail('중복 여행지 또는 방문 구간');s.add(k);}};
@@ -55,7 +60,7 @@ export function suggestDestination({plan,day,manual=null,previousId=null}){
  if(manual!==null)return {...validateDestinationLink(manual,plan),kind:'manual'};
  const candidates=plan.visits.filter(v=>!v.archived&&ids.has(v.destinationId)&&(v.start||v.end)&&(!v.start||v.start<=when)&&(!v.end||when<=v.end));
  if(candidates.length>1)return {kind:'ambiguous',destinationId:null,visitId:null,candidates:candidates.map(v=>v.id)};
- if(candidates.length===1){const v=candidates[0];return {kind:v.state==='confirmed'&&v.start&&v.end?'auto':'recommend',destinationId:v.destinationId,visitId:v.id};}
+ if(candidates.length===1){const v=candidates[0];return {kind:visitConfirmed(v)&&v.start&&v.end?'auto':'recommend',destinationId:v.destinationId,visitId:v.id};}
  if(previousId&&ids.has(previousId))return {kind:'recommend',destinationId:previousId,visitId:null};
  if(active.length===1)return {kind:'recommend',destinationId:active[0].id,visitId:null};
  return {kind:'unknown',destinationId:null,visitId:null};

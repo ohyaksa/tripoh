@@ -50,8 +50,9 @@ try{
  for(const [code,city] of [['IT','로마'],['CH','취리히']]){
   await input('국가 검색').fill(code);await input('도시 검색 또는 직접 입력').fill(city);await b('여행지 추가').click();
  }
- await b('방문 추가').click();await input('방문 상태').selectOption('confirmed');
- await input('방문 시작').fill('2030-06-01');await input('방문 종료').fill('2030-06-02');
+ await b('방문 추가').click();await input('구간 유형').selectOption('stay');
+ assert.equal(await page.getByLabel('방문 상태',{exact:true}).count(),0);
+ await input('방문 시작').fill('2030-06-01');await input('방문 종료').fill('2030-06-02');await input('날짜 고정').selectOption('true');assert.equal(await input('방문 종료').isDisabled(),true);
  const service=page.locator('.segment-services').first();await service.locator('summary').first().click();
  await service.getByRole('button',{name:'예약 추가',exact:true}).click();
  await service.getByLabel('유형',{exact:true}).selectOption('stay');
@@ -104,7 +105,7 @@ try{
  await page.locator('.schedule-card').first().waitFor({state:'attached'});
  assert.equal(await page.evaluate(()=>current.schedules[0].visitId===current.plan.visits[0].id),true);
  await page.locator('.manage-actions>summary').click();await b('여행 수정').click();
- await page.locator('.route-editor summary').first().click();await page.locator('.segment-services summary').first().click();assert.equal(await page.getByLabel('예약 번호',{exact:true}).inputValue(),'BOOK-TEST');await b('방문 추가').click();
+ await page.locator('.route-editor summary').first().click();await page.locator('.segment-services summary').first().click();assert.equal(await page.getByLabel('예약 번호',{exact:true}).inputValue(),'BOOK-TEST');assert.equal(await input('구간 유형').inputValue(),'stay');assert.equal(await input('날짜 고정').inputValue(),'true');assert.equal(await input('방문 종료').isDisabled(),true);await b('방문 추가').click();await page.getByLabel('구간 유형',{exact:true}).last().selectOption('mixed');
  await b('저장').click();await page.waitForFunction(()=>window.current.plan.visits.length===2);
  assert.equal(await page.evaluate(()=>current.trip.id),'t');await width();
  // Isolated single-zone fixture; retain the preceding multi-zone regression.

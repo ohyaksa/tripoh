@@ -844,10 +844,13 @@ service cloud.firestore {
    }
    function visitShape(t,k,d) {
     let p=routeParent(t);
-    return idOk(k) && k in p.route.visits && d.keys().hasOnly(['destinationId','start','end','state','archived'])
+    return idOk(k) && k in p.route.visits && d.keys().hasOnly(['destinationId','start','end','state','archived','segmentType','dateLocked'])
      && d.archived is bool && idOk(d.destinationId) && d.destinationId in p.route.destinations
      && (d.archived ? existsAfter(destPath(t,d.destinationId)) : getAfter(destPath(t,d.destinationId)).data.archived==false)
-     && d.state in ['confirmed','planned','undecided'] && (d.state!='confirmed'||(d.start!=null && d.end!=null))
+     && d.state in ['confirmed','planned','undecided']
+     && (!d.keys().hasAny(['segmentType']) || d.segmentType in ['stay','move','mixed'])
+     && (!d.keys().hasAny(['dateLocked']) || d.dateLocked is bool)
+     && (!(d.get('dateLocked',d.state=='confirmed')) || (d.start!=null && d.end!=null))
      && (d.start==null||(dateOk(d.start)&&d.start>=p.start&&d.start<=p.end))
      && (d.end==null||(dateOk(d.end)&&d.end>=p.start&&d.end<=p.end))
      && (d.start==null || d.end==null || d.start<=d.end);
@@ -863,7 +866,12 @@ service cloud.firestore {
     allow get,list: if tripAccess(tripId);
     allow create: if master() && routeEdit(tripId) && visitShape(tripId,key,request.resource.data);
     allow update: if master() && exists(tripPath(tripId)) && routeEdit(tripId)
-     && request.resource.data.destinationId==resource.data.destinationId && visitShape(tripId,key,request.resource.data);
+     && request.resource.data.destinationId==resource.data.destinationId
+     && (!resource.data.keys().hasAny(['segmentType']) || request.resource.data.keys().hasAny(['segmentType']))
+     && (!resource.data.keys().hasAny(['dateLocked']) || request.resource.data.keys().hasAny(['dateLocked']))
+     && (!(resource.data.keys().hasAny(['segmentType','dateLocked']) || request.resource.data.keys().hasAny(['segmentType','dateLocked'])) || request.resource.data.state==resource.data.state)
+     && (resource.data.get('dateLocked',false)==false || (request.resource.data.start==resource.data.start && request.resource.data.end==resource.data.end))
+     && visitShape(tripId,key,request.resource.data);
    }
    // Private master-owned planning data. Never exposed by tripAccess or guest sharing.
    function serviceShape(t,k,d) {

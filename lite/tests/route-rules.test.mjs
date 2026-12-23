@@ -254,5 +254,24 @@ try{
   await store.archiveTrip(t,true);await denied(member);
   assert.ok((await assertSucceeds(get(f,'segmentServices',booking.id))).exists());
  });
+ await test('DEV13 segment types and dates persist, locked date writes and old-client deletion denied, restore preserves original',async()=>{
+  const t=await create(),a=await store.getTrip(t);
+  const configured={...a.plan,visits:a.plan.visits.map((v,i)=>({...v,segmentType:['stay','move','mixed','stay'][i],dateLocked:i===0,...(i===0?{start:trip.start,end:'2027-06-02'}:{})}))};
+  await store.updateTrip(t,{...a.trip,plan:configured},a.trip);
+  const b=await store.getTrip(t);assert.deepEqual(b.plan,configured);
+  const rootPatch=()=>({route:{...b.trip.route,revision:b.trip.route.revision+1},routeWrite:b.trip.routeWrite+1});
+  for(const patch of [{end:'2027-06-03'},{dateLocked:false,end:'2027-06-03'},{segmentType:db.deleteField()},{state:'confirmed'}]){
+   const batch=writeBatch(f);batch.update(ref(t),rootPatch());batch.update(ref(t,'visits','v0'),patch);await assertFails(batch.commit());
+  }
+  await assertFails(updateDoc(doc(member,'trips',t,'visits','v0'),{dateLocked:false}));
+  await assert.rejects(store.updateTrip(t,{...b.trip,plan:{...b.plan,visits:b.plan.visits.map(v=>v.id==='v0'?{...v,end:'2027-06-03'}:v)}},b.trip),/고정/);
+  const archive=await createBackupStore(opts).exportTrip(t,{full:true});validateArchive(archive);
+  const target=crypto.randomUUID();await createFullRestoreStore(opts).restore(archive,groupId,target,'RESTORE_NEW_TRIP');assert.deepEqual((await store.getTrip(target)).plan,b.plan);
+  const unlocked={...b.plan,visits:b.plan.visits.map(v=>v.id==='v0'?{...v,dateLocked:false}:v)};
+  await store.updateTrip(t,{...b.trip,plan:unlocked},b.trip);
+  const c=await store.getTrip(t);const changed={...c.plan,visits:c.plan.visits.map(v=>v.id==='v0'?{...v,end:'2027-06-03'}:v)};
+  await store.updateTrip(t,{...c.trip,plan:changed},c.trip);
+  assert.deepEqual((await store.getTrip(t)).plan,changed);assert.deepEqual((await store.getTrip(target)).plan,b.plan);
+ });
 }finally{await env.cleanup();}
 

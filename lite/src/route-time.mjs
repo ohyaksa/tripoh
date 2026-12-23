@@ -1,3 +1,4 @@
+import {visitConfirmed} from './multi-destination.mjs';
 import {dayDate,label} from './route-plan.mjs';
 const formats=new Map(),cache=new Map();
 export function wallTime(ms,zone){
@@ -42,7 +43,7 @@ export function zoneAt(plan,rows,now=Date.now()){
  if(previous?.arrivalInstant!=null&&previous.arrivalInstant<=now)return previous.arrivalZone;
  const d=previous??next;
  if(d)return d.routeZone;
- const zones=new Set(plan.visits.filter(v=>!v.archived&&v.start&&v.end&&v.state==='confirmed').map(v=>{
+ const zones=new Set(plan.visits.filter(v=>!v.archived&&v.start&&v.end&&visitConfirmed(v)).map(v=>{
   const z=plan.destinations.find(d=>d.id===v.destinationId)?.zone;
   const day=z&&wallTime(now,z).slice(0,10);return day&&v.start<=day&&v.end>=day?z:null;
  }).filter(Boolean));

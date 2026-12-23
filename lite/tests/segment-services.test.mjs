@@ -62,3 +62,27 @@ test('optional reservation and lodging money distinguishes blank and zero',()=>{
  assert.throws(()=>reservationAmount(Infinity,'EUR',['EUR']));
  assert.equal(stayDetails({type:'hotel',checkin:'2030-06-01',checkout:'2030-06-03',people:1,rooms:1,amount:null,currency:null},['EUR']).nightlyAverage,null);
 });
+
+import {checkedPlan,routeDelta,routeIndex,hydratePlan,routeText} from '../src/route-plan.mjs';
+import {suggestDestination} from '../src/multi-destination.mjs';
+import {projectLegacySegments} from '../src/segment-compat.mjs';
+test('DEV13 persistent segment types and explicit date lock retain legacy state, prevent date edits until unlocked',()=>{
+ const trip={scope:'overseas',start:'2030-06-01',end:'2030-06-06'};
+ const base=checkedPlan({schema:1,destinations:[{id:'d',countryCode:'IT',city:'로마',zone:'Europe/Rome'}],visits:[{id:'v',destinationId:'d',order:0,state:'planned',start:trip.start,end:'2030-06-02'}]},trip);
+ assert.equal(Object.hasOwn(base.visits[0],'dateLocked'),false);
+ assert.equal(projectLegacySegments(base,trip)[0].type,null);
+ for(const segmentType of ['stay','move','mixed']){
+  const next=checkedPlan({...base,visits:[{...base.visits[0],segmentType,dateLocked:true}]},trip);
+  assert.equal(next.visits[0].state,'planned');assert.equal(projectLegacySegments(next,trip)[0].type,segmentType);
+  const edits=routeDelta(base,next);assert.equal(edits.length,1);assert.equal(edits[0].data.dateLocked,true);
+  const {id,order,...v}=next.visits[0];
+  assert.deepEqual(hydratePlan({...trip,route:routeIndex(next,2),routeWrite:2},next.destinations,[{id,...v}]),next);
+  assert.equal(suggestDestination({plan:next,day:trip.start}).kind,'auto');assert.match(routeText(next,{publicOnly:true}),/로마/);
+  assert.throws(()=>routeDelta(next,{...next,visits:[{...next.visits[0],end:'2030-06-03',dateLocked:false}]}),/고정/);
+  assert.throws(()=>routeDelta(next,base),/삭제/);
+  const unlocked={...next,visits:[{...next.visits[0],dateLocked:false}]};assert.equal(routeDelta(next,unlocked).length,1);
+  assert.equal(suggestDestination({plan:unlocked,day:trip.start}).kind,'recommend');
+  assert.equal(routeDelta(unlocked,{...unlocked,visits:[{...unlocked.visits[0],end:'2030-06-03'}]}).length,1);
+ }
+ for(const fields of [{segmentType:'other'},{dateLocked:'true'},{dateLocked:true,end:null}])assert.throws(()=>checkedPlan({...base,visits:[{...base.visits[0],...fields}]},trip));
+});

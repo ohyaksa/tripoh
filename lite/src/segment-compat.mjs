@@ -7,7 +7,7 @@ export function projectLegacySegments(plan,trip){
  return normalized.visits.map(v=>({
   segmentId:v.id,visitId:v.id,destinationId:v.destinationId,
   order:v.order,start:v.start,end:v.end,archived:v.archived,
-  legacyState:v.state,type:null,dateLocked:null,
+  legacyState:v.state,type:v.segmentType??null,dateLocked:v.dateLocked??null,
   destination:{...destinations.get(v.destinationId)}
  }));
 }

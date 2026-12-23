@@ -1,4 +1,4 @@
-import {normalizeDestinationPlan,validateDestinationLink} from './multi-destination.mjs';
+import {normalizeDestinationPlan,validateDestinationLink,visitConfirmed} from './multi-destination.mjs';
 import {FX_CURRENCIES} from './expense-fx.mjs';
 export const emptyPlan=()=>({schema:1,destinations:[],visits:[]});
 export const validId=x=>typeof x==='string'&&/^[-_a-zA-Z0-9]{1,128}$/.test(x);
@@ -26,7 +26,7 @@ export const orderedDestinations=p=>{
 export function routeText(p,{publicOnly=false}={}){
  if(!p)return '';
  const names=new Map(p.destinations.filter(d=>!d.archived).map(d=>[d.id,label(d)]));
- const visits=p.visits.filter(v=>!v.archived&&(!publicOnly||v.state==='confirmed'));
+ const visits=p.visits.filter(v=>!v.archived&&(!publicOnly||visitConfirmed(v)));
  return (visits.length?visits.map(v=>names.get(v.destinationId)):publicOnly?[]:[...names.values()]).filter(Boolean).join(' → ');
 }
 export function linkFields(input){
@@ -116,6 +116,11 @@ export function routeDelta(previous,next){
    const before=old.get(id);
    if(before){
     if(kind==='visits'&&before.destinationId!==data.destinationId)throw Error('방문 여행지는 교체할 수 없습니다. 기존 구간을 보관하고 새로 추가하세요.');
+    if(kind==='visits'){
+     for(const k of ['segmentType','dateLocked'])if(Object.hasOwn(before,k)&&!Object.hasOwn(data,k))throw Error('기존 구간 설정을 삭제할 수 없습니다.');
+     if(['segmentType','dateLocked'].some(k=>Object.hasOwn(before,k)||Object.hasOwn(data,k))&&before.state!==data.state)throw Error('기존 방문 상태는 보존합니다.');
+     if(before.dateLocked===true&&(before.start!==data.start||before.end!==data.end))throw Error('날짜 고정을 해제하여 저장한 후 날짜를 수정하세요.');
+    }
     if(kind==='destinations'&&['countryCode','region','city'].some(k=>before[k]!==data[k]))throw Error('기존 장소는 보관하고 새 장소를 추가하세요.');
     old.delete(id);
    }

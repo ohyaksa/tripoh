@@ -60,6 +60,7 @@ export function mountRouteEditor(form,{trip,scope,load,loadServices}){
  });
  const preview=add(box,'div');preview.setAttribute('aria-label','대표 이미지 미리보기');
  const places=add(box,'div'),path=add(box,'div'),comparison=add(box,'p');
+ const newVisitIds=new Set(),persistedLocks=new Set(),segmentLabels={stay:'체류',move:'이동',mixed:'복합'};
  function draw(){
   error.textContent='';places.replaceChildren();path.replaceChildren();plus.disabled=!ready;mountCover(preview,plan,{trip});
   title.textContent='② 여행지 '+plan.destinations.filter(d=>!d.archived).length+'곳 · 방문 '+plan.visits.filter(v=>!v.archived).length+'회';
@@ -67,7 +68,7 @@ export function mountRouteEditor(form,{trip,scope,load,loadServices}){
   for(const d of plan.destinations){
    const card=add(places,'article');add(card,'strong',label(d)+(d.archived?' · 보관':''));
    if(!d.archived){
-    button(card,'방문 추가',()=>{plan.visits.push({id:crypto.randomUUID(),destinationId:d.id,state:'undecided',start:null,end:null,archived:false});draw();path.lastElementChild?.scrollIntoView({block:'nearest'});});
+    button(card,'방문 추가',()=>{const id=crypto.randomUUID();newVisitIds.add(id);plan.visits.push({id,destinationId:d.id,state:'undecided',start:null,end:null,archived:false,dateLocked:false});draw();path.lastElementChild?.scrollIntoView({block:'nearest'});});
     const more=add(card,'details');add(more,'summary',(d.zone||'시간대 미정')+' · '+(d.currency||'통화 미정'));
     const z=field(more,'시간대 수정','text',d.zone);z.oninput=()=>{d.zone=z.value||null;};choices(z,zones);
     const c=field(more,'통화 수정','select');option(c,'','미정');for(const k of currencies)option(c,k,k);c.value=d.currency??'';c.onchange=()=>{d.currency=c.value||null;};
@@ -79,13 +80,21 @@ export function mountRouteEditor(form,{trip,scope,load,loadServices}){
   }
   for(const [i,v] of plan.visits.entries()){
    const d=plan.destinations.find(x=>x.id===v.destinationId),row=add(path,'article');row.className='segment-legacy-card';
-   const cardHead=add(row,'div');cardHead.className='segment-card-head';const photo=add(cardHead,'div');mountCover(photo,{schema:1,destinations:[{...d,archived:false}],visits:[]});const info=add(cardHead,'div');info.className='segment-card-info';add(info,'strong',(i+1)+'. '+label(d)+(v.archived?' · 보관':''));const summary=add(info,'small',segmentDateSummary(v.start,v.end));summary.className='segment-date-summary';
+   const cardHead=add(row,'div');cardHead.className='segment-card-head';const photo=add(cardHead,'div');mountCover(photo,{schema:1,destinations:[{...d,archived:false}],visits:[]});const info=add(cardHead,'div');info.className='segment-card-info';add(info,'strong',(i+1)+'. '+label(d)+(v.segmentType?' · '+segmentLabels[v.segmentType]:'')+(v.archived?' · 보관':''));const summary=add(info,'small',segmentDateSummary(v.start,v.end));summary.className='segment-date-summary';
    if(!v.archived){
-    const state=field(row,'방문 상태','select');for(const pair of [['undecided','미정'],['planned','예정'],['confirmed','확정']])option(state,...pair);
-    state.value=v.state;state.onchange=()=>{v.state=state.value;};
+    const type=field(row,'구간 유형','select');
+    if(!v.segmentType)option(type,'','선택');for(const [key,name] of Object.entries(segmentLabels))option(type,key,name);
+    type.value=v.segmentType??'';type.onchange=()=>{if(type.value)v.segmentType=type.value;else if(newVisitIds.has(v.id))delete v.segmentType;else type.value=v.segmentType??'';};
+    const locked=field(row,'날짜 고정','select');
+    if(!Object.hasOwn(v,'dateLocked'))option(locked,'','기존 설정 없음');option(locked,'false','고정 안 함');option(locked,'true','고정');
+    locked.value=Object.hasOwn(v,'dateLocked')?String(v.dateLocked):'';
+    const dates=[];const refreshLock=()=>{for(const el of dates)el.disabled=v.dateLocked===true||persistedLocks.has(v.id);summary.textContent=segmentDateSummary(v.start,v.end)+(v.dateLocked===true?' · 고정':'');};
     for(const [k,name] of [['start','방문 시작'],['end','방문 종료']]){
-     const input=field(row,name,'date',v[k]);input.oninput=()=>{v[k]=input.value||null;summary.textContent=segmentDateSummary(v.start,v.end);};
+     const input=field(row,name,'date',v[k]);dates.push(input);input.oninput=()=>{v[k]=input.value||null;refreshLock();};
     }
+    locked.onchange=()=>{if(!locked.value){locked.value=Object.hasOwn(v,'dateLocked')?String(v.dateLocked):'';return;}if(locked.value==='true'&&(!v.start||!v.end||v.start>v.end)){error.textContent='시작일과 종료일을 확인한 후 날짜를 고정하세요.';locked.value=Object.hasOwn(v,'dateLocked')?String(v.dateLocked):'';return;}v.dateLocked=locked.value==='true';refreshLock();};
+    if(persistedLocks.has(v.id))add(row,'small','날짜를 변경하려면 고정을 해제하여 저장한 후 다시 수정하세요.');
+    refreshLock();
     for(const [delta,text] of [[-1,'위로'],[1,'아래로']]){
      const j=i+delta;button(row,text,()=>{[plan.visits[i],plan.visits[j]]=[plan.visits[j],v];draw();}).disabled=!plan.visits[j];
     }
@@ -100,7 +109,7 @@ export function mountRouteEditor(form,{trip,scope,load,loadServices}){
    const next=await load(trip);
    const nextServices=!ready&&loadServices?await loadServices(trip,next):[];
    if(!form.isConnected)return;
-   if(!ready){plan=structuredClone(next);services=structuredClone(nextServices);originalIds=new Set(services.map(r=>r.id));ready=true;draw();}
+   if(!ready){plan=structuredClone(next);for(const v of plan.visits)if(v.dateLocked===true)persistedLocks.add(v.id);services=structuredClone(nextServices);originalIds=new Set(services.map(r=>r.id));ready=true;draw();}
    else comparison.textContent='서버 경로 · '+(routeText(next)||'미정')+' / 입력 경로 · '+(routeText(plan)||'미정')+' · 입력을 복사한 뒤 취소하고 새로고침하세요.';
   }catch(e){error.textContent=e.message;}finally{pending=false;}
  }
@@ -113,6 +122,7 @@ export function mountRouteEditor(form,{trip,scope,load,loadServices}){
  return {value(data){
   if(!ready)throw Error('경로 조회 후 저장하세요.');
   if(city.value.trim()||region.value.trim()||country.value.trim()&&scope.value!=='domestic')throw Error('입력한 여행지를 추가하거나 검색어를 지워 주세요.');
+  if(plan.visits.some(v=>newVisitIds.has(v.id)&&!v.archived&&!v.segmentType))throw Error('새 구간의 유형을 선택하세요.');
   return checkedPlan({...plan,visits:plan.visits.map((v,order)=>({...v,order}))},data);
  },serviceValue(data,checked){return normalizeServices(services,checked,data,currencies);}};
 }
