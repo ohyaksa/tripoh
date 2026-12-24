@@ -28,3 +28,12 @@ export const GLOBAL_SUBREGIONS=Object.freeze(['일본','중국','아시아','유
 export const regionOptions=scope=>['domestic','kr'].includes(scope)?KR_SUBREGIONS:GLOBAL_SUBREGIONS;
 
 export function nextPlannedSchedule(trip,rows,now=new Date()){const today=calendarDate(now);if(trip.archived||trip.status==='여행완료'||today>trip.end)return null;const day=daysBetween(trip.start,today)+1,minute=now.getHours()*60+now.getMinutes();const last=daysBetween(trip.start,trip.end)+1;return orderedSchedules(rows).find(s=>s.done!==true&&Number.isInteger(s.day)&&s.day>=1&&s.day<=last&&minutes(s.time)!==null&&(s.day>day||s.day===day&&minutes(s.time)>=minute))??null;}
+
+// v0.1 home sections: read-only projections of existing trip records.
+export function homeTripSections(rows,now=new Date()){
+ const today=typeof now==='function'?now:()=>calendarDate(now);
+ const recent=filterTrips(rows);
+ const upcoming=recent.filter(t=>t.status!=='여행완료'&&t.start>=today(t)).sort((a,b)=>String(a.start).localeCompare(String(b.start))||String(a.id).localeCompare(String(b.id)))[0]??null;
+ const completed=recent.filter(t=>t.status==='여행완료').sort((a,b)=>String(b.end).localeCompare(String(a.end))||String(a.id).localeCompare(String(b.id)))[0]??null;
+ return {upcoming,completed,recent:recent.slice(0,3),domestic:recent.filter(t=>['domestic','kr'].includes(t.scope)).slice(0,2),overseas:recent.filter(t=>['overseas','global'].includes(t.scope)).slice(0,1)};
+}
