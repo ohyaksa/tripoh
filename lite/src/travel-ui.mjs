@@ -30,7 +30,7 @@ import {mountTravelGuide,GUIDES} from './travel-guide.mjs';
 import {mountFx,mountDestinationInfo} from './overseas-tools.mjs';
 import {iconButton,compactAction,mountContextPopup,categoryIcon,mountCategoryPicker} from './ui-icons.mjs';
 import {inMemberGroup,representativeIds} from './core.mjs';
-import {filterTrips,tripDay,timeBand,statusLabel,expenseSeed,calendarDate,displayStatus,daysBetween,nearbySchedules,briefingSchedules,briefingTrip,orderedSchedules,regionOptions,nextPlannedSchedule} from './travel-home.mjs';
+import {homeTripSections,filterTrips,tripDay,timeBand,statusLabel,expenseSeed,calendarDate,displayStatus,daysBetween,nearbySchedules,briefingSchedules,briefingTrip,orderedSchedules,regionOptions,nextPlannedSchedule} from './travel-home.mjs';
 import {renderLedger,renderSettlement,sortExpenses,expenseWhen} from './ledger-stats.mjs';
 import {mapProvider,mountKakaoPicker,mountExternalPlaceSearch,externalRoutes,regionalPlaceQuery,validCoords,locationLink} from './map-provider.mjs';
 import {renderRoute,forecast,tripDate,forecastAllowed,segmentLabel,mountScheduleRouteTools} from './route-weather.mjs';
@@ -523,6 +523,15 @@ export function mountTravel(root,api,member,{status,isCurrent,onPanel=()=>{},onG
  const homeTimer=setInterval(refreshHomeDate,60000);
  document.addEventListener('visibilitychange',refreshHomeDate);
  function renderCards(){homeDates=listDates();const visible=visibleTrips(),preferred=visible.find(t=>t.id===selected||t.id===lastEntered)?.id??briefingTrip(visible,tripToday)?.id??visible.find(t=>t.status!=='여행완료')?.id??visible[0]?.id;picker.replaceChildren();const empty=add(picker,'option','여행 선택');empty.value='';cards.replaceChildren();heading.textContent='여행 목록 · '+visible.length+'건';if(!visible.length){add(cards,'p','해당 조건의 여행이 없습니다.');return;}
+  const sections=homeTripSections(visible,tripToday);
+  const overview=add(cards,'section');overview.className='home-trip-overview';
+  for(const [name,items] of [['다가오는 여행 · 최근 완료 여행',[sections.upcoming,sections.completed]],['최근 여행',sections.recent],['국내 · 해외 여행',[...sections.domestic,...sections.overseas]]]){
+   const section=add(overview,'section');section.className='home-trip-section';add(section,'h3',name);
+   const list=add(section,'div');list.className='home-trip-items';
+   for(const t of items.filter(Boolean)){const b=action(list,'',async()=>{if(!leaveAllowed())return;viewTab='schedule';await select(t.id);root.scrollIntoView({block:'start'});});b.className='home-trip-preview';b.dataset.previewTrip=t.id;add(b,'strong',t.name);add(b,'small',String(t.start).slice(2).replaceAll('-','.')+'~'+String(t.end).slice(2).replaceAll('-','.'));add(b,'small',[t.region||t.area||t.country,groups.find(g=>g.id===t.groupId)?.name].filter(Boolean).join(' · '));}
+   if(!items.some(Boolean))add(list,'small','해당 여행 없음');
+  }
+  add(cards,'h3','전체 여행 목록');
   const folders=new Map();for(const t of visible){const key=grouping.value==='region'?((['domestic','kr'].includes(t.scope)?'국내':'해외')+' · '+(t.region||t.area||t.country||'기타')):String(t.start||'').slice(0,4)+'년';if(!folders.has(key))folders.set(key,[]);folders.get(key).push(t);}
   for(const [name,rows] of folders){const folder=add(cards,'details');folder.className='trip-folder';folder.open=folders.size===1||rows.some(t=>t.id===preferred);add(folder,'summary',name+' · '+rows.length+'건');for(const t of rows){const o=add(picker,'option',t.name);o.value=t.id;const card=add(folder,'article');card.className='trip-card';card.dataset.tripId=t.id;
    const cover=add(card,'div');cover.className='trip-card-cover';mountCover(cover,emptyPlan(),{trip:t});
