@@ -514,7 +514,9 @@ export function mountTravel(root,api,member,{status,isCurrent,onPanel=()=>{},onG
  function tripToday(t){return tripClock(t,readPreferences()).date;}
  function visibleTrips(){const q=search.value.trim().toLocaleLowerCase('ko-KR');return sortVisibleTrips(filterTrips(tripList,{scope:filter.value,year:year.value,group:group.value})
   .filter(t=>state.value==='all'||displayStatus(t,tripToday(t))===state.value).filter(t=>!q||[t.name,t.region,t.area,t.country,groups.find(g=>g.id===t.groupId)?.name].some(s=>String(s??'').toLocaleLowerCase('ko-KR').includes(q))),readPreferences(),tripToday);}
- let homeDates='';
+ let homeDates='',fullTripList=false;
+ function openFullTripList(scope){if(!leaveAllowed())return;fullTripList=true;filter.value=scope;search.value='';year.value='all';state.value='all';editor.replaceChildren();renderCards();root.scrollIntoView({block:'start'});}
+ function closeFullTripList(){if(!leaveAllowed())return;fullTripList=false;filter.value='all';search.value='';year.value='all';state.value='all';renderCards();root.scrollIntoView({block:'start'});}
  function listDates(){const prefs=readPreferences();return tripList.map(t=>tripClock(t,prefs).date).join('|');}
  function refreshHomeDate(){
   if(!active()||selected||!tripList.length||document.hidden||hasEditor()||writeBusy())return;
@@ -522,8 +524,8 @@ export function mountTravel(root,api,member,{status,isCurrent,onPanel=()=>{},onG
  }
  const homeTimer=setInterval(refreshHomeDate,60000);
  document.addEventListener('visibilitychange',refreshHomeDate);
- function renderCards(){homeDates=listDates();const visible=visibleTrips(),preferred=visible.find(t=>t.id===selected||t.id===lastEntered)?.id??briefingTrip(visible,tripToday)?.id??visible.find(t=>t.status!=='여행완료')?.id??visible[0]?.id;picker.replaceChildren();const empty=add(picker,'option','여행 선택');empty.value='';cards.replaceChildren();heading.textContent='여행 목록 · '+visible.length+'건';if(!visible.length){add(cards,'p','해당 조건의 여행이 없습니다.');return;}
-  const sections=homeTripSections(visible,tripToday);
+ function renderCards(){homeDates=listDates();const visible=visibleTrips(),preferred=visible.find(t=>t.id===selected||t.id===lastEntered)?.id??briefingTrip(visible,tripToday)?.id??visible.find(t=>t.status!=='여행완료')?.id??visible[0]?.id;picker.replaceChildren();const empty=add(picker,'option','여행 선택');empty.value='';cards.replaceChildren();heading.textContent=fullTripList?'전체 여행 목록 · '+visible.length+'건':'여행 목록';filters.hidden=!fullTripList;grouping.hidden=!fullTripList;if(fullTripList)action(cards,'← 여행 요약',closeFullTripList);if(!visible.length){add(cards,'p','해당 조건의 여행이 없습니다.');return;}
+  if(!fullTripList){const sections=homeTripSections(visible,tripToday);
   const overview=add(cards,'section');overview.className='home-trip-overview';
   for(const [name,items] of [['다가오는 여행 · 최근 완료 여행',[sections.upcoming,sections.completed]],['최근 여행',sections.recent],['국내 · 해외 여행',[...sections.domestic,...sections.overseas]]]){
    const section=add(overview,'section');section.className='home-trip-section';const featured=items.length===2&&name==='다가오는 여행 · 최근 완료 여행';section.dataset.featured=String(featured);add(section,'h3',name);
@@ -531,6 +533,7 @@ export function mountTravel(root,api,member,{status,isCurrent,onPanel=()=>{},onG
    for(const t of items.filter(Boolean)){const b=action(list,'',async()=>{if(!leaveAllowed())return;viewTab='schedule';await select(t.id);root.scrollIntoView({block:'start'});});b.className='home-trip-preview';b.dataset.previewTrip=t.id;const cover=add(b,'span');cover.className='home-preview-cover';cover.style.aspectRatio='4 / 3';mountCover(cover,emptyPlan(),{trip:t});if(t.route&&store.getRoute){cardPlan(t).then(async plan=>{if(!active()||!b.isConnected)return;mountCover(cover,plan,{trip:t});const c=t.route.cover;if(!c||!api.media)return;const p=(await api.media.list(t.id,c.scheduleId,false)).find(p=>p.id===c.slot);if(p&&active()&&b.isConnected)mountCover(cover,plan,{trip:t,photo:{id:p.id,src:p.image}});}).catch(()=>{cover.title='기본 대표사진';});}Object.assign(b.style,{display:'grid',gridTemplateColumns:featured?'minmax(0,1fr)':'56px minmax(0,1fr)',gap:'3px 6px',textAlign:'left',minWidth:'0',alignItems:'center',padding:'6px'});Object.assign(cover.style,{display:'block',width:'100%',overflow:'hidden',gridColumn:featured?'1':'1',gridRow:featured?'1':'2 / 4'});const title=add(b,'strong',t.name+' · '+displayStatus(t,tripToday(t)));Object.assign(title.style,{gridColumn:featured?'1':'1 / -1',gridRow:featured?'2':'1',overflowWrap:'anywhere'});add(b,'small',String(t.start).slice(2).replaceAll('-','.')+'~'+String(t.end).slice(2).replaceAll('-','.'));add(b,'small',[t.region||t.area||t.country,groups.find(g=>g.id===t.groupId)?.name].filter(Boolean).join(' · '));}
    if(!items.some(Boolean))add(list,'small','해당 여행 없음');
   }
+  const links=add(overview,'div');links.className='action-row';for(const [scope,label] of [['all','전체 여행'],['domestic','국내 여행'],['overseas','해외 여행']])action(links,label,()=>openFullTripList(scope));return;}
   add(cards,'h3','전체 여행 목록');
   const folders=new Map();for(const t of visible){const key=grouping.value==='region'?((['domestic','kr'].includes(t.scope)?'국내':'해외')+' · '+(t.region||t.area||t.country||'기타')):String(t.start||'').slice(0,4)+'년';if(!folders.has(key))folders.set(key,[]);folders.get(key).push(t);}
   for(const [name,rows] of folders){const folder=add(cards,'details');folder.className='trip-folder';folder.open=folders.size===1||rows.some(t=>t.id===preferred);add(folder,'summary',name+' · '+rows.length+'건');for(const t of rows){const o=add(picker,'option',t.name);o.value=t.id;const card=add(folder,'article');card.className='trip-card';card.dataset.tripId=t.id;
