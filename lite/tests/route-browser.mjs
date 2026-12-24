@@ -8,17 +8,28 @@ page.on('pageerror',e=>{errors.push(e.message);console.error(e);});
 page.setDefaultTimeout(6000);
 try{
  const fixture=`
+ import {expenseTarget,expenseLinkDocument,expenseLinkView} from './segment-expense-links.mjs';
+ import {stayScheduleChanges,stayFromSchedules} from './segment-stay-link.mjs';
+ import {bookingSummaries,bookingViews} from './segment-booking-summary.mjs';
+ import {serviceSummaries,summaryViews} from './segment-service-summary.mjs';
  const me={uid:'u',role:'master',memberId:'m',name:'시험'};
- let trip=null,plan=null,schedules=[];
+ let trip=null,plan=null,schedules=[],services=[],waypoints=[],expenseLinks=[],expenses=[{id:'existing-e',stage:'여행중',cat:'숙박비',place:'기존 결제',amount:2000,scheduleId:'',memo:'',authorMemberId:'master'}];
  const save=x=>{
-  const {plan:p,...fields}=x;plan=structuredClone(p);
+  const {plan:p,services:s,waypoints:w,...fields}=x;plan=structuredClone(p);if(s)services=structuredClone(s);if(w)waypoints=structuredClone(w);
   trip={...fields,id:'t',scheduleRevision:0,...(plan?.destinations.length?{route:{revision:1},routeWrite:1}:{})};
-  window.current={trip,plan,schedules};return 't';
+  window.current={trip,plan,schedules,services,waypoints,expenses,expenseLinks};return 't';
  };
  export async function connect(){return {watch(cb){queueMicrotask(()=>cb({uid:'u'}));},session:async()=>me,groups:async()=>[{id:'g',name:'가상 그룹'}],list:async()=>[],
-  travel:{listTrips:async()=>trip?[trip]:[],getTrip:async()=>({trip,plan,schedules,expenses:[]}),watchCore(){return ()=>{};},getTripAccess:async()=>trip,getRoute:async()=>plan,
+  travel:{listTrips:async()=>trip?[trip]:[],getTrip:async()=>({trip,plan,schedules,expenses,waypoints:waypoints.map(({memo,...w})=>w),bookingSummaries:plan?bookingViews(bookingSummaries(services),plan):[],serviceSummaries:plan?summaryViews(serviceSummaries(services),plan):[]}),watchCore(){return ()=>{};},getTripAccess:async()=>trip,getRoute:async()=>plan,getSegmentServices:async()=>services,getWaypointEditor:async()=>({rows:waypoints,schedules}),
    createTrip:async x=>save(x),updateTrip:async(t,x)=>save(x),
-   saveSchedule:async(t,x)=>{schedules.push({...x,id:'s',day:Number(x.day),budget:Number(x.budget)});return 's';}},
+   getSegmentExpenseLinks:async()=>expenseLinkView(expenseLinks,services,expenses),
+   linkSegmentExpense:async(t,id,e)=>{expenseLinks.push({id:e,...expenseLinkDocument(expenseTarget(services,id))});return e;},
+   saveSegmentExpense:async(t,id,x,key)=>{expenses.push({...x,id:key,amount:Number(x.amount),authorMemberId:'master'});expenseLinks.push({id:key,...expenseLinkDocument(expenseTarget(services,id))});return key;},
+   unlinkSegmentExpense:async()=>{},
+
+   syncStaySchedules:async(t,id)=>{const changes=stayScheduleChanges(services.find(r=>r.id===id),plan,trip,schedules);for(const c of changes)if(c.create)schedules.push(c.create);else Object.assign(schedules.find(r=>r.id===c.id),c.patch);return changes.length;},
+   syncStayFromSchedules:async(t,id)=>{const i=services.findIndex(r=>r.id===id);services[i]=stayFromSchedules(services[i],plan,trip,schedules);return 1;},
+   setScheduleDone:async(t,id,done)=>{const row=schedules.find(s=>s.id===id);if(!row)throw Error('missing schedule');row.done=done;},saveSchedule:async(t,x,id)=>{const row={...x,id:id||'s'+(schedules.length+1),day:Number(x.day),budget:Number(x.budget)};if(id){const i=schedules.findIndex(s=>s.id===id);if(i<0)throw Error('missing schedule');schedules[i]=row;}else schedules.push(row);return row.id;}},
   extras:{load:async()=>({notices:[],checks:[],personal:[],cars:[]})}};}
  `;
  await page.route('**/*',async r=>{
@@ -39,19 +50,197 @@ try{
  for(const [code,city] of [['IT','로마'],['CH','취리히']]){
   await input('국가 검색').fill(code);await input('도시 검색 또는 직접 입력').fill(city);await b('여행지 추가').click();
  }
- await b('방문 추가').click();await input('방문 상태').selectOption('confirmed');
- await input('방문 시작').fill('2030-06-01');await input('방문 종료').fill('2030-06-02');
+ await b('방문 추가').click();await input('구간 유형').selectOption('stay');
+ assert.match(await page.locator('.segment-card-info strong').first().innerText(),/체류$/);
+ assert.equal(await page.getByLabel('방문 상태',{exact:true}).count(),0);
+ await input('방문 시작').fill('2030-06-01');await input('방문 종료').fill('2030-06-02');await input('날짜 고정').selectOption('true');assert.equal(await input('방문 종료').isDisabled(),true);
+ const waypoint=page.locator('.segment-waypoint-editor').first();await waypoint.locator('summary').click();await waypoint.getByRole('button',{name:'경유지 추가',exact:true}).click();await waypoint.getByLabel('경유지 이름',{exact:true}).fill('가상 경유지');await waypoint.getByLabel('경유지 개인 메모 (마스터 전용)',{exact:true}).fill('PRIVATE-WAYPOINT');
+ const service=page.locator('.segment-services').first();await service.locator('summary').first().click();
+ await service.getByRole('button',{name:'예약 추가',exact:true}).click();
+ await service.getByLabel('유형',{exact:true}).selectOption('stay');
+ await service.getByLabel('예약 상태',{exact:true}).selectOption('booked');
+ await service.getByLabel('결제 상태',{exact:true}).selectOption('partial');
+ await service.getByLabel('예약 업체',{exact:true}).fill('가상 예약');
+ await service.getByLabel('예약 번호',{exact:true}).fill('BOOK-TEST');
+ await service.getByRole('button',{name:'숙박 추가',exact:true}).click();
+ await service.getByLabel('숙소 이름',{exact:true}).fill('가상 숙소');
+ await service.getByLabel('연결 예약',{exact:true}).selectOption({label:'가상 예약 · 숙박'});
+ await service.getByLabel('원래 금액',{exact:true}).last().fill('125.5');
+ assert.match(await service.locator('.segment-service-summary').innerText(),/숙박 1박/);
  await width();await b('저장').click();
- await page.locator('.route-summary').waitFor();assert.equal(await page.evaluate(()=>current.plan.destinations.length),2);
+ await page.waitForFunction(()=>window.current?.services?.length===2);
+ assert.equal(await page.evaluate(()=>current.services.length),2);
+ assert.equal(await page.evaluate(()=>current.services[1].reservationId),await page.evaluate(()=>current.services[0].id));
+ await page.locator('.route-summary').waitFor();
+ await page.locator('.segment-waypoint-summary>summary').click();await page.locator('.segment-waypoint-summary').getByText(/가상 경유지/).waitFor();assert.ok(!(await page.locator('.segment-waypoint-summary').innerText()).includes('PRIVATE-WAYPOINT'));
+ const lockedSummary=await page.locator('.route-summary > p').first().textContent();
+ assert.match(lockedSummary,/체류.*날짜 고정/);assert.ok(!lockedSummary.includes('미정'));
+ await page.locator('.service-summary-list>summary').click();await page.locator('.service-summary-list').getByText('가상 숙소',{exact:true}).waitFor();assert.ok(!(await page.locator('.service-summary-list').innerText()).includes('BOOK-TEST'));await page.locator('.booking-summary-list>summary').click();await page.locator('.booking-summary-list').getByText('예약번호 BOOK-TEST',{exact:true}).waitFor();assert.equal(await page.evaluate(()=>current.plan.destinations.length),2);
  const add=page.locator('.period-heading button').first();await add.click();
+ const header=page.locator('.schedule-entry-header');
+ assert.equal(await header.evaluate(el=>getComputedStyle(el).position),'sticky');
+ assert.equal(await header.getByRole('button',{name:'저장',exact:true}).count(),1);
+ assert.equal(await header.getByRole('button',{name:'취소',exact:true}).count(),1);
+ await header.getByRole('button',{name:'취소',exact:true}).click();
+ assert.equal(await header.count(),0);
+ assert.equal(await page.evaluate(()=>current.schedules.length),0);
+ await add.click();
  const link=input('연결 여행지와 방문 구간');
  assert.match(await link.inputValue(),/^v/);
+ await field('time').fill('23:30');
+ await b('60분').click();
+ assert.match(await page.locator('.schedule-end-preview').innerText(),/다음 날 00:30/);
+ await b('상세 입력').click();
+ assert.equal(await page.locator('.schedule-detail-mode button[aria-pressed=true]').innerText(),'상세 입력');
+ await b('간편 입력').click();
+ assert.equal(await field('durationMinutes').inputValue(),'60');
+ for(const w of [320,360,390]){await page.setViewportSize({width:w,height:780});await width();}
+ await page.setViewportSize({width:360,height:780});
  await field('place').fill('로마 시장');await field('budget').fill('5000');
- await width();await b('저장').click();await page.locator('.schedule-card').first().waitFor({state:'attached'});
+ await width();
+ await page.locator('.schedule-entry-header').evaluate(el=>{const spacer=document.createElement('div');spacer.style.height='1000px';spacer.dataset.scrollProbe='true';el.after(spacer);});
+ await page.locator('.schedule-entry-header').evaluate(el=>window.scrollTo(0,el.getBoundingClientRect().top+window.scrollY+120));
+ await page.waitForFunction(()=>Math.abs(document.querySelector('.schedule-entry-header').getBoundingClientRect().top)<=2);
+ await page.locator('[data-scroll-probe]').evaluate(el=>el.remove());
+ await page.locator('details').filter({hasText:'다음 일정까지 이동거리·시간'}).locator('summary').click();await field('manualMins').fill('30');await b('저장+다음').click();
+ await page.waitForFunction(()=>window.current.schedules.length===1);
+ await page.waitForFunction(()=>document.querySelector('.schedule-entry-form [name=place]')?.value==='');
+ assert.equal(await field('time').inputValue(),'');
+ await b('취소').click();
+ assert.equal(await page.evaluate(()=>current.schedules.length),1);
+ await page.locator('.schedule-card').first().waitFor({state:'attached'});
  assert.equal(await page.evaluate(()=>current.schedules[0].visitId===current.plan.visits[0].id),true);
  await page.locator('.manage-actions>summary').click();await b('여행 수정').click();
- await page.locator('.route-editor summary').first().click();await b('방문 추가').click();
+ await page.locator('.route-editor summary').first().click();await page.locator('.segment-services summary').first().click();assert.equal(await page.getByLabel('예약 번호',{exact:true}).inputValue(),'BOOK-TEST');assert.equal(await input('구간 유형').inputValue(),'stay');assert.equal(await input('날짜 고정').inputValue(),'true');assert.equal(await input('방문 종료').isDisabled(),true);await b('방문 추가').click();await page.getByLabel('구간 유형',{exact:true}).last().selectOption('mixed');
  await b('저장').click();await page.waitForFunction(()=>window.current.plan.visits.length===2);
  assert.equal(await page.evaluate(()=>current.trip.id),'t');await width();
+ await page.waitForFunction(()=>Array.from(document.querySelectorAll('.route-summary > p')).some(p=>p.textContent.includes('복합')&&p.textContent.includes('날짜 고정 안 함')));
+ // Isolated single-zone fixture; retain the preceding multi-zone regression.
+ await page.evaluate(()=>{current.plan.destinations.splice(1);current.plan.visits.splice(1);current.plan.visits[0].end='2030-06-05';});
+ await add.click();
+ await field('day').fill('1');await field('time').fill('23:30');await b('60분').click();
+ await field('place').fill('단일 시간대 시험');await field('budget').fill('0');
+ await b('저장+다음').click();
+ await page.waitForFunction(()=>current.schedules.length===2);
+ await page.waitForFunction(()=>document.querySelector('.schedule-entry-form [name=place]')?.value==='');
+ assert.equal(await field('day').inputValue(),'2');
+ assert.equal(await field('time').inputValue(),'00:30');
+ // Search controls and reuse must not change the next schedule's date or time.
+ await field('category').selectOption('카페');
+ await page.locator('.search-term-options').getByRole('button',{name:'베이커리',exact:true}).click();
+ assert.equal(await input('장소 검색어').inputValue(),'베이커리');
+ const provider=input('외부 검색 서비스');
+ for(const id of ['kakao','naver','google']){await provider.selectOption(id);assert.equal(await provider.inputValue(),id);}
+ const reuse=input('기존 등록 장소');await reuse.locator('..').locator('summary').click();
+ await reuse.selectOption({label:'로마 시장'});await b('선택 장소 사용').click();
+ assert.equal(await field('place').inputValue(),'로마 시장');
+ assert.equal(await field('day').inputValue(),'2');assert.equal(await field('time').inputValue(),'00:30');
+
+ await field('time').fill('01:00');await field('place').fill('추천 수정 시험');await field('budget').fill('0');
+ await b('저장').click();await page.waitForFunction(()=>current.schedules.length===3);
+ assert.equal(await page.evaluate(()=>current.schedules[2].time),'01:00');
+ assert.equal(await page.evaluate(()=>current.schedules[2].day),2);
+ assert.equal(await page.evaluate(()=>current.schedules.filter(s=>s.place==='추천 수정 시험').length),1);
+ const toolbar=page.locator('.day-toolbar');
+ assert.equal(await toolbar.evaluate(el=>getComputedStyle(el).position),'sticky');
+ const segmentFilter=input('일정 구간 선택'),dayFilter=input('일정 일차 선택');
+ await dayFilter.selectOption('2');
+ await segmentFilter.selectOption('unlinked');
+ assert.equal(await page.locator('.schedule-card').count(),0);
+ assert.equal(await page.locator('.unified-map').getAttribute('data-schedule-count'),'0');
+ await segmentFilter.selectOption('all');
+ assert.ok(await page.locator('.schedule-card').count()>0);
+ const linked=await page.evaluate(()=>current.schedules.find(s=>s.day===2)?.visitId);
+ assert.ok(linked,'day 2 schedule must retain its visit link');
+ await segmentFilter.selectOption(linked);
+ assert.ok(await page.locator('.schedule-card').count()>0);
+ assert.equal(Number(await page.locator('.unified-map').getAttribute('data-schedule-count')),await page.locator('.schedule-card').count());
+ assert.equal(await page.locator('.schedule-card').count(),await page.evaluate(id=>current.schedules.filter(s=>s.day===2&&s.visitId===id).length,linked));
+ await segmentFilter.selectOption('all');
+ await toolbar.evaluate(el=>{const spacer=document.createElement('div');spacer.style.height='1000px';spacer.dataset.toolbarProbe='true';el.after(spacer);window.scrollTo(0,el.getBoundingClientRect().top+window.scrollY+100);});
+ await page.waitForFunction(()=>Math.abs(document.querySelector('.day-toolbar').getBoundingClientRect().top)<=2);
+ await page.locator('[data-toolbar-probe]').evaluate(el=>el.remove());
+ await b('이전 날짜').click();assert.equal(await dayFilter.inputValue(),'1');
+ await b('다음 날짜').click();assert.equal(await dayFilter.inputValue(),'2');
+ await b('상세 목록').click();assert.ok(await page.locator('.schedule-more[open]').count()>0);
+ await b('간편 목록').click();assert.equal(await page.locator('.schedule-more[open]').count(),0);
+ for(const w of [320,360,390]){await page.setViewportSize({width:w,height:780});await width();}
+ await dayFilter.selectOption('1');
+ const card=page.locator('.schedule-card').first();
+ assert.equal(await card.locator('.schedule-time-label').innerText(),'23:30');
+ assert.match(await card.locator('.schedule-duration-label').innerText(),/체류 60분/);
+ assert.match(await card.locator('.schedule-duration-label').innerText(),/이동 30분/);
+ assert.equal(await card.getAttribute('data-category'),await page.evaluate(()=>current.schedules[0].category));
+ assert.ok(await card.locator('.schedule-head').evaluate(el=>el.getBoundingClientRect().height>=64));
+ const slot=card.locator('.schedule-photo-thumb');
+ const before=await slot.evaluate(el=>({w:el.offsetWidth,h:el.offsetHeight}));
+ assert.deepEqual(before,{w:32,h:32});
+ await slot.evaluate(el=>{const img=document.createElement('img');img.alt='시험 사진';el.append(img);});
+ assert.deepEqual(await slot.evaluate(el=>({w:el.offsetWidth,h:el.offsetHeight})),before);
+ await slot.locator('img[alt="시험 사진"]').evaluate(el=>el.remove());
+ const colors=await card.evaluate(el=>{const old=el.dataset.category;const values=['관광','식당','카페','숙박','교통비','쇼핑','출발/귀가','기타'].map(c=>{el.dataset.category=c;return getComputedStyle(el).getPropertyValue('--schedule-accent').trim()});el.dataset.category=old;return values;});
+ assert.equal(new Set(colors).size,8);
+ // Exercise actual UI actions and reload from the mock persistence adapter.
+ await card.getByRole('button',{name:'일정 수정',exact:true}).click();
+ await field('timeFixed').selectOption('yes');await b('저장').click();
+ await dayFilter.selectOption('1');
+ assert.match(await card.locator('.schedule-info strong').innerText(),/고정/);
+ await card.locator('.schedule-more').evaluate(el=>el.open=true);
+ await card.getByRole('button',{name:'방문 완료',exact:true}).click();
+ await dayFilter.selectOption('1');
+ assert.equal(await card.getAttribute('data-done'),'true');
+ await card.locator('.schedule-more').evaluate(el=>el.open=true);
+ await card.getByRole('button',{name:'방문 완료 취소',exact:true}).click();
+ await dayFilter.selectOption('1');
+ assert.equal(await card.getAttribute('data-done'),null);
+ await card.getByRole('button',{name:'일정 수정',exact:true}).click();
+ await field('timeFixed').selectOption('no');await b('저장').click();
+ await dayFilter.selectOption('1');
+ assert.doesNotMatch(await card.locator('.schedule-info strong').innerText(),/고정/);
+ await dayFilter.selectOption('2');
+ assert.equal(await page.locator('.schedule-card .schedule-time-label').first().innerText(),'01:00');
+ assert.match(await page.locator('.schedule-card .schedule-info strong').first().innerText(),/추천 수정 시험/);
+ assert.equal(await page.locator('.schedule-card').count(),1);
+ for(const w of [320,360,390]){await page.setViewportSize({width:w,height:780});await width();}
+ const stayPanel=page.locator('.stay-link-panel');
+ await stayPanel.locator('summary').click();await stayPanel.getByRole('button',{name:'숙박 연결 조회'}).click();
+ await stayPanel.getByText('연결 일정 미등록',{exact:true}).waitFor();
+ page.once('dialog',d=>d.accept());
+ await stayPanel.getByRole('button',{name:'숙박 → 체크인·체크아웃',exact:true}).click();
+ await page.waitForFunction(()=>current.schedules.filter(r=>r.id.startsWith('stay-')).length===2);
+ await stayPanel.locator('button').filter({hasText:'숙박 연결 조회'}).waitFor({state:'attached'});
+ await stayPanel.locator('summary').click();await stayPanel.getByRole('button',{name:'숙박 연결 조회'}).click();
+ await stayPanel.getByRole('button',{name:'세부 일정 → 숙박 날짜·시간',exact:true}).waitFor();
+ await page.locator('.manage-actions>summary').click();await b('여행 수정').click();
+ await page.locator('.route-editor summary').first().click();
+ const transportPanel=page.locator('.segment-services').first();await transportPanel.locator('summary').first().click();
+ await transportPanel.getByRole('button',{name:'교통 추가',exact:true}).click();
+ const transportItem=transportPanel.locator(':scope > div > details').last();
+ await transportItem.getByLabel('차량 이용 방식',{exact:true}).selectOption('rent');
+ await transportItem.getByLabel('차종·차량명',{exact:true}).fill('가상 차량');
+ await transportItem.getByLabel('유형',{exact:true}).selectOption('air');
+ await transportItem.getByLabel('좌석 번호',{exact:true}).fill('007A');
+ await transportItem.getByLabel('유형',{exact:true}).selectOption('walk');
+ await transportItem.getByLabel('도보 거리 (km)',{exact:true}).fill('3.5');
+ await transportItem.getByLabel('유형',{exact:true}).selectOption('car');
+ assert.equal(await transportItem.getByLabel('차종·차량명',{exact:true}).inputValue(),'가상 차량');
+ await transportItem.getByLabel('유형',{exact:true}).selectOption('air');
+ assert.equal(await transportItem.getByLabel('좌석 번호',{exact:true}).inputValue(),'007A');
+ await b('저장').click();await page.waitForFunction(()=>current.services.some(r=>r.kind==='transport'&&r.details.airSeat==='007A'&&r.details.walkKm===3.5&&r.details.carUse==='rent'));
+ const expPanel=page.locator('.segment-expense-panel');
+ await expPanel.locator('button').filter({hasText:'실제 지출 연결 조회'}).waitFor({state:'attached'});
+ await expPanel.locator('summary').click();await expPanel.getByRole('button',{name:'실제 지출 연결 조회'}).click();
+ const target=expPanel.locator('article').filter({hasText:'가상 예약'}).first();
+ await target.getByLabel('기존 실제 지출 선택').selectOption('existing-e');page.once('dialog',d=>d.accept());
+ await target.getByRole('button',{name:'기존 지출 연결',exact:true}).click();
+ await page.waitForFunction(()=>current.expenseLinks.length===1);
+ await expPanel.locator('button').filter({hasText:'실제 지출 연결 조회'}).waitFor({state:'attached'});
+ await expPanel.locator('summary').click();await expPanel.getByRole('button',{name:'실제 지출 연결 조회'}).click();
+ await target.getByRole('button',{name:'신규 실제 지출 입력',exact:true}).click();
+ assert.equal(await field('amount').inputValue(),'');await field('place').fill('가상 부분 결제');await field('amount').fill('4000');
+ page.once('dialog',d=>d.accept());await b('저장').click();
+ await page.waitForFunction(()=>current.expenseLinks.length===2&&current.expenses.length===2);
+ assert.equal(await page.evaluate(()=>current.expenses.reduce((n,e)=>n+e.amount,0)),6000);
  assert.deepEqual(errors,[]);console.log('PASS: T26 360px create with two cities, confirmed visit, schedule binding, repeat visit, retained trip ID');
 }catch(e){console.error((await page.locator('body').innerText()).slice(0,1200));throw e;}finally{await browser.close();}
+

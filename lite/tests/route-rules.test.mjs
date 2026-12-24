@@ -1,3 +1,4 @@
+import {newWaypoint} from '../src/segment-waypoints.mjs';
 import {initializeTestEnvironment,assertFails,assertSucceeds} from '@firebase/rules-unit-testing';
 import * as db from 'firebase/firestore';
 import {readFile} from 'node:fs/promises';
@@ -117,4 +118,200 @@ try{
    const saved=await store.getTrip(t);assert.equal(saved.plan.visits[0].archived,flag);
   }
  });
+ await test('DEV08 private services and approved member summaries: create, update, archive, permissions, backup and restore',async()=>{
+  const booking={id:'booking-1',segmentId:'v0',kind:'reservation',archived:false,type:'stay',state:'booked',payment:'partial',amount:125.5,currency:'EUR',reference:'PRIVATE-TEST'};
+  const hotel={id:'hotel-1',segmentId:'v0',kind:'stay',archived:false,type:'hotel',name:'가상 숙소',checkin:'2027-06-01',checkout:'2027-06-03',people:2,rooms:1,amount:125.5,currency:'EUR',reservationId:booking.id};
+  const transport={id:'train-1',segmentId:'v0',kind:'transport',archived:false,type:'train',departure:{destinationId:'rome',date:'2027-06-02',time:'10:00'},arrival:{destinationId:'zurich',date:'2027-06-02',time:'16:00'},memo:'PRIVATE-MEMO',serviceNumber:'PRIVATE-NUMBER',details:{rail:'기존 메모',railFrom:'PRIVATE-RAIL-FROM',railSeat:'001A',airSeat:'OLD-AIR'}};
+  const t=await store.createTrip({...trip,plan,services:[booking,hotel,transport]});
+  const a=await store.getTrip(t),rows=await store.getSegmentServices(a.trip,a.plan);
+  assert.equal(rows.length,3);assert.equal(rows[2].details.railSeat,'001A');assert.equal(rows[2].details.airSeat,'OLD-AIR');assert.equal(rows[0].reference,'PRIVATE-TEST');assert.equal(a.expenses.length,0);
+  for(const user of [member,guest])for(const key of [booking.id,hotel.id,transport.id])await assertFails(getDoc(doc(user,'trips',t,'segmentServices',key)));
+  const m=createTravelStore({...opts,f:member,session:async()=>({role:'member',memberId:'f'.repeat(48),uid:'route-member'})});
+  const visible=await m.getTrip(t);assert.equal(visible.serviceSummaries.length,2);assert.ok(!JSON.stringify(visible.serviceSummaries).includes('PRIVATE'));assert.ok(!JSON.stringify(visible.bookingSummaries).includes('001A'));
+  const offline=await m.getOfflineTrip(t);assert.equal(offline.bookingSummaries,undefined);assert.ok(!JSON.stringify(offline).includes('PRIVATE-TEST'));
+  assert.equal(visible.bookingSummaries.length,2);assert.equal(visible.bookingSummaries[0].reference,'PRIVATE-TEST');assert.equal(visible.bookingSummaries[0].amount,125.5);
+  assert.ok(!JSON.stringify(visible.bookingSummaries).includes('PRIVATE-MEMO'));assert.ok(!JSON.stringify(visible.bookingSummaries).includes('partial'));
+  const bookingRef=doc(member,'trips',t,'segmentBookingSummaries',booking.id);
+  const bookingDoc=await assertSucceeds(getDoc(bookingRef));assert.equal(bookingDoc.data().reference,'PRIVATE-TEST');
+  await assertFails(updateDoc(bookingRef,{amount:0}));
+  for(const user of [guest,auth('other-user')])await assertFails(getDoc(doc(user,'trips',t,'segmentBookingSummaries',booking.id)));
+  const privateBad=writeBatch(f);privateBad.update(ref(t),{route:{...a.trip.route,revision:a.trip.route.revision+1},routeWrite:a.trip.routeWrite+1});
+  privateBad.update(ref(t,'segmentBookingSummaries',booking.id),{memo:'PRIVATE-MEMO'});await assertFails(privateBad.commit());
+  const memberRef=doc(member,'trips',t,'segmentServiceSummaries',hotel.id);
+  const readable=await assertSucceeds(getDoc(memberRef));assert.equal(readable.data().name,'가상 숙소');
+  assert.deepEqual(Object.keys(readable.data()).sort(),['checkin','checkinTime','checkout','checkoutTime','kind','name','segmentId','type']);
+  await assertFails(updateDoc(memberRef,{name:'unauthorized'}));
+  await assertFails(getDoc(doc(guest,'trips',t,'segmentServiceSummaries',hotel.id)));
+  await assertFails(getDoc(doc(auth('other-user'),'trips',t,'segmentServiceSummaries',hotel.id)));
+  const bad=writeBatch(f);bad.update(ref(t),{route:{...a.trip.route,revision:a.trip.route.revision+1},routeWrite:a.trip.routeWrite+1});
+  bad.update(ref(t,'segmentServiceSummaries',hotel.id),{reference:'PRIVATE-TEST'});await assertFails(bad.commit());
+  await assertFails(updateDoc(ref(t,'segmentServices',booking.id),{payload:'{}'}));
+  await assertFails(deleteDoc(ref(t,'segmentServices',booking.id)));
+  await store.updateTrip(t,{...trip,plan:a.plan,services:rows.map(r=>r.kind==='stay'?{...r,archived:true}:r)},a.trip);
+  await assert.rejects(store.updateTrip(t,{...trip,plan:a.plan,services:rows},a.trip),/변경/);
+  const saved=await store.getTrip(t),after=await store.getSegmentServices(saved.trip,saved.plan);
+  assert.equal(after[1].archived,true);assert.equal(after[0].payment,'partial');
+  assert.equal((await m.getTrip(t)).serviceSummaries.length,1);assert.equal((await getDoc(memberRef)).exists(),false);
+  const archive=await createBackupStore(opts).exportTrip(t,{full:true});
+  assert.equal(archive.schema,9);validateArchive(archive);
+  assert.equal((await m.getTrip(t)).bookingSummaries.length,1);
+  const v8=structuredClone(archive);v8.schema=8;delete v8.records.find(r=>r.path.length===2).data.route.bookingSummaries;v8.records=v8.records.filter(r=>r.path[2]!=='segmentBookingSummaries');v8.recordCount=v8.records.length;validateArchive(v8);
+  const old=structuredClone(v8);old.schema=7;delete old.records.find(r=>r.path.length===2).data.route.serviceSummaries;old.records=old.records.filter(r=>r.path[2]!=='segmentServiceSummaries');old.recordCount=old.records.length;validateArchive(old);
+  const leak=structuredClone(archive);leak.records.find(r=>r.path[2]==='segmentServiceSummaries').data.memo='secret';assert.throws(()=>validateArchive(leak));
+  const lost=structuredClone(archive);lost.records=lost.records.filter(r=>r.path[3]!==booking.id);lost.recordCount=lost.records.length;
+  assert.throws(()=>validateArchive(lost));
+  const target=crypto.randomUUID();await createFullRestoreStore(opts).restore(archive,groupId,target,'RESTORE_NEW_TRIP');
+  const restored=await store.getTrip(target);assert.deepEqual(await store.getSegmentServices(restored.trip,restored.plan),after);assert.deepEqual(restored.serviceSummaries,saved.serviceSummaries);assert.deepEqual(restored.bookingSummaries,saved.bookingSummaries);
+ });
+ await test('DEV08 stay stable schedule generation, reciprocal date sync, permissions and preserved expense',async()=>{
+  const stay={id:'stay-test',segmentId:'v0',kind:'stay',archived:false,type:'hotel',name:'가상 숙소',checkin:'2027-06-01',checkout:'2027-06-03',people:2,rooms:1,amount:45,currency:'EUR',memo:'SECRET-STAY'};
+  const t=await store.createTrip({...trip,plan,services:[stay]});
+  const a=await store.getTrip(t);
+  assert.equal(await store.syncStaySchedules(t,stay.id,a.trip),2);
+  const b=await store.getTrip(t),inRow=b.schedules.find(r=>r.guideStage==='checkin'),outRow=b.schedules.find(r=>r.guideStage==='checkout');
+  assert.equal(inRow.time,'');assert.equal(outRow.day,3);assert.equal(b.expenses.length,0);assert.ok(!JSON.stringify(b.schedules).includes('SECRET-STAY'));
+  assert.equal(await store.syncStaySchedules(t,stay.id,b.trip),0);
+  await assert.rejects(store.syncStaySchedules(t,stay.id,a.trip),/변경/);
+  const m=createTravelStore({...opts,f:member,session:async()=>({role:'member',memberId:'f'.repeat(48),uid:'route-member'})});
+  await assert.rejects(m.syncStaySchedules(t,stay.id,b.trip),/마스터/);
+  await assert.rejects(m.syncStayFromSchedules(t,stay.id,b.trip),/마스터/);
+  await store.saveSchedule(t,{...outRow,day:4,time:'10:00',memo:'일정 메모'},outRow.id,b.trip);
+  const c=await store.getTrip(t);
+  assert.equal(await store.syncStayFromSchedules(t,stay.id,c.trip),1);
+  const d=await store.getTrip(t),records=await store.getSegmentServices(d.trip,d.plan);
+  assert.equal(records[0].checkout,'2027-06-04');assert.equal(records[0].amount,45);assert.equal(records[0].memo,'SECRET-STAY');
+  assert.equal(d.schedules.find(r=>r.id===outRow.id).memo,'일정 메모');assert.equal(d.expenses.length,0);
+  const archive=await createBackupStore(opts).exportTrip(t,{full:true});validateArchive(archive);
+  const target=crypto.randomUUID();await createFullRestoreStore(opts).restore(archive,groupId,target,'RESTORE_NEW_TRIP');
+  const restored=await store.getTrip(target);assert.equal(await store.syncStaySchedules(target,stay.id,restored.trip),0);
+ });
+ await test('DEV09 explicit payment link, atomic creation, retry, permission and schema 10 restore',async()=>{
+  const booking={id:'pay-res',segmentId:'v0',kind:'reservation',archived:false,type:'transport',state:'booked',payment:'partial',amount:100,currency:'EUR',reference:'PRIVATE-REF'};
+  const transport={id:'pay-train',segmentId:'v0',kind:'transport',archived:false,type:'train',departure:{destinationId:'rome',date:'2027-06-01',time:'10:00'},arrival:{destinationId:'zurich',date:'2027-06-01',time:'15:00'},reservationId:booking.id};
+  const other={...booking,id:'other-res'};
+  const t=await store.createTrip({...trip,plan,services:[booking,transport,other]});
+  const a=await store.getTrip(t);
+  const e=await store.saveExpense(t,{...expense,routeRevision:a.trip.route.revision,scheduleId:''});
+  await store.linkSegmentExpense(t,transport.id,e,a.trip);
+  await store.linkSegmentExpense(t,booking.id,e,a.trip);
+  await assert.rejects(store.linkSegmentExpense(t,other.id,e,a.trip),/이미/);
+  const input={stage:'여행중',cat:'교통비',place:'부분 결제',amount:14000,scheduleId:'',fx:{payment:{currency:'EUR',foreignMinor:1000,method:'card',rateMicros:1400000000,source:'manual',rateDate:'',billedKrw:null},history:[]}};
+  const key='segpay-op';assert.equal(await store.saveSegmentExpense(t,booking.id,input,key,a.trip),key);
+  assert.equal(await store.saveSegmentExpense(t,booking.id,input,key,a.trip),key);
+  await assert.rejects(store.saveSegmentExpense(t,other.id,input,key,a.trip),/작업 ID/);
+  const b=await store.getTrip(t),links=await store.getSegmentExpenseLinks(t,b.trip);
+  assert.equal(b.expenses.length,2);assert.equal(links.length,2);assert.ok(links.every(l=>l.serviceId===booking.id));assert.equal(links.find(l=>l.id===key).expense.fx.payment.foreignMinor,1000);
+  const m=createTravelStore({...opts,f:member,session:async()=>({role:'member',memberId:'f'.repeat(48),uid:'route-member'})});
+  await assert.rejects(m.getSegmentExpenseLinks(t,b.trip),/마스터/);await assert.rejects(m.saveSegmentExpense(t,booking.id,input,'bad-op',b.trip),/마스터/);
+  await assertFails(getDoc(doc(member,'trips',t,'segmentExpenseLinks',key)));
+  await assertFails(setDoc(ref(t,'segmentExpenseLinks','missing-expense'),{serviceId:booking.id,segmentId:'v0'}));
+  const archive=await createBackupStore(opts).exportTrip(t,{full:true});assert.equal(archive.schema,10);assert.equal(archive.linkCount,2);validateArchive(archive);
+  const corrupted=structuredClone(archive);corrupted.records=corrupted.records.filter(r=>!(r.path[2]==='segmentExpenseLinks'&&r.path[3]===key));corrupted.recordCount=corrupted.records.length;assert.throws(()=>validateArchive(corrupted));
+  // DEV11: stop after staged expenses but before their private links; retry same archive and target.
+  const target=crypto.randomUUID(),restore=createFullRestoreStore(opts);
+  const prepared=await restore.inspect(archive,groupId,target);
+  const beforeLinks=prepared.writes.filter(w=>w.rank<3).length;
+  assert.ok(beforeLinks>0&&prepared.writes.some(w=>w.rank===3));
+  let active=true;
+  const run=options=>restore.restore(archive,groupId,target,'RESTORE_NEW_TRIP',options);
+  await assert.rejects(run({active:()=>active,onProgress:({done})=>{if(done>=beforeLinks)active=false;}}),/일시 중지/);
+  assert.equal((await getDoc(ref(target))).exists(),false);
+  await run();await run();
+  const restored=await store.getTrip(target);assert.deepEqual(await store.getSegmentExpenseLinks(target,restored.trip),links);
+  const sourceAfter=await store.getTrip(t);assert.deepEqual(sourceAfter.expenses,b.expenses);assert.deepEqual(await store.getSegmentExpenseLinks(t,sourceAfter.trip),links);
+  await store.unlinkSegmentExpense(t,e,booking.id,b.trip);const c=await store.getTrip(t);assert.equal(c.expenses.length,2);assert.equal((await store.getSegmentExpenseLinks(t,c.trip)).length,1);
+ });
+ await test('DEV12 member booking projection: server list/get require active assigned group and bound verified UID',async()=>{
+  const booking={id:'acl-booking',segmentId:'v0',kind:'reservation',archived:false,type:'transport',state:'booked',payment:'paid',amount:100,currency:'EUR',reference:'ACL-REF',memo:'SECRET-MEMO'};
+  const transport={id:'acl-train',segmentId:'v0',kind:'transport',archived:false,type:'train',departure:{destinationId:'rome',date:'2027-06-01',time:'10:00'},arrival:{destinationId:'zurich',date:'2027-06-01',time:'15:00'},reservationId:booking.id};
+  const t=await store.createTrip({...trip,plan,services:[booking,transport]});
+  const otherGroup='d'.repeat(48),other=auth('acl-other');
+  const spoof=env.authenticatedContext('acl-spoof',{email:'route-member@example.com',email_verified:true,firebase:{sign_in_provider:'google.com'}}).firestore();
+  const unverified=env.authenticatedContext('route-member',{email:'route-member@example.com',email_verified:false,firebase:{sign_in_provider:'google.com'}}).firestore();
+  const wrongProvider=env.authenticatedContext('route-member',{email:'route-member@example.com',email_verified:true,firebase:{sign_in_provider:'password'}}).firestore();
+  await env.withSecurityRulesDisabled(async c=>{
+   const sys=c.firestore();
+   await setDoc(doc(sys,'groups',otherGroup),{name:'격리 시험 그룹'});
+   await setDoc(doc(sys,'members','acl-other@example.com'),{active:true,email:'acl-other@example.com',uid:'acl-other',memberId:'c'.repeat(48),groupId:otherGroup,name:'타 그룹'});
+  });
+  const list=(user,kind)=>db.getDocsFromServer(db.collection(user,'trips',t,kind));
+  const get=(user,kind,key)=>db.getDocFromServer(doc(user,'trips',t,kind,key));
+  const projections=[['segmentBookingSummaries',booking.id],['segmentServiceSummaries',transport.id]];
+  async function denied(user){
+   for(const [kind,key] of projections){await assertFails(list(user,kind));await assertFails(get(user,kind,key));}
+  }
+  for(const [kind,key] of projections){
+   const visible=await assertSucceeds(get(member,kind,key));assert.ok(visible.exists());
+   assert.equal((await assertSucceeds(list(member,kind))).size,1);
+  }
+  for(const user of [guest,other,spoof,unverified,wrongProvider])await denied(user);
+  for(const user of [member,guest,other,spoof])for(const kind of ['segmentServices','segmentExpenseLinks'])await assertFails(list(user,kind));
+  const membership=doc(f,'members','route-member@example.com');
+  try{
+   await updateDoc(membership,{active:false});await denied(member);
+   await updateDoc(membership,{active:true,groupId:otherGroup});await denied(member);
+  }finally{await updateDoc(membership,{active:true,groupId});}
+  assert.ok((await assertSucceeds(get(member,'segmentBookingSummaries',booking.id))).exists());
+  await store.archiveTrip(t,true);await denied(member);
+  assert.ok((await assertSucceeds(get(f,'segmentServices',booking.id))).exists());
+ });
+ await test('DEV13 segment types and dates persist, locked date writes and old-client deletion denied, restore preserves original',async()=>{
+  const t=await create(),a=await store.getTrip(t);
+  const configured={...a.plan,visits:a.plan.visits.map((v,i)=>({...v,segmentType:['stay','move','mixed','stay'][i],dateLocked:i===0,...(i===0?{start:trip.start,end:'2027-06-02'}:{})}))};
+  await store.updateTrip(t,{...a.trip,plan:configured},a.trip);
+  const b=await store.getTrip(t);assert.deepEqual(b.plan,configured);
+  const rootPatch=()=>({route:{...b.trip.route,revision:b.trip.route.revision+1},routeWrite:b.trip.routeWrite+1});
+  for(const patch of [{end:'2027-06-03'},{dateLocked:false,end:'2027-06-03'},{segmentType:db.deleteField()},{state:'confirmed'}]){
+   const batch=writeBatch(f);batch.update(ref(t),rootPatch());batch.update(ref(t,'visits','v0'),patch);await assertFails(batch.commit());
+  }
+  await assertFails(updateDoc(doc(member,'trips',t,'visits','v0'),{dateLocked:false}));
+  await assert.rejects(store.updateTrip(t,{...b.trip,plan:{...b.plan,visits:b.plan.visits.map(v=>v.id==='v0'?{...v,end:'2027-06-03'}:v)}},b.trip),/고정/);
+  const archive=await createBackupStore(opts).exportTrip(t,{full:true});validateArchive(archive);
+  const target=crypto.randomUUID();await createFullRestoreStore(opts).restore(archive,groupId,target,'RESTORE_NEW_TRIP');assert.deepEqual((await store.getTrip(target)).plan,b.plan);
+  const unlocked={...b.plan,visits:b.plan.visits.map(v=>v.id==='v0'?{...v,dateLocked:false}:v)};
+  await store.updateTrip(t,{...b.trip,plan:unlocked},b.trip);
+  const c=await store.getTrip(t);const changed={...c.plan,visits:c.plan.visits.map(v=>v.id==='v0'?{...v,end:'2027-06-03'}:v)};
+  await store.updateTrip(t,{...c.trip,plan:changed},c.trip);
+  assert.deepEqual((await store.getTrip(t)).plan,changed);assert.deepEqual((await store.getTrip(target)).plan,b.plan);
+ });
+ await test('DEV15 security: root date guards and indexed links, legitimate guarded save retained',async()=>{
+  const t=await create(),a=await store.getTrip(t);
+  const configured={...a.plan,visits:a.plan.visits.map((v,i)=>i? v:{...v,start:'2027-06-02',end:'2027-06-04',dateLocked:true,segmentType:'stay'})};
+  await store.updateTrip(t,{...a.trip,plan:configured},a.trip);
+  const b=await store.getTrip(t),rw=b.trip.routeWrite+1;
+  await assertFails(updateDoc(ref(t),{end:'2027-06-03',routeWrite:rw}));
+  await assertFails(updateDoc(ref(t),{scope:'domestic',routeWrite:rw}));
+  await assertFails(updateDoc(ref(t),{start:'2027-06-09',route:{...b.trip.route,revision:b.trip.route.revision+1},routeWrite:rw}));
+  // A physically present orphan is not an authorized link target.
+  await env.withSecurityRulesDisabled(async c=>setDoc(doc(c.firestore(),'trips',t,'destinations','orphan'),{countryCode:'IT',region:'',city:'orphan',zone:null,currency:null,archived:false}));
+  await assert.rejects(store.getTrip(t),/누락/);
+  await assertFails(store.saveSchedule(t,{...sc,day:2,destinationId:'orphan',visitId:null},null,b.trip));
+  await env.withSecurityRulesDisabled(async c=>deleteDoc(doc(c.firestore(),'trips',t,'destinations','orphan')));
+  const legitimate=await store.saveSchedule(t,{...sc,day:2},null,b.trip);assert.ok(legitimate);
+  const c=await store.getTrip(t);assert.equal(c.schedules.length,1);
+  await store.updateTrip(t,{...c.trip,plan:c.plan,end:'2027-06-09'},c.trip);
+  assert.equal((await store.getTrip(t)).trip.end,'2027-06-09');
+ });
+ await test('DEV15 waypoint independent storage, role boundaries, order, schema11 and restore',async()=>{
+  const t=await create(),a=await store.getTrip(t);
+  const sid=await store.saveSchedule(t,sc,null,a.trip),b=await store.getTrip(t);
+  const points=[{...newWaypoint('w1','v0'),name:'가상 경유',memo:'WAYPOINT-PRIVATE',scheduleId:sid},{...newWaypoint('w2','v0'),name:'가상 방문',kind:'visit',date:'2027-06-02',time:'12:00',durationMinutes:30}];
+  await store.updateTrip(t,{...b.trip,plan:b.plan,waypoints:points},b.trip);
+  const c=await store.getTrip(t);assert.equal(c.waypoints.length,2);assert.ok(!JSON.stringify(c.waypoints).includes('WAYPOINT-PRIVATE'));
+  const editor=await store.getWaypointEditor(c.trip,c.plan);assert.deepEqual(editor.rows,points);
+  const m=createTravelStore({...opts,f:member,session:async()=>({role:'member',memberId:'f'.repeat(48),uid:'route-member'})});
+  assert.equal((await m.getTrip(t)).waypoints[0].name,points[0].name);
+  assert.equal((await m.getOfflineTrip(t)).waypoints,undefined);
+  for(const who of [member,guest,auth('other-user')])await assertFails(getDoc(doc(who,'trips',t,'segmentWaypointNotes','w1')));
+  await assertFails(getDoc(doc(guest,'trips',t,'segmentWaypoints','w1')));
+  await assertFails(updateDoc(doc(member,'trips',t,'segmentWaypoints','w1'),{name:'bad'}));
+  await store.updateTrip(t,{...c.trip,plan:c.plan,waypoints:[points[1],points[0]]},c.trip);
+  const d=await store.getTrip(t);assert.deepEqual(d.waypoints.map(w=>w.id),['w2','w1']);
+  const archive=await createBackupStore(opts).exportTrip(t,{full:true});assert.equal(archive.schema,11);assert.equal(archive.routeSchema,6);validateArchive(archive);
+  const target=crypto.randomUUID();await createFullRestoreStore(opts).restore(archive,groupId,target,'RESTORE_NEW_TRIP');
+  const copy=await store.getTrip(target);assert.deepEqual(copy.waypoints,d.waypoints);
+  assert.equal((await store.getWaypointEditor(copy.trip,copy.plan)).rows[1].memo,'WAYPOINT-PRIVATE');
+  assert.equal((await store.getTrip(t)).schedules[0].id,sid);
+ });
 }finally{await env.cleanup();}
+

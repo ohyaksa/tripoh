@@ -74,13 +74,19 @@ export function planFullRestore(archive,{targetTripId,groupId,memberIds=[]}={}){
  const original=archive.records.find(r=>r.path.length===2).data;if(original.groupId!==groupId)throw Error('동일 그룹에서만 복원할 수 있습니다.');
  const people=new Set(['master',...memberIds]),person=x=>{if(!people.has(x))throw Error('원래 작성자 또는 배정 회원 확인 필요: '+x);return x;};
  const normalized=withArchive(original,tripData(original));if(Object.hasOwn(original,'shareEpoch')){if(!Number.isSafeInteger(original.shareEpoch)||original.shareEpoch<0)throw Error('공유 상태 확인');normalized.shareEpoch=original.shareEpoch;}
- if(archive.schema>=5&&Object.hasOwn(original,'scheduleRevision'))normalized.scheduleRevision=original.scheduleRevision;if(archive.schema===6)Object.assign(normalized,{route:original.route,routeWrite:original.routeWrite});normalizedRecord(original,normalized,'trip');const {scheduleRevision,...rootFields}=normalized;const root={...rootFields,...(archive.schema===6?{scheduleRevision}:{}),shareEpoch:0,archived:original.archived===true};
+ if(archive.schema>=5&&Object.hasOwn(original,'scheduleRevision'))normalized.scheduleRevision=original.scheduleRevision;if(archive.schema>=6)Object.assign(normalized,{route:original.route,routeWrite:original.routeWrite});normalizedRecord(original,normalized,'trip');const {scheduleRevision,...rootFields}=normalized;const root={...rootFields,...(archive.schema>=6?{scheduleRevision}:{}),shareEpoch:0,archived:original.archived===true};
  const source=new Map(archive.records.map(r=>[r.path.slice(2).join('/'),r.data])),exists=(...p)=>source.has(p.join('/')),writes=[];
  for(const r of archive.records.filter(r=>r.path.length>2)){const p=r.path.slice(2),d=r.data,k=p[0],len=p.length;let v,rank=0;
-  if(archive.schema===6&&k==='destinations'&&len===2){
+  if(archive.schema>=6&&k==='destinations'&&len===2){
    const {id,...row}=destinationData({...d,id:p[1]});v=row;rank=-2;
-  }else if(archive.schema===6&&k==='visits'&&len===2){
+  }else if(archive.schema>=6&&k==='visits'&&len===2){
    const {id,order,...row}=visitData({...d,id:p[1],order:root.route.visits.indexOf(p[1])},root);v=row;rank=-1;
+  }else if(archive.schema>=7&&k==='segmentServices'&&len===2){v=d;rank=0;
+  }else if(archive.schema>=8&&k==='segmentServiceSummaries'&&len===2){v=d;rank=1;
+  }else if(archive.schema>=9&&k==='segmentBookingSummaries'&&len===2){v=d;rank=1;
+  }else if((archive.schema===10||archive.schema===11&&archive.routeSchema===10)&&k==='segmentExpenseLinks'&&len===2){v=d;rank=3;
+  }else if(archive.schema===11&&k==='segmentWaypoints'&&len===2){v=d;rank=2;
+  }else if(archive.schema===11&&k==='segmentWaypointNotes'&&len===2){v=d;rank=3;
   }else if(k==='schedules'&&len===2){v=withArchive(d,scheduleData(d));rank=1;}
   else if(k==='expenses'&&len===2){if(d.scheduleId&&!exists('schedules',d.scheduleId))throw Error('연결 일정 누락');v=withArchive(d,expenseData(d,person(d.authorMemberId)));rank=2;}
   else if(k==='guideNotes'&&len===2){if(!validGuideKey(p[1]))throw Error('상황 메모 항목 확인');v=guideNoteData(d);rank=1;}
@@ -141,7 +147,8 @@ export function createFullRestoreStore({db,f,session,randomId}){
     const next=prefixes[at+1];tx.set(r,toDb(db,next));return false;
    });if(complete)return;}
   }
-  for(let i=0;i<p.writes.length;){await ensure();if(needsReplay(p.writes[i])){await replay(p.writes[i++]);done++;onProgress({done,total:p.records,stage:'writing'});continue;}const rank=p.writes[i].rank,chunk=[];while(i<p.writes.length&&p.writes[i].rank===rank&&chunk.length<MAX_STAGE_BATCH&&!needsReplay(p.writes[i]))chunk.push(p.writes[i++]);await db.runTransaction(f,async tx=>{const [stage,existing,...rows]=await Promise.all([tx.get(job),tx.get(root),...chunk.map(w=>tx.get(ref(...w.path)))]);if(!stage.exists()||!exact(stage.data(),marker)||existing.exists())throw Error('복원 작업 상태가 변경되었습니다.');for(let j=0;j<chunk.length;j++){const w=chunk[j],row=rows[j];if(row.exists()){if(!exact(fromDb(row.data()),w.data))throw Error('대상 경로에 다른 자료가 있습니다. 덮어쓰지 않습니다.');}else tx.set(ref(...w.path),toDb(db,w.data));}});done+=chunk.length;onProgress({done,total:p.records,stage:'writing'});}
+  for(let i=0;i<p.writes.length;){await ensure();if(needsReplay(p.writes[i])){await replay(p.writes[i++]);done++;onProgress({done,total:p.records,stage:'writing'});continue;}const rank=p.writes[i].rank,chunk=[],cap=rank===2?1:MAX_STAGE_BATCH;while(i<p.writes.length&&p.writes[i].rank===rank&&chunk.length<cap&&!needsReplay(p.writes[i]))chunk.push(p.writes[i++]);await db.runTransaction(f,async tx=>{const [stage,existing,...rows]=await Promise.all([tx.get(job),tx.get(root),...chunk.map(w=>tx.get(ref(...w.path)))]);if(!stage.exists()||!exact(stage.data(),marker)||existing.exists())throw Error('복원 작업 상태가 변경되었습니다.');for(let j=0;j<chunk.length;j++){const w=chunk[j],row=rows[j];if(row.exists()){if(!exact(fromDb(row.data()),w.data))throw Error('대상 경로에 다른 자료가 있습니다. 덮어쓰지 않습니다.');}else tx.set(ref(...w.path),toDb(db,w.data));}});done+=chunk.length;onProgress({done,total:p.records,stage:'writing'});}
   await ensure();await db.runTransaction(f,async tx=>{const [a,b]=await Promise.all([tx.get(job),tx.get(root)]);if(!a.exists()||!exact(a.data(),marker)||b.exists())throw Error('복원 공개 전 상태 확인');tx.set(root,p.root);tx.update(job,{state:'done'});});onProgress({done:p.records,total:p.records,stage:'done'});return {tripId:targetTripId,records:p.records};
  }return {inspect,restore};
 }
+

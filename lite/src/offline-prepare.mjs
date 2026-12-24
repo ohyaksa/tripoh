@@ -92,7 +92,7 @@ export function createOfflinePreparation({api,projectId}){
     if(fresh.routeWrite!==v.trip.routeWrite)throw denied('오프라인 준비 중 경로 변경 · 다시 준비하세요.');
     if(fresh.id!==tripId||fresh.archived===true)throw denied('여행 권한이 변경되었습니다.');
     const noteInput=api.guideNotes?.offlineWriteAllowed?await api.guideNotes.offlineWriteAllowed(tripId,uid):false;
-    return {scope:{projectId,kind:'member',localId:uid,tripId},data:{trip:v.plan?{...v.trip,routeText:routeText(v.plan),routeRevision:v.trip.route.revision}:v.trip,schedules,notices:extras.notices??[],notes,photos,noteInput,expenseInput:fresh.status!=='여행완료'&&['master','member'].includes(after.role)}};
+    return {scope:{projectId,kind:'member',localId:uid,tripId},data:{trip:v.plan?{...v.trip,routeText:routeText(v.plan),routeRevision:v.trip.route.revision}:v.trip,schedules,serviceSummaries:v.serviceSummaries??[],notices:extras.notices??[],notes,photos,noteInput,expenseInput:fresh.status!=='여행완료'&&['master','member'].includes(after.role)}};
    });
   },
   async guest(inviteKey,active=()=>true){
@@ -128,3 +128,4 @@ export function mountOfflinePreparation(root,load,{active=()=>true}={}){
  };
  return box;
 }
+

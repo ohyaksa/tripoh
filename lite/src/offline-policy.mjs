@@ -1,3 +1,4 @@
+import {safeSummaryViews} from './segment-service-summary.mjs';
 import {validKakaoPlaceUrl} from './core.mjs';
 // V45 foundation. This is a device-local policy, not server authentication.
 // Only call buildSnapshot after successful current server authorization and explicit preparation.
@@ -37,7 +38,7 @@ export function projectOfflineFields(v){
  });
  const notes=rows(v.notes??[],100).map(n=>({topic:text(n.id??n.topic,100),memo:text(n.memo,2000),photos:rows(n.photos??[],3).map(p=>{if(typeof p?.image!=='string'||p.image.length>140000||!/^data:image\/(webp|jpeg);base64,[A-Za-z0-9+/=]+$/.test(p.image))throw Error('메모 사진 규격 확인');return {image:p.image,...(Number.isInteger(p.width)&&Number.isInteger(p.height)&&p.width>=1&&p.height>=1&&p.width<=1600&&p.height<=1600?{width:p.width,height:p.height}:{})};}),...(Number.isSafeInteger(n.rev)&&n.rev>=1&&n.rev<2147483647?{rev:n.rev,checked:n.checked===true,published:n.published===true}:{})}));
  const expenseInput=v.expenseInput===true;
- return {trip,schedules,notices,photos,notes,expenseInput,noteInput:v.noteInput===true};
+ return {trip,schedules,notices,photos,notes,expenseInput,noteInput:v.noteInput===true,...(v.serviceSummaries?.length?{serviceSummaries:safeSummaryViews(v.serviceSummaries)}:{})};
 }
 export function buildSnapshot({scope,authorizedAt,authorizationEndsAt=null,serverAuthorized,guestAccepted,data,now}){
  const key=scopeKey(scope);
@@ -46,7 +47,7 @@ export function buildSnapshot({scope,authorizedAt,authorizationEndsAt=null,serve
  if(authorizationEndsAt!==null&&(!safeTime(authorizationEndsAt)||authorizationEndsAt<=now))throw Error('오프라인 이용 기간 종료');
  const expiresAt=Math.min(authorizedAt+OFFLINE_WINDOW_MS,authorizationEndsAt??Number.MAX_SAFE_INTEGER);
  const payload=projectOfflineFields({...data,expenseInput:scope.kind==='member'&&data?.expenseInput===true,noteInput:scope.kind==='member'&&data?.noteInput===true});
- if(scope.kind==='guest'){delete payload.trip.routeRevision;delete payload.trip.routeText;for(const s of payload.schedules){delete s.destinationId;delete s.visitId;delete s.routePlace;delete s.routeZone;delete s.id;delete s.budget;delete s.budgetCategory;delete s.kakaoPlaceUrl;}for(const n of payload.notes){delete n.rev;delete n.checked;delete n.published;for(const p of n.photos){delete p.width;delete p.height;}}}
+ if(scope.kind==='guest'){delete payload.serviceSummaries;delete payload.trip.routeRevision;delete payload.trip.routeText;for(const s of payload.schedules){delete s.destinationId;delete s.visitId;delete s.routePlace;delete s.routeZone;delete s.id;delete s.budget;delete s.budgetCategory;delete s.kakaoPlaceUrl;}for(const n of payload.notes){delete n.rev;delete n.checked;delete n.published;for(const p of n.photos){delete p.width;delete p.height;}}}
  return {schema:1,key,scope:{projectId:scope.projectId,kind:scope.kind,localId:scope.localId,tripId:scope.tripId},authorizedAt,expiresAt,lastObservedAt:now,payload};
 }
 export function checkSnapshot(snapshot,scope,now){
@@ -58,3 +59,4 @@ export function checkSnapshot(snapshot,scope,now){
  if(now>=snapshot.expiresAt)return {ok:false,reason:'expired'};
  return {ok:true,remainingMs:snapshot.expiresAt-now};
 }
+
