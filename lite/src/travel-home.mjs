@@ -17,8 +17,9 @@ export function nearbySchedules(trip,rows,now=new Date()){const today=now.date??
 export function briefingSchedules(trip,rows,now=new Date()){const today=now.date??calendarDate(now),day=daysBetween(trip.start,today)+1,sorted=orderedSchedules(rows);if(today<trip.start)return day>=-6?sorted.slice(0,2).map((s,i)=>({s,label:i?'두번째 일정':'첫 일정'})):[];if(today>trip.end)return [];const min=now.minute??(now.getHours()*60+now.getMinutes()),timed=sorted.filter(s=>minutes(s.time)!==null);const before=timed.filter(s=>s.day<day||s.day===day&&minutes(s.time)<=min).at(-1),after=timed.find(s=>!s.done&&(s.day>day||s.day===day&&minutes(s.time)>min));return [{s:before,label:'직전 일정'},{s:after,label:'다음 일정'}].filter(x=>x.s);}
 export function briefingTrip(rows,now=new Date()){
  const today=typeof now==='function'?now:()=>calendarDate(now);
- return rows.filter(t=>!t.archived&&t.status!=='여행완료'&&today(t)<=t.end&&daysBetween(today(t),t.start)<=7)
-  .sort((a,b)=>Number(displayStatus(b,today(b))==='여행중')-Number(displayStatus(a,today(a))==='여행중')||String(a.start).localeCompare(String(b.start))||String(a.id).localeCompare(String(b.id)))[0]??null;
+ const candidates=rows.filter(t=>!t.archived&&t.status!=='여행완료'&&/^\d{4}-\d{2}-\d{2}$/.test(t.start??'')&&/^\d{4}-\d{2}-\d{2}$/.test(t.end??'')&&t.start<=t.end).map(t=>({t,date:today(t)})).filter(({t,date})=>daysBetween(date,t.start)<=7);
+ const rank=({t,date})=>date>t.end?2:date<t.start?1:0;
+ return candidates.sort((a,b)=>rank(a)-rank(b)||(rank(a)===2?String(b.t.end).localeCompare(String(a.t.end)):String(a.t.start).localeCompare(String(b.t.start)))||String(a.t.id).localeCompare(String(b.t.id)))[0]?.t??null;
 }
 
 // Exact V1.5 region groups. Existing custom region values remain selectable on edit.
