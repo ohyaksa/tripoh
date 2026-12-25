@@ -43,8 +43,8 @@ export function reveal(el){
 export function mountTripWrap(root,{facts,summary,trip,count,total,complete,scope,session,sync,active,accounting}){
  const box=add(root,'section');box.className='phase-summary trip-wrap';
  add(box,'strong',complete?'여행 결산':'여행 기간 종료 · 마무리 확인');
- add(box,'small',total+'일 · 일정 '+count+'건 · 방문 완료 '+facts.visited+'건 · 일정 메모 '+facts.memos+'건');
- const comparison=add(box,'small'),review=add(box,'small'),settlement=add(box,'small');
+ const record=add(box,complete?'strong':'small',total+'일 · 일정 '+count+'건 · 방문 완료 '+facts.visited+'건 · 일정 메모 '+facts.memos+'건');if(complete){record.className='completed-record-summary';record.style.display='block';add(box,'h3','최종 여행경비 · 정산');}
+ const comparison=add(box,complete?'strong':'small'),review=add(box,'small'),settlement=add(box,complete?'strong':'small');if(complete){comparison.style.display='block';settlement.style.display='block';}
  if(!complete&&facts.reviewIds.size)add(box,'small','기존 지출 확인 '+facts.reviewIds.size+'건 · 0원, 분류 누락 또는 카드 청구 미확정');
  let pending='';
  if(sync&&scope){
