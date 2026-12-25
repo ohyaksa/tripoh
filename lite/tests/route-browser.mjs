@@ -45,6 +45,9 @@ try{
  const width=async()=>assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
  await b('새 여행 등록').click();
  await field('name').fill('가상 유럽');await field('scope').selectOption('overseas');
+ assert.equal(await field('end').isDisabled(),true);
+ await field('start').fill('2030-06-01');assert.equal(await field('end').isDisabled(),false);await field('end').fill('2030-06-01');assert.equal(await page.locator('.trip-input-duration').innerText(),'당일 여행');
+ await field('start').fill('2030-06-02');assert.equal(await field('end').inputValue(),'');
  await field('start').fill('2030-06-01');await field('end').fill('2030-06-05');
  await field('people').fill('3');assert.equal(await page.locator('.route-editor').evaluate(e=>e.open),true);assert.equal(await field('status').getAttribute('type'),'hidden');assert.equal(await field('status').inputValue(),'계획중');assert.equal(await field('end').getAttribute('min'),'2030-06-01');assert.equal(await page.locator('.trip-input-duration').innerText(),'4박 5일');
  for(const [code,city] of [['IT','로마'],['CH','취리히']]){
