@@ -8,7 +8,7 @@ const counts=[['0','0개'],['1','1개'],['2','2개'],['3','3개']];
 export const DEFINITIONS=Object.freeze([
  def('timeline','일정 표시 방식','whole',[['whole','하루 전체'],['split','오전·오후 구분']],'일정 및 화면 이동',true),
  def('focus','직전·다음 일정 강조 (기존 설정)','on',onoff,'일정 및 화면 이동',true),
- def('startScreen','프로그램 시작 화면','list',[['list','여행 목록'],['recent','최근 여행'],['today','오늘 일정']],'일정 및 화면 이동',true),
+ def('startScreen','프로그램 시작 화면','recent',[['list','여행 목록'],['recent','최근 여행'],['today','오늘 일정']],'일정 및 화면 이동',true),
  def('entryDay','여행 선택 시 표시할 일정','today',[['today','오늘 일정'],['all','전체 일정'],['first','첫날 일정']],'일정 및 화면 이동',true),
  def('density','일정 카드 정보량','standard',[['brief','간략'],['standard','표준'],['detail','상세']],'화면 및 디자인',true),
  def('font','글자 크기','normal',[['small','작게'],['normal','보통'],['large','크게'],['xlarge','매우 크게']],'화면 및 디자인',true),
