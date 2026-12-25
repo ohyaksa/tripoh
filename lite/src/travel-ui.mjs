@@ -284,8 +284,9 @@ export function mountTravel(root,api,member,{status,isCurrent,onPanel=()=>{},onG
    renderConnections(route,schedules);
    mountWaypointSummary(hero,loaded.waypoints??[],loaded.plan,trip.scope);
    mountServiceSummaries(hero,loaded.serviceSummaries);
-   mountBookingSummaries(hero,loaded.bookingSummaries);
-   mountStayLinks(hero,loaded.trip);
+   const bookingArea=add(hero,'section');bookingArea.className='dashboard-booking-target';
+   mountBookingSummaries(bookingArea,loaded.bookingSummaries);
+   mountStayLinks(bookingArea,loaded.trip);
    mountSegmentExpenseLinks(hero,loaded.trip);
    if(master&&store.setRouteCover&&api.media&&trip.status!=='여행완료'){
     const chooser=add(route,'details');add(chooser,'summary','대표 사진 선택');
@@ -356,7 +357,7 @@ export function mountTravel(root,api,member,{status,isCurrent,onPanel=()=>{},onG
   for(const key of Object.keys(tabButtons))tabButtons[key].onclick=()=>{if(key===viewTab)return;if(!leaveAllowed())return;editor.replaceChildren();showTab(key);panels[key].scrollIntoView({block:'start',behavior:'instant'});};
   const schedulePanel=panels.schedule,ledgerPanel=panels.ledger,extrasPanel=panels.extras;
   const dashboardMenu=add(detail,'nav');dashboardMenu.className='dashboard-menu';dashboardMenu.setAttribute('aria-label','여행 대시보드 메뉴');Object.assign(dashboardMenu.style,{display:'grid',gridTemplateColumns:'repeat(3,minmax(0,1fr))',gap:'8px'});detail.insertBefore(dashboardMenu,tabs);
-  const openDashboardView=(key,target)=>{if(!leaveAllowed())return;editor.replaceChildren();if(key==='extras'){extrasTab=target;showExtras();}if(key==='ledger'){ledgerTab=target;showLedger();}showTab(key);const dest=key==='schedule'&&target==='map'?mapRoot.querySelector('details')??mapRoot:key==='schedule'&&target==='booking'?hero.querySelector('.route-summary')??panels.schedule:key==='schedule'&&target==='records'?dayList:panels[key];reveal(dest);};
+  const openDashboardView=(key,target)=>{if(!leaveAllowed())return;editor.replaceChildren();if(key==='extras'){extrasTab=target;showExtras();}if(key==='ledger'){ledgerTab=target;showLedger();}showTab(key);const dest=key==='schedule'&&target==='map'?mapRoot.querySelector('details')??mapRoot:key==='schedule'&&target==='booking'?hero.querySelector('.dashboard-booking-target')??hero.querySelector('.route-summary')??panels.schedule:key==='schedule'&&target==='records'?dayList:panels[key];reveal(dest);};
   for(const [label,key,target] of [['여행일정','schedule',''],['여행지도','schedule','map'],['교통·차량','extras','cars'],['숙박·예약','schedule','booking'],['경비관리','ledger','expenses'],['여행준비','extras','checks'],['주문관리','orders',''],['여행기록','schedule','records'],['여행통계','ledger','stats']]){const b=action(dashboardMenu,label,()=>openDashboardView(key,target));b.style.minHeight='52px';}
 
   if(presentation.tone==='planned'){
