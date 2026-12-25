@@ -68,6 +68,7 @@ let browser;try{browser=await chromium.launch({headless:true});const page=await 
  await page.setViewportSize({width:320,height:700});await page.evaluate(()=>document.documentElement.dataset.tripohFont='xlarge');
  for(const [label,key] of [['여행일정','schedule'],['여행지도','schedule'],['교통·차량','extras'],['숙박·예약','schedule'],['경비관리','ledger'],['여행준비','extras'],['주문관리','orders'],['여행기록','schedule'],['여행통계','ledger']]){
   await page.locator('.dashboard-menu').getByRole('button',{name:label,exact:true}).click();assert.equal(await page.locator('[data-view='+key+']').isVisible(),true);
+  const subview={'교통·차량':'cars','여행준비':'checks','경비관리':'expenses','여행통계':'stats'}[label];if(subview){const panel=page.locator('[data-view='+key+']');assert.equal(await panel.locator('[data-subview='+subview+']').isVisible(),true,label+' target');assert.equal(await panel.locator('[data-subview]:visible').count(),1,label+' exclusive subview');}if(label==='숙박·예약')assert.equal(await page.locator('.dashboard-booking-target').isVisible(),true);if(label==='여행지도')assert.equal(await page.locator('.unified-map > details').first().evaluate(e=>e.open),true);
   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),true,'narrow screen overflow: '+key);
  }
  await page.locator('.dashboard-menu').getByRole('button',{name:'경비관리',exact:true}).click();await page.getByRole('button',{name:'통계·정산',exact:true}).click();
