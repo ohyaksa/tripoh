@@ -19,3 +19,15 @@ test('v0.1 home sections preserve ids and limits',()=>{
  assert.equal(s.upcoming.id,'a');assert.equal(s.completed.id,'c');
  assert.deepEqual(s.recent.map(t=>t.id),['b','a','c']);assert.deepEqual(s.domestic.map(t=>t.id),['a','c']);assert.deepEqual(s.overseas.map(t=>t.id),['b']);assert.equal(JSON.stringify(rows),before);
 });
+
+test('HOME-02 trip-local date boundary, ended priority and read-only selection',()=>{
+ const a=fixture('a','2027-01-01','2027-01-02','overseas'),b=fixture('b','2027-01-01','2027-01-02'),old=fixture('old','2026-12-01','2026-12-03'),recent=fixture('recent','2026-12-10','2026-12-12');
+ const rows=[a,b,old,recent],before=JSON.stringify(rows);
+ assert.equal(briefingTrip([a,b],t=>t.id==='a'?'2026-12-25':'2026-12-24').id,'a');
+ assert.equal(briefingTrip([a,old],()=> '2027-01-02').id,'a');
+ assert.equal(displayStatus(a,'2027-01-02'),'여행중');
+ assert.equal(displayStatus(a,'2027-01-03'),'완료 대기중');
+ assert.equal(briefingTrip([old,recent],()=> '2026-12-25').id,'recent');
+ assert.equal(briefingTrip([a],()=> '2027-01-03').id,'a');
+ assert.equal(JSON.stringify(rows),before);
+});
