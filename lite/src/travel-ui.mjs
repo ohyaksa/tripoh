@@ -150,6 +150,7 @@ export function mountTravel(root,api,member,{status,isCurrent,onPanel=()=>{},onG
     if(!controller.initialized&&latest.routeWrite!==old.routeWrite)throw Error('최신 여행을 다시 열어 주세요.');
     controller.initialized=true;return store.getRoute(latest);
    }});
+   if(!t){const routeEditor=f.querySelector('.route-editor');if(routeEditor){routeEditor.open=true;f.insertBefore(routeEditor,region.parentElement);}f.insertBefore(header,routeEditor??region.parentElement);const scopeLabel=scope.parentElement;f.insertBefore(scopeLabel,header);f.insertBefore(header,dates.nextSibling);}
    add(f,'small','③ 상세 일정은 여행을 저장한 뒤 추가할 수 있습니다.');
    return controller;
   },
