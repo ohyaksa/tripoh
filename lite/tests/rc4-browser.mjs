@@ -130,7 +130,7 @@ try{
  assert.equal(await page.locator('.ledger-balance-row:visible').count(),2);
  assert.deepEqual(await page.evaluate(()=>[trip.status,writes]),['계획중',[]]);
  await page.evaluate(()=>{window.trip.status='여행완료';});
- await button('← 여행 목록').click();await button('최종통계').click();
+ await button('← 여행 목록').click();await button('전체 여행').click();await button('최종통계').click();
  await tone('complete');await wrap.getByText(/통합 지출 9,000원/).waitFor();
  await button('일정·사진').click();
  await page.getByText('보존 메모',{exact:true}).waitFor();
