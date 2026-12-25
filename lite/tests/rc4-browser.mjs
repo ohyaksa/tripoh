@@ -68,7 +68,8 @@ try{
   await page.clock.setFixedTime(new Date(iso));
   await page.evaluate(()=>window.dispatchEvent(new Event('pageshow')));
  };
- await button('입장').click();await tone('planned');
+ // Upcoming trip must open automatically under the v0.1 home policy.
+  await tone('planned');
  assert.match(await page.locator('.trip-hero').innerText(),/D-1/);
  assert.match(await page.locator('.trip-prep').innerText(),/예약·확인 0\/1/);
  await button('날짜별 요약').click();
