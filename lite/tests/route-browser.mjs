@@ -77,6 +77,10 @@ try{
  assert.equal(await page.evaluate(()=>current.services.length),2);
  assert.deepEqual(await page.evaluate(()=>({name:current.trip.name,scope:current.trip.scope,start:current.trip.start,end:current.trip.end,people:Number(current.trip.people),status:current.trip.status})),{name:'가상 유럽',scope:'overseas',start:'2030-06-01',end:'2030-06-05',people:3,status:'계획중'});
  assert.equal(await page.evaluate(()=>current.schedules.length),0);
+ assert.equal(await page.evaluate(()=>current.waypoints.length),1);
+ assert.equal(await page.evaluate(()=>current.waypoints[0].name),'가상 경유지');
+ assert.equal(await page.evaluate(()=>current.services.filter(s=>s.type==='stay').length)>=1,true);
+
  assert.equal(await page.evaluate(()=>current.services[1].reservationId),await page.evaluate(()=>current.services[0].id));
  await page.locator('.route-summary').waitFor();
  await page.locator('.segment-waypoint-summary>summary').click();await page.locator('.segment-waypoint-summary').getByText(/가상 경유지/).waitFor();assert.ok(!(await page.locator('.segment-waypoint-summary').innerText()).includes('PRIVATE-WAYPOINT'));
