@@ -28,7 +28,7 @@ let browser;try{browser=await chromium.launch({headless:true});const page=await 
  await settings.getByLabel('일정 화면 지도',{exact:true}).selectOption('hide');
  await settings.getByRole('button',{name:'여행 화면으로 돌아가기'}).click();
  assert.equal(await page.locator('.period-map').count(),0);
- await page.locator('.dashboard-menu').getByRole('button',{name:'여행지도',exact:true}).click();assert.equal(await page.locator('.unified-map > details').first().evaluate(e=>e.open),true);await page.locator('.dashboard-menu').getByRole('button',{name:'여행일정',exact:true}).click();assert.equal(await page.locator('.period-map').count(),0);
+ await page.locator('.dashboard-menu').getByRole('button',{name:'여행지도',exact:true}).click();assert.equal(await page.locator('.unified-map > details').first().evaluate(e=>e.open),true);await page.getByLabel('일정 일차 선택').selectOption('all');assert.equal(await page.locator('.period-map[open]').count(),1);await page.getByLabel('일정 일차 선택').selectOption('1');assert.equal(await page.locator('.period-map[open]').count(),1);await page.locator('.dashboard-menu').getByRole('button',{name:'여행일정',exact:true}).click();assert.equal(await page.locator('.period-map').count(),0);
  await page.locator('.focus-back').getByRole('button',{name:'설정',exact:true}).click();
  await settings.getByText('지도 및 이동',{exact:true}).click();
  await settings.getByLabel('일정 화면 지도',{exact:true}).selectOption('always');
