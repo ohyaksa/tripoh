@@ -54,7 +54,7 @@ try{
  });
  const link='https://kko.to/RC4_test';
  await page.addInitScript(()=>localStorage.setItem('tripoh-ui-preferences-v1',JSON.stringify({
-  format:'tripoh-ui-preferences',schema:1,settings:{font:'xlarge',timeBasis:'destination',map:'collapsed'}
+  format:'tripoh-ui-preferences',schema:1,settings:{font:'xlarge',timeBasis:'destination',map:'collapsed',startScreen:'recent'}
  })));
  await page.goto('http://localhost:5601/index.html#kakao-place='+encodeURIComponent(link));
  const button=name=>page.getByRole('button',{name,exact:true});
