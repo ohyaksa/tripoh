@@ -355,6 +355,10 @@ export function mountTravel(root,api,member,{status,isCurrent,onPanel=()=>{},onG
   function showTab(key){if(!panels[key])return;viewTab=key;const prep=detail.querySelector('.trip-prep');if(prep)prep.hidden=key!=='schedule';summary.hidden=key!=='ledger';pure.hidden=key!=='ledger';for(const k of Object.keys(panels)){panels[k].hidden=k!==key;tabButtons[k].setAttribute('aria-current',String(k===key));}if(key==='ledger')void accountingPanel?.loadLedgerSummary?.();}
   for(const key of Object.keys(tabButtons))tabButtons[key].onclick=()=>{if(key===viewTab)return;if(!leaveAllowed())return;editor.replaceChildren();showTab(key);panels[key].scrollIntoView({block:'start',behavior:'instant'});};
   const schedulePanel=panels.schedule,ledgerPanel=panels.ledger,extrasPanel=panels.extras;
+  const dashboardMenu=add(detail,'nav');dashboardMenu.className='dashboard-menu';dashboardMenu.setAttribute('aria-label','여행 대시보드 메뉴');Object.assign(dashboardMenu.style,{display:'grid',gridTemplateColumns:'repeat(3,minmax(0,1fr))',gap:'8px'});detail.insertBefore(dashboardMenu,tabs);
+  const openDashboardView=(key,target)=>{if(!leaveAllowed())return;editor.replaceChildren();if(key==='extras'){extrasTab=target;showExtras();}if(key==='ledger'){ledgerTab=target;showLedger();}showTab(key);const dest=key==='schedule'&&target==='map'?mapRoot.querySelector('details')??mapRoot:key==='schedule'&&target==='booking'?hero.querySelector('.route-summary')??panels.schedule:key==='schedule'&&target==='records'?dayList:panels[key];reveal(dest);};
+  for(const [label,key,target] of [['여행일정','schedule',''],['여행지도','schedule','map'],['교통·차량','extras','cars'],['숙박·예약','schedule','booking'],['경비관리','ledger','expenses'],['여행준비','extras','checks'],['주문관리','orders',''],['여행기록','schedule','records'],['여행통계','ledger','stats']]){const b=action(dashboardMenu,label,()=>openDashboardView(key,target));b.style.minHeight='52px';}
+
   if(presentation.tone==='planned'){
    const prep=add(schedulePanel,'section');prep.className='phase-summary trip-prep';
    hero.after(prep);
