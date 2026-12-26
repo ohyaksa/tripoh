@@ -62,6 +62,7 @@ try{
  const session=async()=>({role:'master',uid:'master-uid'});
  const archive=await createBackupStore({db:firestore,f:master,session}).exportTrip(t,{full:true});
  assert.deepEqual(archive.records.find(r=>r.path.join('/')==='trips/'+t+'/covers/primary').data,image);
+ const target='cover-isolated-restored';await createFullRestoreStore({db:firestore,f:master,session}).restore(archive,groupA,target,'RESTORE_NEW_TRIP');assert.deepEqual((await getDoc(doc(master,'trips',target,'covers','primary'))).data(),image);
  await updateDoc(root,{status:'여행완료'});
  await assertFails(setDoc(cover(master),image));await assertFails(deleteDoc(cover(master)));
  await assertSucceeds(getDoc(cover(member)));
