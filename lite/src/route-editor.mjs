@@ -92,7 +92,7 @@ export function mountRouteEditor(form,{trip,scope,load,loadServices,loadWaypoint
   for(const d of plan.destinations){
    const card=add(places,'article');add(card,'strong',label(d)+(d.archived?' · 보관':''));
    if(!d.archived){
-    button(card,'방문 추가',()=>{const id=crypto.randomUUID();newVisitIds.add(id);plan.visits.push({id,destinationId:d.id,state:'undecided',start:null,end:null,archived:false,dateLocked:false});draw();path.lastElementChild?.scrollIntoView({block:'nearest'});});
+    button(card,'방문 추가',()=>{if(plan.visits.some(v=>newVisitIds.has(v.id)&&!v.archived&&!v.segmentType)){error.textContent='먼저 추가한 구간의 유형을 선택하세요.';return;}const id=crypto.randomUUID();newVisitIds.add(id);plan.visits.push({id,destinationId:d.id,state:'undecided',start:null,end:null,archived:false,dateLocked:false});draw();path.lastElementChild?.scrollIntoView({block:'nearest'});});
     const more=add(card,'details');add(more,'summary',(d.zone||'시간대 미정')+' · '+(d.currency||'통화 미정'));
     const z=field(more,'시간대 수정','text',d.zone);z.oninput=()=>{d.zone=z.value||null;};choices(z,zones);
     const c=field(more,'통화 수정','select');option(c,'','미정');for(const k of currencies)option(c,k,k);c.value=d.currency??'';c.onchange=()=>{d.currency=c.value||null;};
