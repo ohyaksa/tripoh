@@ -19,7 +19,7 @@ try{
   trip={...fields,id:'t',scheduleRevision:0,...(plan?.destinations.length?{route:{revision:1},routeWrite:1}:{})};
   window.current={trip,plan,schedules,services,waypoints,expenses,expenseLinks};return 't';
  };
- export async function connect(){return {watch(cb){queueMicrotask(()=>cb({uid:'u'}));},session:async()=>me,groups:async()=>[{id:'g',name:'가상 그룹'}],list:async()=>[],
+ export async function connect(){return {watch(cb){queueMicrotask(()=>cb({uid:'u'}));},session:async()=>me,groups:async()=>[{id:'g',name:'가상 그룹'},{id:'g2',name:'두번째 그룹'}],list:async()=>[],
   travel:{listTrips:async()=>trip?[trip]:[],getTrip:async()=>({trip,plan,schedules,expenses,waypoints:waypoints.map(({memo,...w})=>w),bookingSummaries:plan?bookingViews(bookingSummaries(services),plan):[],serviceSummaries:plan?summaryViews(serviceSummaries(services),plan):[]}),watchCore(){return ()=>{};},getTripAccess:async()=>trip,getRoute:async()=>plan,getSegmentServices:async()=>services,getWaypointEditor:async()=>({rows:waypoints,schedules}),
    createTrip:async x=>save(x),updateTrip:async(t,x)=>save(x),
    getSegmentExpenseLinks:async()=>expenseLinkView(expenseLinks,services,expenses),
@@ -258,6 +258,19 @@ try{
  page.once('dialog',d=>d.accept());await b('저장').click();
  await page.waitForFunction(()=>current.expenseLinks.length===2&&current.expenses.length===2);
  assert.equal(await page.evaluate(()=>current.expenses.reduce((n,e)=>n+e.amount,0)),6000);
+ // New independent synthetic registration: country only, alternatives and ordered visits.
+ await b('← 여행 목록').click();await b('새 여행 등록').click();
+ await field('scope').selectOption('overseas');await field('name').fill('선택 입력 시험');await field('groupId').selectOption('g2');await field('start').fill('2031-01-01');await field('end').fill('2031-01-03');
+ await input('국가 검색').fill('JP');await b('여행지 추가').click();
+ await input('국가 검색').fill('JP');await input('도시 검색 또는 직접 입력').fill('가상구');await b('여행지 추가').click();
+ await input('국가 검색').fill('JP');await input('도시 검색 또는 직접 입력').fill('가상동');await b('여행지 추가').click();
+ const visitButtons=page.getByRole('button',{name:'방문 추가',exact:true});await visitButtons.nth(0).click();await input('구간 유형').last().selectOption('stay');await visitButtons.nth(2).click();await input('구간 유형').last().selectOption('stay');
+ await page.locator('.segment-legacy-card').nth(1).getByRole('button',{name:'위로',exact:true}).click();
+ await b('저장').click();await page.waitForFunction(()=>current.trip.name==='선택 입력 시험');
+ assert.equal(await page.evaluate(()=>current.trip.groupId),'g2');
+ assert.deepEqual(await page.evaluate(()=>current.plan.destinations.map(d=>[d.countryCode,d.region||'',d.city||''])),[['JP','',''],['JP','','가상구'],['JP','','가상동']]);
+ assert.deepEqual(await page.evaluate(()=>current.plan.visits.map(v=>[current.plan.destinations.find(d=>d.id===v.destinationId).city||'',v.order])),[['가상동',0],['',1]]);
+ assert.equal(await page.evaluate(()=>current.trip.area||''),'');
  assert.deepEqual(errors,[]);console.log('PASS: T26 360px create with two cities, confirmed visit, schedule binding, repeat visit, retained trip ID');
 }catch(e){console.error((await page.locator('body').innerText()).slice(0,1200));throw e;}finally{await browser.close();}
 
