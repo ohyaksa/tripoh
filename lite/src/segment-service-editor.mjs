@@ -25,17 +25,16 @@ export function mountSegmentServices(parent,{visit,plan,records,originalIds}){
  const own=()=>records.filter(r=>r.segmentId===visit.id);
  add(panel,'summary','교통·숙박·예약 ('+own().filter(r=>!r.archived).length+')');
  add(panel,'small','마스터 관리 · 예약금액은 실제 가계부에 자동 추가되지 않습니다. 전체 여행 저장 시 함께 저장됩니다.');
- const list=add(panel,'div');
+ const list=add(panel,'div');let activeId=null;
  const render=()=>{
   list.replaceChildren();panel.firstChild.textContent='교통·숙박·예약 ('+own().filter(r=>!r.archived).length+')';
   const ds=[['','여행지 선택'],...plan.destinations.map(d=>[d.id,label(d)+(d.archived?' · 보관':'')])];
   for(const r of own()){
-   const item=add(list,'details');add(item,'summary',labels[r.kind]+' · '+labels[r.type]+(r.archived?' · 보관':''));
+   const item=add(list,'details');const heading=add(item,'summary',labels[r.kind]+' · '+labels[r.type]+(r.archived?' · 보관':''));item.open=activeId===r.id;heading.onclick=()=>{if(item.open){activeId=null;return;}activeId=r.id;for(const other of list.children)if(other!==item)other.open=false;};
    if(r.archived||visit.archived){
     if(!visit.archived)btn(item,'복구',()=>{r.archived=false;render();});
     continue;
    }
-   item.open=true;
    const options=r.kind==='transport'?TRANSPORT_TYPES:r.kind==='stay'?STAY_TYPES:RESERVATION_TYPES;
    select(item,'유형',r.type,pairs(options),v=>{r.type=v;render();});
    if(r.kind==='transport'){
@@ -87,7 +86,7 @@ export function mountSegmentServices(parent,{visit,plan,records,originalIds}){
   const common={id:crypto.randomUUID(),segmentId:visit.id,kind,archived:false,memo:''},dest=plan.destinations.find(d=>d.id===visit.destinationId);
   const endpoint=()=>({destinationId:visit.destinationId,date:visit.start??'',time:''});
   records.push(kind==='transport'?{...common,type:'car',departure:endpoint(),arrival:{...endpoint(),date:visit.end??visit.start??''},details:{},operator:'',serviceNumber:'',reservationId:null}:kind==='stay'?{...common,type:'hotel',name:'',checkin:visit.start??'',checkout:visit.end??'',people:1,rooms:1,amount:null,currency:dest?.currency??'',includedInTransport:false}: {...common,type:'transport',state:'unbooked',payment:'unpaid',amount:null,currency:dest?.currency??''});
-  render();panel.open=true;
+  activeId=common.id;render();panel.open=true;
  });
  render();
 }

@@ -54,7 +54,7 @@ try{
  });
  const link='https://kko.to/RC4_test';
  await page.addInitScript(()=>localStorage.setItem('tripoh-ui-preferences-v1',JSON.stringify({
-  format:'tripoh-ui-preferences',schema:1,settings:{font:'xlarge',timeBasis:'destination',map:'collapsed'}
+  format:'tripoh-ui-preferences',schema:1,settings:{font:'xlarge',timeBasis:'destination',map:'collapsed',startScreen:'recent'}
  })));
  await page.goto('http://localhost:5601/index.html#kakao-place='+encodeURIComponent(link));
  const button=name=>page.getByRole('button',{name,exact:true});
@@ -68,7 +68,8 @@ try{
   await page.clock.setFixedTime(new Date(iso));
   await page.evaluate(()=>window.dispatchEvent(new Event('pageshow')));
  };
- await button('입장').click();await tone('planned');
+ // Upcoming trip must open automatically under the v0.1 home policy.
+  await tone('planned');
  assert.match(await page.locator('.trip-hero').innerText(),/D-1/);
  assert.match(await page.locator('.trip-prep').innerText(),/예약·확인 0\/1/);
  await button('날짜별 요약').click();
@@ -129,7 +130,7 @@ try{
  assert.equal(await page.locator('.ledger-balance-row:visible').count(),2);
  assert.deepEqual(await page.evaluate(()=>[trip.status,writes]),['계획중',[]]);
  await page.evaluate(()=>{window.trip.status='여행완료';});
- await button('← 여행 목록').click();await button('최종통계').click();
+ await button('← 여행 목록').click();await button('전체 여행').click();await button('최종통계').click();
  await tone('complete');await wrap.getByText(/통합 지출 9,000원/).waitFor();
  await button('일정·사진').click();
  await page.getByText('보존 메모',{exact:true}).waitFor();

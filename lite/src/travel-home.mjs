@@ -17,8 +17,9 @@ export function nearbySchedules(trip,rows,now=new Date()){const today=now.date??
 export function briefingSchedules(trip,rows,now=new Date()){const today=now.date??calendarDate(now),day=daysBetween(trip.start,today)+1,sorted=orderedSchedules(rows);if(today<trip.start)return day>=-6?sorted.slice(0,2).map((s,i)=>({s,label:i?'두번째 일정':'첫 일정'})):[];if(today>trip.end)return [];const min=now.minute??(now.getHours()*60+now.getMinutes()),timed=sorted.filter(s=>minutes(s.time)!==null);const before=timed.filter(s=>s.day<day||s.day===day&&minutes(s.time)<=min).at(-1),after=timed.find(s=>!s.done&&(s.day>day||s.day===day&&minutes(s.time)>min));return [{s:before,label:'직전 일정'},{s:after,label:'다음 일정'}].filter(x=>x.s);}
 export function briefingTrip(rows,now=new Date()){
  const today=typeof now==='function'?now:()=>calendarDate(now);
- return rows.filter(t=>!t.archived&&t.status!=='여행완료'&&today(t)<=t.end&&daysBetween(today(t),t.start)<=7)
-  .sort((a,b)=>Number(displayStatus(b,today(b))==='여행중')-Number(displayStatus(a,today(a))==='여행중')||String(a.start).localeCompare(String(b.start))||String(a.id).localeCompare(String(b.id)))[0]??null;
+ const candidates=rows.filter(t=>!t.archived&&t.status!=='여행완료'&&/^\d{4}-\d{2}-\d{2}$/.test(t.start??'')&&/^\d{4}-\d{2}-\d{2}$/.test(t.end??'')&&t.start<=t.end).map(t=>({t,date:today(t)})).filter(({t,date})=>daysBetween(date,t.start)<=7);
+ const rank=({t,date})=>date>t.end?2:date<t.start?1:0;
+ return candidates.sort((a,b)=>rank(a)-rank(b)||(rank(a)===2?String(b.t.end).localeCompare(String(a.t.end)):String(a.t.start).localeCompare(String(b.t.start)))||String(a.t.id).localeCompare(String(b.t.id)))[0]?.t??null;
 }
 
 // Exact V1.5 region groups. Existing custom region values remain selectable on edit.
@@ -27,3 +28,12 @@ export const GLOBAL_SUBREGIONS=Object.freeze(['일본','중국','아시아','유
 export const regionOptions=scope=>['domestic','kr'].includes(scope)?KR_SUBREGIONS:GLOBAL_SUBREGIONS;
 
 export function nextPlannedSchedule(trip,rows,now=new Date()){const today=calendarDate(now);if(trip.archived||trip.status==='여행완료'||today>trip.end)return null;const day=daysBetween(trip.start,today)+1,minute=now.getHours()*60+now.getMinutes();const last=daysBetween(trip.start,trip.end)+1;return orderedSchedules(rows).find(s=>s.done!==true&&Number.isInteger(s.day)&&s.day>=1&&s.day<=last&&minutes(s.time)!==null&&(s.day>day||s.day===day&&minutes(s.time)>=minute))??null;}
+
+// v0.1 home sections: read-only projections of existing trip records.
+export function homeTripSections(rows,now=new Date()){
+ const today=typeof now==='function'?now:()=>calendarDate(now);
+ const recent=filterTrips(rows);
+ const upcoming=recent.filter(t=>t.status!=='여행완료'&&t.start>=today(t)).sort((a,b)=>String(a.start).localeCompare(String(b.start))||String(a.id).localeCompare(String(b.id)))[0]??null;
+ const completed=recent.filter(t=>t.status==='여행완료').sort((a,b)=>String(b.end).localeCompare(String(a.end))||String(a.id).localeCompare(String(b.id)))[0]??null;
+ return {upcoming,completed,recent:recent.slice(0,3),domestic:recent.filter(t=>['domestic','kr'].includes(t.scope)).slice(0,2),overseas:recent.filter(t=>['overseas','global'].includes(t.scope)).slice(0,1)};
+}

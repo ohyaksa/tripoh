@@ -225,6 +225,7 @@ try{
   const booking={id:'acl-booking',segmentId:'v0',kind:'reservation',archived:false,type:'transport',state:'booked',payment:'paid',amount:100,currency:'EUR',reference:'ACL-REF',memo:'SECRET-MEMO'};
   const transport={id:'acl-train',segmentId:'v0',kind:'transport',archived:false,type:'train',departure:{destinationId:'rome',date:'2027-06-01',time:'10:00'},arrival:{destinationId:'zurich',date:'2027-06-01',time:'15:00'},reservationId:booking.id};
   const t=await store.createTrip({...trip,plan,services:[booking,transport]});
+  const bookingPaths=[['segmentServices',booking.id],['segmentServices',transport.id],['segmentBookingSummaries',booking.id],['segmentServiceSummaries',transport.id]];const snapshotBooking=async()=>Promise.all(bookingPaths.map(async ([kind,id])=>{const d=await getDoc(ref(t,kind,id));assert.ok(d.exists());return d.data();}));const beforeBooking=await snapshotBooking();await store.setCompleted(t,true);assert.deepEqual(await snapshotBooking(),beforeBooking);await store.setCompleted(t,false);assert.deepEqual(await snapshotBooking(),beforeBooking);
   const otherGroup='d'.repeat(48),other=auth('acl-other');
   const spoof=env.authenticatedContext('acl-spoof',{email:'route-member@example.com',email_verified:true,firebase:{sign_in_provider:'google.com'}}).firestore();
   const unverified=env.authenticatedContext('route-member',{email:'route-member@example.com',email_verified:false,firebase:{sign_in_provider:'google.com'}}).firestore();

@@ -90,3 +90,12 @@ test('MULTI-06 country and district qualify ambiguous searches, no invented fore
  assert.match(q,/미국.*텍사스.*파리.*시청/);assert.match(decodeURIComponent(locationLink({place:'광장',routePlace:'파리'},'overseas')),/파리/);
  await assert.rejects(forecast({},trip.start,trip.start,()=>assert.fail()),/좌표/);
 });
+
+test('HOME-04 public route search text excludes unconfirmed and archived destinations',()=>{
+ const p={destinations:[rome,milan,{...bern,archived:true}],visits:[{destinationId:'a',state:'confirmed'},{destinationId:'b',state:'planned'},{destinationId:'c',state:'confirmed'}]};
+ assert.match(routeText(p,{publicOnly:true}),/로마/);
+ assert.doesNotMatch(routeText(p,{publicOnly:true}),/밀라노|베른/);
+ assert.match(routeText(p),/밀라노/);
+ assert.doesNotMatch(routeText(p),/베른/);
+ assert.equal(routeText({...p,visits:[]},{publicOnly:true}),'');
+});
