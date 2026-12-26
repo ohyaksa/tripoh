@@ -110,6 +110,12 @@ export function mountTravel(root,api,member,{status,isCurrent,onPanel=()=>{},onG
   cover.addEventListener('contextmenu',e=>e.preventDefault());
   cover.addEventListener('click',e=>{if(suppress||!cover.querySelector('img:not([hidden])')){e.preventDefault();e.stopPropagation();if(!suppress)edit().catch(error);suppress=false;}});
  }
+ async function tripCoverPhoto(t){
+  const own=await readCover(t);if(own)return independentCoverView(own);
+  const c=t.route?.cover;if(!c||!api.media?.list)return null;
+  const p=(await api.media.list(t.id,c.scheduleId,false)).find(p=>p.id===c.slot);
+  return p?{id:p.id,src:p.image}:null;
+ }
  function cardPlan(t){
   const key=t.id+'/'+t.route.revision;
   if(!cardPlans.has(key))cardPlans.set(key,store.getRoute(t).catch(e=>{cardPlans.delete(key);throw e;}));
@@ -297,13 +303,13 @@ export function mountTravel(root,api,member,{status,isCurrent,onPanel=()=>{},onG
   if(displayDate!==initialClock.date||entryPreference!==prefs.entryDay)dayFilter='auto';
   displayDate=initialClock.date;entryPreference=prefs.entryDay;
   incoming.hidden=!pendingLink||presentation.tone==='complete'||mapProvider(trip.scope)!=='kakao';
-  const facts=phaseFacts(loaded),sum=totals(schedules,expenses);const dashboardInfo={'주문관리':(schedules.some(s=>['식당','카페/간식'].includes(s.budgetCategory))?schedules.filter(s=>['식당','카페/간식'].includes(s.budgetCategory)).length+'건 대상':'미등록'),'경비관리':!api.accounting?fmt(sum.actual):'','여행통계':!api.accounting?'해당없음':'','여행일정':(schedules.length?schedules.length+'건':'미등록'),'여행지도':trip.status==='여행완료'?facts.visited+'회 방문':schedules.filter(validCoords).length+'건 좌표','교통·차량':Array.isArray(loaded.serviceSummaries)?(loaded.serviceSummaries.some(x=>x.kind==='transport')?loaded.serviceSummaries.filter(x=>x.kind==='transport').length+'건 교통':'미등록'):'','숙박·예약':Array.isArray(loaded.bookingSummaries)?(loaded.bookingSummaries.length?loaded.bookingSummaries.length+'건 예약정보':'미등록'):'','여행준비':facts.checks,'여행기록':facts.memos?facts.memos+'개 메모':'미등록'};
+  const facts=phaseFacts(loaded),sum=totals(schedules,expenses);const dashboardInfo={'주문관리':(schedules.some(s=>['식당','카페/간식'].includes(s.budgetCategory))?schedules.filter(s=>['식당','카페/간식'].includes(s.budgetCategory)).length+'건 대상':'미등록'),'경비관리':!api.accounting?fmt(sum.actual):'','여행통계':!api.accounting?'해당없음':'','여행일정':(schedules.length?schedules.length+'건':'미등록'),'여행지도':trip.status==='여행완료'?facts.visited+'회 방문':schedules.filter(validCoords).length+'건 좌표','교통·차량':(loaded.serviceSummaries??[]).some(x=>x.kind==='transport')?loaded.serviceSummaries.filter(x=>x.kind==='transport').length+'건 교통':loaded.extras.cars?.length?'등록됨':'미등록','숙박·예약':Array.isArray(loaded.bookingSummaries)?(loaded.bookingSummaries.length?loaded.bookingSummaries.length+'건 예약정보':'미등록'):'','여행준비':facts.checks,'여행기록':facts.memos?facts.memos+'개 메모':'미등록'};
   const updateDashboardLedger=(state,closure,v)=>{const nav=detail.querySelector('.dashboard-menu,.completed-dashboard-menu');if(!nav)return;const values={'경비관리':state==='ready'?fmt(v.combined):state==='inactive'?fmt(sum.actual):'','여행통계':state==='ready'?(closure?.state==='closed'?'정산확정':'정산미확정'):state==='inactive'?'해당없음':''};for(const [label,value] of Object.entries(values)){const button=[...nav.querySelectorAll('button')].find(b=>b.getAttribute('aria-label')===label);if(button)decorateDashboardButton(button,label,value);}};
   const groupInfo=groups.find(g=>g.id===trip.groupId);const tripMember={...member,masterParticipates:groupInfo?.masterParticipates===true};backTitle.textContent=trip.name;const hero=add(detail,'div');hero.className='trip-hero compact-hero';hero.dataset.tripTone=presentation.tone;add(hero,'p',[trip.region||trip.area||trip.country,tripDay(trip.start,1)+' ~ '+tripDay(trip.end,1),groupInfo?.name].filter(Boolean).join(' · '));add(hero,'small',presentation.state+' · '+trip.people+'명'+(presentation.tone==='complete'||presentation.tone==='planned'&&prefs.countdown==='hide'?'':' · '+presentation.label));if(master)add(hero,'small',tripMember.masterParticipates?'참여 · 그룹대표':'관리 전용 · 미참여');const copyDay=tripClock(trip,prefs).date,copyContext=trip.status==='여행완료'?'after':copyDay<trip.start?'before':copyDay<=trip.end?'during':null;const copy=travelCopy.pick(copyContext,trip.id+'|'+copyDay,prefs.humor==='on');if(copy){const el=add(hero,'small',copy);el.className='travel-copy';}const dashboardWeather=trip.status!=='여행완료'&&initialClock.date<=trip.end?add(detail,'section'):null;if(dashboardWeather){dashboardWeather.className='dashboard-weather';add(dashboardWeather,'strong','여행지 날씨');const grid=add(dashboardWeather,'div');Object.assign(grid.style,{display:'grid',gridTemplateColumns:'repeat(2,minmax(0,1fr))',gap:'8px'});const current=()=>active()&&selected===trip.id&&dashboardWeather.isConnected;const briefing=briefingSchedules(trip,orderedSchedules(schedules),initialClock).slice(0,2);if(!briefing.length)add(grid,'small','표시할 일정 또는 예보 기간을 확인하세요.');for(const {s,label} of briefing){const row=add(grid,'div');add(row,'strong',label+' · '+s.place);const date=tripDate(trip.start,s.day);const timing=add(row,'small',tripDay(trip.start,s.day)+' · '+(timed(s)?s.time:'시간 미정'));timing.className='dashboard-briefing-time';const weatherDay=s.routeZone?wallTime(Date.now(),s.routeZone).slice(0,10):initialClock.date;const out=add(row,'small','날씨: 좌표 또는 예보 기간 확인 필요');if(forecastAllowed(date,weatherDay)&&Number.isFinite(s.lat)&&Number.isFinite(s.lng)){out.textContent='날씨 조회 중…';void forecast(s,date,weatherDay).then(w=>{if(current())out.textContent=w.min+'~'+w.max+'℃ · 강수 '+(w.rain===null?'미확인':w.rain+'%');}).catch(()=>{if(current())out.textContent='날씨 조회 실패';});}}}const overseasInfo=mapProvider(trip.scope)==='google'&&trip.status!=='여행완료'?add(detail,'div'):null;if(overseasInfo){overseasInfo.className='dashboard-overseas-info';Object.assign(overseasInfo.style,{display:'grid',gridTemplateColumns:'repeat(2,minmax(0,1fr))',gap:'8px',alignItems:'start'});}if(overseasInfo){const info=mountDestinationInfo(overseasInfo,trip,{fxMode:prefs.fx,showKorea:prefs.koreaClock==='show',active:()=>active()&&selected===trip.id});if(dashboardWeather){const heading=info.querySelector('summary');const time=heading?.querySelector('small');if(time)dashboardWeather.insertBefore(time,dashboardWeather.children[1]);const label=heading?.querySelector('span');if(label)label.textContent='환율 정보';}}if(trip.status!=='여행완료')mountTravelGuide(overseasInfo??detail,trip,schedules,{autoOpen:prefs.guide==='auto',api,member:{...tripMember,guideRepresentative:!!member.memberId&&groups.some(g=>g.id===trip.groupId&&representativeIds(g).includes(member.memberId))},active:()=>active()&&selected===trip.id});
   const dashboardNotices=add(detail,'section');dashboardNotices.className='dashboard-notices';const noticeRows=[...(loaded.extras.notices??[])].sort((a,b)=>b.date.localeCompare(a.date)||b.id.localeCompare(a.id));if(noticeRows.length){const noticeRoot=trip.status==='여행완료'?add(dashboardNotices,'details'):dashboardNotices;if(trip.status==='여행완료')add(noticeRoot,'summary','공지사항 기록 조회');else add(noticeRoot,'strong','공지사항');for(const n of (trip.status==='여행완료'?noticeRows:noticeRows.slice(0,2))){const d=add(noticeRoot,'details');add(d,'summary',n.title);add(d,'p',n.body);}}if(trip.status!=='여행완료'&&(noticeRows.length>2||master&&noticeRows.length<5)){action(dashboardNotices,noticeRows.length>2?'전체 공지 보기':'공지사항 등록',()=>{if(!leaveAllowed())return;editor.replaceChildren();extrasTab='notices';showExtras();showTab('extras');reveal(extrasPanel);});}if(!dashboardNotices.childElementCount)dashboardNotices.remove();
   const detailCover=add(hero,'div');detailCover.className='detail-trip-cover';Object.assign(detailCover.style,{width:'56px',height:'42px',aspectRatio:'4 / 3',float:'left',marginRight:'8px'});hero.prepend(detailCover);
   const detailImage=add(detailCover,'div');const coverPlan=loaded.plan??emptyPlan();mountCover(detailImage,coverPlan,{trip});Object.assign(detailImage.style,{width:'100%',height:'100%',overflow:'hidden'});
-  if(api.media?.getCover||trip.route?.cover){void (async()=>{const own=await readCover(trip);if(!active()||selected!==trip.id||!detailImage.isConnected)return;if(own){mountCover(detailImage,coverPlan,{trip,photo:independentCoverView(own)});return;}const c=trip.route?.cover;if(c&&api.media?.list){const p=(await api.media.list(trip.id,c.scheduleId,false)).find(p=>p.id===c.slot);if(p&&active()&&selected===trip.id&&detailImage.isConnected)mountCover(detailImage,coverPlan,{trip,photo:{id:p.id,src:p.image}});}})().catch(()=>{});}
+  if(api.media?.getCover||trip.route?.cover){void tripCoverPhoto(trip).then(photo=>{if(photo&&active()&&selected===trip.id&&detailImage.isConnected)mountCover(detailImage,coverPlan,{trip,photo});}).catch(()=>{});}
   if(master&&api.media?.saveCover&&trip.status!=='여행완료'&&!trip.archived){
    const coverEditor=add(hero,'details');add(coverEditor,'summary','독립 대표사진 등록');
    const catalogPicker=add(coverEditor,'details');add(catalogPicker,'summary','기본 사진 150장 선택');
@@ -316,6 +322,28 @@ export function mountTravel(root,api,member,{status,isCurrent,onPanel=()=>{},onG
    file.addEventListener('change',async()=>{const stamp=++version;prepared=null;preview.hidden=true;preview.removeAttribute('src');save.disabled=true;previewStatus.textContent='';const selectedFile=file.files?.[0];if(!selectedFile)return;previewStatus.textContent='사진 압축 중…';try{const image=await compressImage(selectedFile);if(stamp!==version||!coverEditor.isConnected)return;prepared=image;preview.src=image.image;preview.hidden=false;previewStatus.textContent=image.width+' × '+image.height;save.disabled=false;}catch(e){if(stamp===version&&coverEditor.isConnected)previewStatus.textContent=e.message||'사진 압축 실패';}});
    action(coverEditor,'독립 대표사진 해제',async()=>{if(!leaveAllowed()||!confirm('독립 대표사진을 해제할까요?'))return;try{await api.media.removeCover(trip.id);await refresh();}catch(e){error(e);}});
   }
+  function mountScheduleCoverChooser(host,linked){
+   const chooser=add(host,'details');add(chooser,'summary','대표 사진 선택');add(chooser,'small',linked?'독립 대표사진이 등록된 경우 우선 표시됩니다. 해제하면 지정한 일정 사진을 표시합니다.':'기존 일정 사진은 보존하고 대표사진에 복사합니다.');
+   const options=add(chooser,'select');options.setAttribute('aria-label','사진이 있는 일정');
+   for(const s of schedules)add(options,'option',s.day+'일차 · '+s.place).value=s.id;
+   const photos=add(chooser,'div');
+   const commit=async(cover,p)=>{
+    if(!leaveAllowed()||!confirm(cover?'이 사진을 대표 사진으로 지정할까요?':'자동 대표 이미지로 되돌릴까요?'))return;
+    if(linked)await store.setRouteCover(loaded.trip,cover);
+    else if(p)await api.media.saveCover(trip.id,{image:p.image,width:p.width,height:p.height});
+    else await api.media.removeCover(trip.id);
+    await refresh();
+   };
+   if(schedules.length)action(chooser,'일정 사진 불러오기',async()=>{
+    const scheduleId=options.value,rows=await api.media.list(trip.id,scheduleId,false);
+    if(!photos.isConnected||scheduleId!==options.value)return;
+    photos.replaceChildren();if(!rows.length)add(photos,'small','등록된 사진 없음');
+    for(const p of rows){const b=action(photos,'사진 '+p.id,()=>commit({scheduleId,slot:p.id},p));const img=add(b,'img');img.width=70;img.alt='';img.src=p.image;}
+   });
+   options.onchange=()=>photos.replaceChildren();
+   if(linked?trip.route?.cover:api.media.removeCover)action(chooser,'자동 이미지로 전환',()=>commit(null));
+  }
+  if(!loaded.plan&&master&&trip.status!=='여행완료'&&schedules.length&&api.media?.list&&api.media?.saveCover)mountScheduleCoverChooser(hero,false);
   if(loaded.plan){
    const route=add(hero,'details');route.className='route-summary';add(route,'summary',routeText(loaded.plan)||'방문지 미정');
    for(const v of loaded.plan.visits.filter(x=>!x.archived)){
@@ -331,24 +359,7 @@ export function mountTravel(root,api,member,{status,isCurrent,onPanel=()=>{},onG
    mountBookingSummaries(bookingArea,loaded.bookingSummaries);
    mountStayLinks(bookingArea,loaded.trip);
    mountSegmentExpenseLinks(hero,loaded.trip);
-   if(master&&store.setRouteCover&&api.media&&trip.status!=='여행완료'){
-    const chooser=add(route,'details');add(chooser,'summary','대표 사진 선택');
-    const options=add(chooser,'select');options.setAttribute('aria-label','사진이 있는 일정');
-    for(const s of schedules)add(options,'option',s.day+'일차 · '+s.place).value=s.id;
-    const photos=add(chooser,'div');
-    const commit=async cover=>{
-     if(!leaveAllowed()||!confirm(cover?'이 사진을 대표 사진으로 지정할까요?':'자동 대표 이미지로 되돌릴까요?'))return;
-     await store.setRouteCover(loaded.trip,cover);await refresh();
-    };
-    if(schedules.length)action(chooser,'일정 사진 불러오기',async()=>{
-     const scheduleId=options.value,rows=await api.media.list(trip.id,scheduleId,false);
-     if(!photos.isConnected||scheduleId!==options.value)return;
-     photos.replaceChildren();if(!rows.length)add(photos,'small','등록된 사진 없음');
-     for(const p of rows){const b=action(photos,'사진 '+p.id,()=>commit({scheduleId,slot:p.id}));const img=add(b,'img');img.width=70;img.alt='';img.src=p.image;}
-    });
-    options.onchange=()=>photos.replaceChildren();
-    if(trip.route.cover)action(chooser,'자동 이미지로 전환',()=>commit(null));
-   }
+   if(master&&store.setRouteCover&&api.media?.list&&trip.status!=='여행완료')mountScheduleCoverChooser(route,true);
   }
   let bookingTarget=hero.querySelector('.dashboard-booking-target');if(!bookingTarget){bookingTarget=add(hero,'section');bookingTarget.className='dashboard-booking-target';mountBookingSummaries(bookingTarget,loaded.bookingSummaries);mountStayLinks(bookingTarget,loaded.trip);}if(!bookingTarget.textContent.trim())add(bookingTarget,'small','등록된 숙박·예약 정보 없음');
   const utilities=add(hero,'details');utilities.className='trip-utilities';utilities.hidden=true;add(utilities,'summary','오프라인 · 여행 도구');const outbox=offlineScope&&mountOfflineSyncPanel(utilities,{api,scope:{...offlineScope,tripId:trip.id},active:()=>active()&&selected===trip.id&&hero.isConnected});
@@ -582,7 +593,7 @@ export function mountTravel(root,api,member,{status,isCurrent,onPanel=()=>{},onG
   for(const [name,items] of [['다가오는 여행 · 최근 완료 여행',[sections.upcoming,sections.completed]],['최근 여행',sections.recent],['국내 · 해외 여행',[...sections.domestic,...sections.overseas]]]){
    const section=add(overview,'section');section.className='home-trip-section';const featured=items.length===2&&name==='다가오는 여행 · 최근 완료 여행';section.dataset.featured=String(featured);add(section,'h3',name);
    const list=add(section,'div');list.className='home-trip-items';Object.assign(list.style,{display:'grid',gridTemplateColumns:'minmax(0,1fr)',gap:'6px'});
-   for(const t of items.filter(Boolean)){const b=action(list,'',async()=>{if(!leaveAllowed())return;viewTab='schedule';await select(t.id);root.scrollIntoView({block:'start'});});b.className='home-trip-preview';b.dataset.previewTrip=t.id;const cover=add(b,'span');cover.className='home-preview-cover';cover.style.aspectRatio='4 / 3';mountCover(cover,emptyPlan(),{trip:t});bindCoverEdit(cover,t);if((t.route&&store.getRoute)||api.media?.getCover){(t.route&&store.getRoute?cardPlan(t):Promise.resolve(emptyPlan())).then(async plan=>{if(!active()||!b.isConnected)return;mountCover(cover,plan,{trip:t});const own=await readCover(t);if(own){if(active()&&b.isConnected)mountCover(cover,plan,{trip:t,photo:independentCoverView(own)});return;}const c=t.route?.cover;if(!c||!api.media)return;const p=(await api.media.list(t.id,c.scheduleId,false)).find(p=>p.id===c.slot);if(p&&active()&&b.isConnected)mountCover(cover,plan,{trip:t,photo:{id:p.id,src:p.image}});}).catch(()=>{cover.title='기본 대표사진';});}Object.assign(b.style,{display:'grid',gridTemplateColumns:'56px minmax(0,1fr)',gap:'3px 6px',textAlign:'left',minWidth:'0',alignItems:'center',padding:'6px'});Object.assign(cover.style,{display:'block',width:'100%',height:'42px',minHeight:'0',maxHeight:'42px',aspectRatio:'4 / 3',boxSizing:'border-box',alignSelf:'center',overflow:'hidden',gridColumn:'1',gridRow:'2 / 4'});const title=add(b,'strong',t.name+' · '+displayTripStatus(t,tripToday(t)));Object.assign(title.style,{gridColumn:'1 / -1',gridRow:'1',overflowWrap:'anywhere'});add(b,'small',String(t.start).slice(2).replaceAll('-','.')+'~'+String(t.end).slice(2).replaceAll('-','.'));add(b,'small',[displayRegion(t.region)||t.area||t.country,groups.find(g=>g.id===t.groupId)?.name].filter(Boolean).join(' · '));}
+   for(const t of items.filter(Boolean)){const b=action(list,'',async()=>{if(!leaveAllowed())return;viewTab='schedule';await select(t.id);root.scrollIntoView({block:'start'});});b.className='home-trip-preview';b.dataset.previewTrip=t.id;const cover=add(b,'span');cover.className='home-preview-cover';cover.style.aspectRatio='4 / 3';mountCover(cover,emptyPlan(),{trip:t});bindCoverEdit(cover,t);if((t.route&&store.getRoute)||api.media?.getCover){(t.route&&store.getRoute?cardPlan(t):Promise.resolve(emptyPlan())).then(async plan=>{if(!active()||!b.isConnected)return;mountCover(cover,plan,{trip:t});const photo=await tripCoverPhoto(t);if(photo&&active()&&b.isConnected)mountCover(cover,plan,{trip:t,photo});}).catch(()=>{cover.title='기본 대표사진';});}Object.assign(b.style,{display:'grid',gridTemplateColumns:'56px minmax(0,1fr)',gap:'3px 6px',textAlign:'left',minWidth:'0',alignItems:'center',padding:'6px'});Object.assign(cover.style,{display:'block',width:'100%',height:'42px',minHeight:'0',maxHeight:'42px',aspectRatio:'4 / 3',boxSizing:'border-box',alignSelf:'center',overflow:'hidden',gridColumn:'1',gridRow:'2 / 4'});const title=add(b,'strong',t.name+' · '+displayTripStatus(t,tripToday(t)));Object.assign(title.style,{gridColumn:'1 / -1',gridRow:'1',overflowWrap:'anywhere'});add(b,'small',String(t.start).slice(2).replaceAll('-','.')+'~'+String(t.end).slice(2).replaceAll('-','.'));add(b,'small',[displayRegion(t.region)||t.area||t.country,groups.find(g=>g.id===t.groupId)?.name].filter(Boolean).join(' · '));}
    if(!items.some(Boolean))add(list,'small','해당 여행 없음');
   }
   const links=add(overview,'div');links.className='action-row';for(const [scope,label] of [['all','전체 여행'],['domestic','국내 여행'],['overseas','해외 여행']])action(links,label,()=>openFullTripList(scope));return;}
@@ -595,10 +606,8 @@ export function mountTravel(root,api,member,{status,isCurrent,onPanel=()=>{},onG
      (t.route&&store.getRoute?cardPlan(t):Promise.resolve(emptyPlan())).then(async plan=>{
       if(!active()||!card.isConnected)return;
       mountCover(cover,plan,{trip:t});
-      const own=await readCover(t);if(own){if(active()&&card.isConnected)mountCover(cover,plan,{trip:t,photo:independentCoverView(own)});return;}
-      const c=t.route?.cover;if(!c||!api.media)return;
-      const p=(await api.media.list(t.id,c.scheduleId,false)).find(p=>p.id===c.slot);
-      if(p&&active()&&card.isConnected)mountCover(cover,plan,{trip:t,photo:{id:p.id,src:p.image}});
+      const photo=await tripCoverPhoto(t);
+      if(photo&&active()&&card.isConnected)mountCover(cover,plan,{trip:t,photo});
      }).catch(()=>{cover.title='경로를 확인할 수 없어 기본 이미지를 표시합니다.';});
     };folder.addEventListener('toggle',load);load();
    }const body=add(card,'div');body.className='trip-card-content';const first=add(body,'div');first.className='trip-card-line';add(first,'strong',t.name);const label=add(first,'span',displayTripStatus(t,tripToday(t)));label.className='trip-status';label.dataset.status=displayStatus(t,tripToday(t));card.dataset.scope=['domestic','kr'].includes(t.scope)?'domestic':'overseas';const second=add(body,'div');second.className='trip-card-line';add(second,'small',[groups.find(g=>g.id===t.groupId)?.name,displayRegion(t.region)||t.area||t.country||''].filter(Boolean).join(' · '));const dates=add(body,'div');dates.className='trip-card-dates';add(dates,'small',tripDay(t.start,1)+' ~ '+tripDay(t.end,1));if(readPreferences().countdown==='show'){const d=countdownLabel(t,tripClock(t,readPreferences()).date);if(d)add(second,'small',d);}const bottom=add(body,'div');bottom.className='trip-card-bottom';bottom.append(dates);const actions=add(bottom,'div');actions.className='action-row';const enter=action(actions,t.status==='여행완료'?'최종통계':'입장',async()=>{if(!leaveAllowed())return;viewTab='schedule';await select(t.id);root.scrollIntoView({block:'start'});});card.addEventListener('click',e=>{if(e.defaultPrevented||e.target.closest('button,a,input,select,textarea,summary,label,[role="button"]'))return;if(window.getSelection()?.toString())return;enter.click();});enter.dataset.enterTrip=t.id;if(t.status!=='여행완료')iconButton(enter,'right','입장');if(master){if(t.status==='여행완료'){action(actions,'일정재수정',async()=>{if(!leaveAllowed()||!confirm('완료 상태를 해제할까요?'))return;await store.setCompleted(t.id,false);await refresh();});}else{action(actions,'수정',()=>{if(leaveAllowed())tripEditor(t);});const archive=action(actions,'삭제',async()=>{if(!leaveAllowed()||!confirm('이 여행을 보관함으로 이동할까요?')||!confirm('다시 확인합니다. 원본은 보존되며 기존 공유 링크는 차단됩니다.'))return;await store.archiveTrip(t.id,true);editor.replaceChildren();await refresh();});archive.classList.add('danger');archive.textContent='보관';archive.setAttribute('aria-label','삭제');archive.title='여행 삭제(보관)';}}}}

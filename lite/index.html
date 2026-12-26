@@ -292,8 +292,8 @@ html:is([data-tripoh-font=large],[data-tripoh-font=xlarge]):has(#travelPanel:not
 #travelRoot .schedule-end-preview{grid-column:1/-1;overflow-wrap:anywhere}
 /* Approved trip list layout: cover left, three content rows right. */
 #travelRoot .trip-folder .trip-card{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,3fr);gap:6px;align-items:center}
-#travelRoot .trip-card-cover{min-width:0;overflow:hidden}
-#travelRoot .trip-card-cover img{display:block;width:100%;height:auto;aspect-ratio:4/3;object-fit:cover}
+#travelRoot .trip-card-cover.route-cover{min-width:0;overflow:hidden;height:auto;aspect-ratio:4/3;margin:0}
+#travelRoot .trip-card-cover.route-cover img{display:block;width:100%;height:100%;object-fit:cover}
 #travelRoot .trip-card-content{min-width:0;display:grid;gap:2px}
 #travelRoot .trip-card-content>.trip-card-line{min-width:0;flex-wrap:nowrap;overflow:hidden}
 #travelRoot .trip-card-content>.trip-card-line>strong,#travelRoot .trip-card-content>.trip-card-line>small{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
