@@ -117,7 +117,9 @@ try{
  await st.setScheduleDone('guard-fixture','s2',false);assert.equal(await rev(),4);
  await st.archiveRecord('guard-fixture','s2','schedules',true);assert.equal(await rev(),5);
  const b=writeBatch(master);b.update(root,{scheduleRevision:6});b.update(sr,{durationMinutes:1441});await assertFails(b.commit());assert.equal(await rev(),5);
+ const beforeRows=await Promise.all(['s1','s2'].map(async k=>(await getDoc(doc(master,'trips','guard-fixture','schedules',k))).data()));
  await st.setCompleted('guard-fixture',true);await assert.rejects(()=>st.saveSchedule('guard-fixture',s,'s1'));assert.equal(await rev(),5);
+ await assertFails(updateDoc(doc(member,'trips','guard-fixture'),{status:'계획중'}));await st.setCompleted('guard-fixture',false);assert.equal(await rev(),5);assert.deepEqual(await Promise.all(['s1','s2'].map(async k=>(await getDoc(doc(master,'trips','guard-fixture','schedules',k))).data())),beforeRows);
  });
  await test('guarded itinerary apply receipt, replay, concurrent insert rejection and undo are atomic',async()=>{
  const t={groupId:groupA,name:'atomic fixture',region:'',scope:'domestic',area:'',country:'',start:'2027-04-01',end:'2027-04-03',people:2,status:'계획중'},s={day:1,time:'09:00',place:'A',category:'식당',budgetCategory:'식당',budget:0,address:'',phone:'',lat:null,lng:null,memo:'',expenseMemo:'',done:false,durationMinutes:30,manualMins:10};
