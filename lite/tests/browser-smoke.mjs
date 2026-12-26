@@ -236,6 +236,7 @@ let browser;try{browser=await chromium.launch({headless:true});const page=await 
  await cp.locator('[data-cover-id="cover-001"]').click();await cp.waitForFunction(()=>localStorage.getItem('fixture-cover')!==null);assert.equal(await cp.evaluate(()=>globalThis.__coverSaved),'t1');
  await cp.reload();await cp.getByRole('button',{name:'전체 여행',exact:true}).click();await cp.locator('.trip-card[data-trip-id="t1"] .route-cover img[src^="data:image/"]').waitFor();
  await cp.locator('.trip-card[data-trip-id="t1"] .route-cover').evaluate(e=>e.replaceChildren());await cp.locator('.trip-card[data-trip-id="t1"] .route-cover').click();await summary.waitFor();assert.equal(await summary.evaluate(e=>e.parentElement.open),true);
+ cp.once('dialog',d=>d.accept());await cp.getByRole('button',{name:'독립 대표사진 해제',exact:true}).click();await cp.waitForFunction(()=>localStorage.getItem('fixture-cover')===null);
  await cp.getByRole('button',{name:'← 여행 목록',exact:true}).click();if(!await cp.locator('.trip-card[data-trip-id="t1"]').isVisible())await cp.getByRole('button',{name:'전체 여행',exact:true}).click();await cp.locator('.trip-card[data-trip-id="t1"] .trip-card-content strong').click();await cp.getByRole('heading',{name:'가상 여행',exact:true}).waitFor();await cp.close();
  }
 }finally{await browser?.close();await new Promise(r=>server.close(r));}
