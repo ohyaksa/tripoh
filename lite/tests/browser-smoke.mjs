@@ -218,7 +218,7 @@ let browser;try{browser=await chromium.launch({headless:true});const page=await 
  }
 
  // FIX-06 isolated cover UI: persistent fake media, no production connection.
- const coverFake=fake.replace("role:'member'","role:'master'").replace("session:async()=>member,","session:async()=>member,groups:async()=>[{id:'g1',name:'가상 그룹',masterParticipates:true}],media:{getCover:async()=>JSON.parse(localStorage.getItem('fixture-cover')||'null'),saveCover:async(id,v)=>{localStorage.setItem('fixture-cover',JSON.stringify(v));globalThis.__coverSaved=id;},removeCover:async()=>localStorage.removeItem('fixture-cover')},");
+ const coverFake=adminFake.replace("travel:{listTrips:","media:{getCover:async()=>JSON.parse(localStorage.getItem('fixture-cover')||'null'),saveCover:async(id,v)=>{localStorage.setItem('fixture-cover',JSON.stringify(v));globalThis.__coverSaved=id;},removeCover:async()=>localStorage.removeItem('fixture-cover')},travel:{listTrips:");
  for(const role of ['master','member','completed']){
  const cp=await browser.newPage({viewport:{width:390,height:844},isMobile:true,hasTouch:true});
  await cp.addInitScript(()=>localStorage.setItem('tripoh-ui-preferences-v1',JSON.stringify({format:'tripoh-ui-preferences',schema:1,values:{startScreen:'list'}})));
@@ -226,7 +226,7 @@ let browser;try{browser=await chromium.launch({headless:true});const page=await 
  await cp.route('**/firebase-config.mjs',r=>r.fulfill({contentType:'text/javascript',body:'export default {};'}));
  await cp.route('**/src/firebase-adapter.mjs',r=>r.fulfill({contentType:'text/javascript',body:adapter}));
  await cp.clock.setFixedTime(new Date('2026-12-20T12:00:00Z'));await cp.goto(url+'/index.html');if(await cp.getByRole('button',{name:'← 여행 목록',exact:true}).isVisible())await cp.getByRole('button',{name:'← 여행 목록',exact:true}).click();
- await cp.getByRole('button',{name:'전체 여행',exact:true}).click();
+ try{await cp.getByRole('button',{name:'전체 여행',exact:true}).click({timeout:10000});}catch(e){throw Error('COVER fixture '+role+' '+(await cp.locator('body').innerText()).slice(0,2000),{cause:e});}
  const card=cp.locator('.trip-card[data-trip-id="t1"]');await card.waitFor();const photo=card.locator('.route-cover');
  if(role!=='master'){await photo.dispatchEvent('pointerdown',{clientX:10,clientY:10});await cp.waitForTimeout(650);await photo.dispatchEvent('pointerup');assert.equal(await cp.getByText('독립 대표사진 등록',{exact:true}).count(),0);await cp.close();continue;}
  await photo.dispatchEvent('pointerdown',{clientX:10,clientY:10});await photo.dispatchEvent('pointermove',{clientX:10,clientY:40});await cp.waitForTimeout(650);await photo.dispatchEvent('pointerup');assert.equal(await cp.locator('#travelRoot').getAttribute('data-focused'),'false');
