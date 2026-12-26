@@ -47,7 +47,7 @@ try{
  assert.equal(await b('카카오 여행지 검색').isVisible(),true);await b('카카오 여행지 검색').click();assert.match(await page.locator('.route-destination-search [role=status]').innerText(),/검색어를 입력/);
  await input('도시 검색 또는 직접 입력').fill('전주');assert.match(await page.locator('.route-destination-search a').getAttribute('href'),/map\.kakao\.com/);await input('도시 검색 또는 직접 입력').fill('');
  await field('name').fill('가상 유럽');await field('scope').selectOption('overseas');assert.equal(await page.locator('.route-destination-search button').isVisible(),false);assert.match(await page.locator('.route-destination-search a').getAttribute('href'),/google\.com\/maps/);
- assert.equal(await field('end').isDisabled(),true);
+ assert.equal(await field('scope').evaluate(e=>Boolean(e.compareDocumentPosition(document.querySelector('[name="name"]'))&Node.DOCUMENT_POSITION_FOLLOWING)),true);assert.equal(await field('end').isDisabled(),true);
  await field('start').fill('2030-06-01');assert.equal(await field('end').isDisabled(),false);await field('end').fill('2030-06-01');assert.equal(await page.locator('.trip-input-duration').innerText(),'당일 여행');
  await field('start').fill('2030-06-02');assert.equal(await field('end').inputValue(),'');
  await field('start').fill('2030-06-01');await field('end').fill('2030-06-05');
