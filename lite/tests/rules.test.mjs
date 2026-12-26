@@ -320,7 +320,8 @@ try{
   await assertSucceeds(getDoc(path(member,'cars','car1')));
   await assertFails(updateDoc(path(member,'cars','car1'),{capacity:4}));
   await assertFails(getDoc(path(guest,'cars','car1')));
-  await assertSucceeds(deleteDoc(path(member,'personalChecks',memberData.memberId,'items','p1')));
+  const own=path(member,'personalChecks',memberData.memberId,'items','p1');const ownBefore=(await getDoc(own)).data();await assertSucceeds(updateDoc(path(master),{status:'여행완료'}));await assertSucceeds(getDoc(own));await assertFails(getDoc(path(master,'personalChecks',memberData.memberId,'items','p1')));await assertFails(getDoc(path(outsider,'personalChecks',memberData.memberId,'items','p1')));await assertFails(updateDoc(own,{done:true}));await assertFails(deleteDoc(own));await assertSucceeds(updateDoc(path(master),{status:'완료 대기중'}));assert.deepEqual((await getDoc(own)).data(),ownBefore);
+  await assertSucceeds(deleteDoc(own));
   const buying={...check,title:'가상 구입',category:'가상 마트',major:'buy',price:5000,memo:'확인'};
   await assertSucceeds(setDoc(path(master,'checklists','buy1'),buying));
   await assertFails(updateDoc(path(master,'checklists','buy1'),{price:-1}));
