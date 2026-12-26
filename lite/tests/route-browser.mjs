@@ -117,7 +117,9 @@ try{
  await page.waitForFunction(()=>window.current.schedules.length===1);
  await page.waitForFunction(()=>document.querySelector('.schedule-entry-form [name=place]')?.value==='');
  assert.equal(await field('time').inputValue(),'');
+ assert.equal(await page.locator('.schedule-entry-form').count(),1);
  await b('취소').click();
+ assert.equal(await page.locator('.schedule-entry-form').count(),0);
  assert.equal(await page.evaluate(()=>current.schedules.length),1);
  await page.locator('.schedule-card').first().waitFor({state:'attached'});
  assert.equal(await page.evaluate(()=>current.schedules[0].visitId===current.plan.visits[0].id),true);
