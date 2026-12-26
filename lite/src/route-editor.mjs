@@ -57,7 +57,7 @@ export function mountRouteEditor(form,{trip,scope,load,loadServices,loadWaypoint
  const external=add(searchBox,'a','외부 지도에서 여행지 확인');external.target='_blank';external.rel='noopener noreferrer';
  let searchSeq=0;
  const query=()=>[region.value.trim(),city.value.trim()].filter(Boolean).join(' ');
- const updateSearch=()=>{searchSeq++;searchResults.replaceChildren();searchStatus.textContent='';searchButton.disabled=scope.value!=='domestic';searchButton.hidden=scope.value!=='domestic';external.href=locationLink({place:[scope.value==='domestic'?'':country.value.trim(),query()].filter(Boolean).join(' ')},scope.value);};
+ const updateSearch=()=>{searchSeq++;searchResults.replaceChildren();searchStatus.textContent=scope.value==='domestic'?'':'Google Places는 무료 한도 초과 방지가 보장될 때까지 비활성입니다. 외부 지도 또는 직접 입력을 이용하세요.';searchButton.disabled=scope.value!=='domestic';searchButton.hidden=scope.value!=='domestic';external.href=locationLink({place:[scope.value==='domestic'?'':country.value.trim(),query()].filter(Boolean).join(' ')},scope.value);};
  const searchButton=button(searchBox,'카카오 여행지 검색',async()=>{
   const q=query();if(!q){searchStatus.textContent='행정구역 또는 도시 검색어를 입력하세요.';return;}
   const seq=++searchSeq;searchResults.replaceChildren();searchStatus.textContent='카카오 검색 중…';

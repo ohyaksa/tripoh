@@ -3,7 +3,7 @@ import {readFile} from 'node:fs/promises';
 import assert from 'node:assert/strict';
 const browser=await chromium.launch();
 const page=await browser.newPage({viewport:{width:360,height:780},hasTouch:true,isMobile:true,serviceWorkers:'block'});
-const errors=[];
+const errors=[],outbound=[];
 page.on('pageerror',e=>{errors.push(e.message);console.error(e);});
 page.setDefaultTimeout(6000);
 try{
@@ -34,7 +34,7 @@ try{
  `;
  await page.route('**/*',async r=>{
   const url=new URL(r.request().url()),file=url.pathname;
-  if(url.origin!=='http://localhost:5690')return r.abort();
+  if(url.origin!=='http://localhost:5690'){outbound.push(url.href);return r.abort();}
   if(file==='/index.html')return r.fulfill({contentType:'text/html',body:await readFile(new URL('../index.html',import.meta.url))});
   if(!/^\/(src\/)?[\w-]+\.mjs$/.test(file))return r.abort();
   const body=file==='/firebase-config.mjs'?'export default {};':file==='/src/firebase-adapter.mjs'?fixture:await readFile(new URL('..'+file,import.meta.url));
@@ -46,7 +46,7 @@ try{
  await b('새 여행 등록').click();
  assert.equal(await b('카카오 여행지 검색').isVisible(),true);await b('카카오 여행지 검색').click();assert.match(await page.locator('.route-destination-search [role=status]').innerText(),/검색어를 입력/);
  await input('도시 검색 또는 직접 입력').fill('전주');assert.match(await page.locator('.route-destination-search a').getAttribute('href'),/map\.kakao\.com/);await input('도시 검색 또는 직접 입력').fill('');
- await field('name').fill('가상 유럽');await field('scope').selectOption('overseas');assert.equal(await page.locator('.route-destination-search button').isVisible(),false);assert.match(await page.locator('.route-destination-search a').getAttribute('href'),/google\.com\/maps/);
+ await field('name').fill('가상 유럽');await field('scope').selectOption('overseas');assert.equal(await page.locator('.route-destination-search button').isVisible(),false);assert.equal(await page.locator('.route-destination-search button').isDisabled(),true);assert.match(await page.locator('.route-destination-search [role=status]').innerText(),/무료 한도.*비활성/);assert.match(await page.locator('.route-destination-search a').getAttribute('href'),/google\.com\/maps/);
  assert.equal(await field('scope').evaluate(e=>Boolean(e.compareDocumentPosition(document.querySelector('[name="name"]'))&Node.DOCUMENT_POSITION_FOLLOWING)),true);assert.equal(await field('end').isDisabled(),true);
  await field('start').fill('2030-06-01');assert.equal(await field('end').isDisabled(),false);await field('end').fill('2030-06-01');assert.equal(await page.locator('.trip-input-duration').innerText(),'당일 여행');
  await field('start').fill('2030-06-02');assert.equal(await field('end').inputValue(),'');
@@ -59,7 +59,7 @@ try{
  assert.match(await page.locator('.segment-card-info strong').first().innerText(),/체류$/);
  assert.equal(await page.getByLabel('방문 상태',{exact:true}).count(),0);
  await input('방문 시작').fill('2030-06-01');await input('방문 종료').fill('2030-06-02');await input('날짜 고정').selectOption('true');assert.equal(await input('방문 종료').isDisabled(),true);
- const waypoint=page.locator('.segment-waypoint-editor').first();await waypoint.locator('summary').click();await waypoint.getByRole('button',{name:'경유지 추가',exact:true}).click();await waypoint.getByLabel('경유지 이름',{exact:true}).fill('가상 경유지');await waypoint.getByLabel('경유지 개인 메모 (마스터 전용)',{exact:true}).fill('PRIVATE-WAYPOINT');
+ const waypoint=page.locator('.segment-waypoint-editor').first();await waypoint.locator('summary').click();await waypoint.getByRole('button',{name:'경유지 추가',exact:true}).click();await waypoint.getByLabel('경유지 이름',{exact:true}).fill('가상 경유지');await waypoint.getByLabel('경유지 개인 메모 (마스터 전용)',{exact:true}).fill('PRIVATE-WAYPOINT');await waypoint.getByRole('button',{name:'경유지 추가',exact:true}).click();assert.equal(await waypoint.locator('.waypoint-entry[open]').count(),1);const newWaypoint=waypoint.locator('.waypoint-entry[open]');await newWaypoint.getByLabel('경유지 이름',{exact:true}).fill('취소할 경유지');await newWaypoint.getByRole('button',{name:'경유지 삭제',exact:true}).click();await waypoint.locator('.waypoint-entry > summary').first().click();assert.equal(await waypoint.getByLabel('경유지 이름',{exact:true}).inputValue(),'가상 경유지');assert.equal(await waypoint.getByLabel('경유지 개인 메모 (마스터 전용)',{exact:true}).inputValue(),'PRIVATE-WAYPOINT');
  const service=page.locator('.segment-services').first();await service.locator('summary').first().click();
  await service.getByRole('button',{name:'예약 추가',exact:true}).click();
  await service.getByLabel('유형',{exact:true}).selectOption('stay');
@@ -67,7 +67,7 @@ try{
  await service.getByLabel('결제 상태',{exact:true}).selectOption('partial');
  await service.getByLabel('예약 업체',{exact:true}).fill('가상 예약');
  await service.getByLabel('예약 번호',{exact:true}).fill('BOOK-TEST');
- await service.getByRole('button',{name:'숙박 추가',exact:true}).click();
+ await service.getByRole('button',{name:'숙박 추가',exact:true}).click();assert.equal(await service.locator(':scope > div > details[open]').count(),1);assert.equal(await service.getByLabel('예약 번호',{exact:true}).isVisible(),false);
  await service.getByLabel('숙소 이름',{exact:true}).fill('가상 숙소');
  await service.getByLabel('연결 예약',{exact:true}).selectOption({label:'가상 예약 · 숙박'});
  await service.getByLabel('원래 금액',{exact:true}).last().fill('125.5');
@@ -75,7 +75,7 @@ try{
  assert.equal(await service.getByLabel('숙소 이름',{exact:true}).count(),1);
  assert.equal(await service.getByLabel('예약 번호',{exact:true}).inputValue(),'BOOK-TEST');
  assert.equal(await service.getByLabel('숙소 이름',{exact:true}).inputValue(),'가상 숙소');
- assert.match(await service.locator('.segment-service-summary').innerText(),/숙박 1박/);
+ assert.match(await service.locator('.segment-service-summary').innerText(),/숙박 1박/);await service.locator(':scope > div > details > summary').first().click();assert.equal(await service.locator(':scope > div > details[open]').count(),1);assert.equal(await service.getByLabel('예약 번호',{exact:true}).isVisible(),true);assert.equal(await service.getByLabel('숙소 이름',{exact:true}).isVisible(),false);assert.equal(await service.getByLabel('숙소 이름',{exact:true}).inputValue(),'가상 숙소');
  await width();await b('저장').click();
  await page.waitForFunction(()=>window.current?.services?.length===2);
  assert.equal(await page.evaluate(()=>current.services.length),2);
@@ -232,7 +232,7 @@ try{
  await page.locator('.route-editor summary').first().click();
  const transportPanel=page.locator('.segment-services').first();await transportPanel.locator('summary').first().click();
  await transportPanel.getByRole('button',{name:'교통 추가',exact:true}).click();
- const transportItem=transportPanel.locator(':scope > div > details').last();
+ const transportItem=transportPanel.locator(':scope > div > details').last();assert.equal(await transportPanel.locator(':scope > div > details[open]').count(),1);assert.equal(await transportItem.evaluate(e=>e.open),true);
  await transportItem.getByLabel('차량 이용 방식',{exact:true}).selectOption('rent');
  await transportItem.getByLabel('차종·차량명',{exact:true}).fill('가상 차량');
  await transportItem.getByLabel('유형',{exact:true}).selectOption('air');
@@ -244,6 +244,8 @@ try{
  await transportItem.getByLabel('유형',{exact:true}).selectOption('air');
  assert.equal(await transportItem.getByLabel('좌석 번호',{exact:true}).inputValue(),'007A');
  await b('저장').click();await page.waitForFunction(()=>current.services.some(r=>r.kind==='transport'&&r.details.airSeat==='007A'&&r.details.walkKm===3.5&&r.details.carUse==='rent'));
+ await page.locator('.dashboard-menu').getByRole('button',{name:'교통·차량',exact:true}).click();const transportView=page.locator('[data-subview=cars] .service-summary-list');await transportView.locator('summary').click();assert.match(await transportView.innerText(),/교통 · 항공기/);assert.equal(await page.locator('[data-subview=cars]').isVisible(),true);
+ await page.locator('.dashboard-menu').getByRole('button',{name:'숙박·예약',exact:true}).click();const lodgingView=page.locator('.dashboard-booking-target .service-summary-list');await lodgingView.locator('summary').click();await lodgingView.getByText('가상 숙소',{exact:true}).waitFor();assert.equal(await page.locator('.dashboard-booking-target .booking-summary-list').count(),1);
  const expPanel=page.locator('.segment-expense-panel');
  await expPanel.locator('button').filter({hasText:'실제 지출 연결 조회'}).waitFor({state:'attached'});
  await expPanel.locator('summary').click();await expPanel.getByRole('button',{name:'실제 지출 연결 조회'}).click();
@@ -271,6 +273,6 @@ try{
  assert.deepEqual(await page.evaluate(()=>current.plan.destinations.map(d=>[d.countryCode,d.region||'',d.city||''])),[['JP','',''],['JP','','가상구'],['JP','','가상동']]);
  assert.deepEqual(await page.evaluate(()=>current.plan.visits.map(v=>[current.plan.destinations.find(d=>d.id===v.destinationId).city||'',v.order])),[['가상동',0],['',1]]);
  assert.equal(await page.evaluate(()=>current.trip.area||''),'');
- assert.deepEqual(errors,[]);console.log('PASS: T26 360px create with two cities, confirmed visit, schedule binding, repeat visit, retained trip ID');
+ assert.deepEqual(outbound.filter(raw=>{const u=new URL(raw);return /(^|\.)googleapis\.com$/.test(u.hostname)||/google\.com$/.test(u.hostname)&&/\/maps\/api\//.test(u.pathname)||/googleusercontent\.com$/.test(u.hostname);}),[]);assert.deepEqual(errors,[]);console.log('PASS: CP-106 one open entry, dashboard service access, disabled Places and no Google API/photo requests');console.log('PASS: T26 360px create with two cities, confirmed visit, schedule binding, repeat visit, retained trip ID');
 }catch(e){console.error((await page.locator('body').innerText()).slice(0,1200));throw e;}finally{await browser.close();}
 
