@@ -728,9 +728,11 @@ try{
   assert.deepEqual((await getDoc(p(id,'accountingClosureHistory',token))).data(),(await getDoc(p(t,'accountingClosureHistory',token))).data());
   await assertFails(updateDoc(p(id,'expenses','linked'),{amount:1}));
   await assertFails(deleteDoc(p(id,'accountingClosureHistory',token)));
+  const financePaths=[['accounting','closure'],['accounting','settings'],['accountingClosureHistory',token],['expenses','linked'],['accountingClassifications','linked'],['accountingTransfers','m'],['accountingTransfers','x']];const financeSnapshot=async()=>Promise.all(financePaths.map(async path=>(await getDoc(p(id,...path))).data()));const financeBefore=await financeSnapshot();
   await travel.setCompleted(id,true);
   await assert.rejects(()=>travel.activateScheduleGuard(id));
   await assert.rejects(()=>travel.saveSchedule(id,s,'a'));
+  assert.deepEqual(await financeSnapshot(),financeBefore);await travel.setCompleted(id,false);assert.deepEqual(await financeSnapshot(),financeBefore);
   assert.deepEqual((await getDoc(p(id,'accounting','closure'))).data(),(await getDoc(p(t,'accounting','closure'))).data());
  });
  await test('itinerary history page reads are bounded and stable for duplicate restored revisions',async()=>{
