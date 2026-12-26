@@ -26,3 +26,8 @@ coverTest('FIX-06 isolated cover edit guard',()=>{
  for(const trip of [{status:'여행완료'},{status:'일정완료'},{archived:true}])coverAssert.throws(()=>assertCoverEditable(trip,'master'));
  coverAssert.throws(()=>assertCoverEditable({},'member'));
 });
+
+coverTest('FIX-06 independent media path without schedule and no overwrite of existing photos',async()=>{
+ const docs=new Map([['trips/t/schedules/s/photos/1',{image:'original'}]]);const db={doc:(_f,...p)=>p.join('/'),serverTimestamp:()=> 'fixture-time',setDoc:async(p,v)=>docs.set(p,v),getDocFromServer:async p=>({exists:()=>docs.has(p),data:()=>docs.get(p)}),deleteDoc:async p=>docs.delete(p)};
+ const media=createMediaStore({db,f:{},session:async()=>({role:'master'})});const image={image:'data:image/jpeg;base64,AAAA',width:384,height:288};await media.saveCover('t',image);coverAssert.deepEqual(independentCoverRecord(await media.getCover('t')),image);await media.removeCover('t');coverAssert.equal(await media.getCover('t'),null);coverAssert.deepEqual(docs.get('trips/t/schedules/s/photos/1'),{image:'original'});
+});
