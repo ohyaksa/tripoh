@@ -7,3 +7,6 @@ test('allowlisted backup only; reject foreign fields, invalid settings, schema',
 test('failed storage write does not report saved',()=>{const s=storage();resetPreferences(s);assert.equal(savePreferences({...DEFAULTS,timeline:'split'},{setItem(){throw Error('quota');}}),false);assert.equal(readPreferences(s).timeline,'whole');});
 
 test('HOME-02 default auto entry and explicit saved list preference',()=>{const s=storage();assert.equal(readPreferences(s).startScreen,'recent');assert.equal(savePreferences({...DEFAULTS,startScreen:'list'},s),true);assert.equal(readPreferences(s).startScreen,'list');assert.equal(resetPreferences(s),true);assert.equal(readPreferences(s).startScreen,'recent');});
+
+import {sortVisibleTrips} from '../src/preference-display.mjs';
+test('FIX-02 recent date sort independent of input and stable ties',()=>{const rows=[{id:'z',start:'2026-01-01'},{id:'b',start:'2027-01-01'},{id:'a',start:'2027-01-01'}];assert.deepEqual(sortVisibleTrips(rows,{tripSort:'recent'},'2026-12-26').map(t=>t.id),['a','b','z']);assert.deepEqual(rows.map(t=>t.id),['z','b','a']);});
