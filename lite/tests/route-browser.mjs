@@ -55,7 +55,7 @@ try{
  for(const [code,city] of [['IT','로마'],['CH','취리히']]){
   await input('국가 검색').fill(code);await input('도시 검색 또는 직접 입력').fill(city);await b('여행지 추가').click();
  }
- await b('방문 추가').click();await input('구간 유형').selectOption('stay');
+ await b('방문 추가').click();await b('방문 추가').click();assert.equal(await input('구간 유형').count(),1);await page.getByText('먼저 추가한 구간의 유형을 선택하세요.',{exact:true}).waitFor();await input('구간 유형').selectOption('stay');
  assert.match(await page.locator('.segment-card-info strong').first().innerText(),/체류$/);
  assert.equal(await page.getByLabel('방문 상태',{exact:true}).count(),0);
  await input('방문 시작').fill('2030-06-01');await input('방문 종료').fill('2030-06-02');await input('날짜 고정').selectOption('true');assert.equal(await input('방문 종료').isDisabled(),true);
