@@ -122,8 +122,8 @@ try{
  await page.locator('.schedule-card').first().waitFor({state:'attached'});
  assert.equal(await page.evaluate(()=>current.schedules[0].visitId===current.plan.visits[0].id),true);
  await page.locator('.manage-actions>summary').click();await b('여행 수정').click();
- await page.locator('.route-editor summary').first().click();await page.locator('.segment-services summary').first().click();assert.equal(await page.getByLabel('예약 번호',{exact:true}).inputValue(),'BOOK-TEST');assert.equal(await input('구간 유형').inputValue(),'stay');assert.equal(await input('날짜 고정').inputValue(),'true');assert.equal(await input('방문 종료').isDisabled(),true);await b('방문 추가').click();await page.getByLabel('구간 유형',{exact:true}).last().selectOption('mixed');
- await b('저장').click();await page.waitForFunction(()=>window.current.plan.visits.length===2);
+ const bookingBefore=await page.evaluate(()=>structuredClone(current.services));await page.locator('.route-editor summary').first().click();await page.locator('.segment-services summary').first().click();assert.equal(await page.getByLabel('예약 번호',{exact:true}).inputValue(),'BOOK-TEST');assert.equal(await input('구간 유형').inputValue(),'stay');assert.equal(await input('날짜 고정').inputValue(),'true');assert.equal(await input('방문 종료').isDisabled(),true);await b('방문 추가').click();await page.getByLabel('구간 유형',{exact:true}).last().selectOption('mixed');
+ await b('저장').click();await page.waitForFunction(()=>window.current.plan.visits.length===2);assert.deepEqual(await page.evaluate(()=>current.services),bookingBefore);
  assert.equal(await page.evaluate(()=>current.trip.id),'t');await width();
  await page.waitForFunction(()=>Array.from(document.querySelectorAll('.route-summary > p')).some(p=>p.textContent.includes('복합')&&p.textContent.includes('날짜 고정 안 함')));
  // Isolated single-zone fixture; retain the preceding multi-zone regression.
