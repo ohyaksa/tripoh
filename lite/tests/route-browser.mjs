@@ -71,6 +71,10 @@ try{
  await service.getByLabel('숙소 이름',{exact:true}).fill('가상 숙소');
  await service.getByLabel('연결 예약',{exact:true}).selectOption({label:'가상 예약 · 숙박'});
  await service.getByLabel('원래 금액',{exact:true}).last().fill('125.5');
+ assert.equal(await service.getByLabel('예약 번호',{exact:true}).count(),1);
+ assert.equal(await service.getByLabel('숙소 이름',{exact:true}).count(),1);
+ assert.equal(await service.getByLabel('예약 번호',{exact:true}).inputValue(),'BOOK-TEST');
+ assert.equal(await service.getByLabel('숙소 이름',{exact:true}).inputValue(),'가상 숙소');
  assert.match(await service.locator('.segment-service-summary').innerText(),/숙박 1박/);
  await width();await b('저장').click();
  await page.waitForFunction(()=>window.current?.services?.length===2);
