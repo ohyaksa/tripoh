@@ -232,6 +232,12 @@ let browser;try{browser=await chromium.launch({headless:true});const page=await 
  await photo.dispatchEvent('pointerdown',{clientX:10,clientY:10});await photo.dispatchEvent('pointermove',{clientX:10,clientY:40});await cp.waitForTimeout(650);await photo.dispatchEvent('pointerup');assert.equal(await cp.locator('#travelRoot').getAttribute('data-focused'),'false');
  await photo.dispatchEvent('pointerdown',{clientX:10,clientY:10});await cp.waitForTimeout(650);
  const summary=cp.getByText('독립 대표사진 등록',{exact:true});await summary.waitFor();assert.equal(await cp.locator('.dashboard-menu').getByRole('button',{name:'여행기록',exact:true}).locator('.dashboard-menu-info').innerText(),'미등록');assert.equal(await summary.evaluate(e=>e.parentElement.open),true);
+ const fileBytes=await cp.evaluate(()=>{const c=document.createElement('canvas');c.width=1600;c.height=1200;const x=c.getContext('2d');x.fillStyle='#123456';x.fillRect(0,0,c.width,c.height);return c.toDataURL('image/png').split(',')[1];});
+ await cp.getByLabel('대표사진 파일',{exact:true}).setInputFiles({name:'virtual-device.png',mimeType:'image/png',buffer:Buffer.from(fileBytes,'base64')});
+ await cp.getByRole('button',{name:'대표사진 저장',exact:true}).click();await cp.waitForFunction(()=>localStorage.getItem('fixture-cover')!==null);
+ assert.equal(await cp.evaluate(()=>globalThis.__coverSaved),'t1');
+ cp.once('dialog',d=>d.accept());await cp.getByRole('button',{name:'독립 대표사진 해제',exact:true}).click();await cp.waitForFunction(()=>localStorage.getItem('fixture-cover')===null);
+ await cp.getByText('독립 대표사진 등록',{exact:true}).click();
  await cp.getByText('기본 사진 150장 선택',{exact:true}).click();await cp.locator('[data-cover-id="cover-150"]').waitFor({state:'attached'});assert.equal(await cp.locator('[data-cover-id]').count(),150);
  await cp.locator('[data-cover-id="cover-001"]').click();await cp.waitForFunction(()=>localStorage.getItem('fixture-cover')!==null);assert.equal(await cp.evaluate(()=>globalThis.__coverSaved),'t1');
  await cp.reload();await cp.getByRole('button',{name:'전체 여행',exact:true}).click();await cp.locator('.trip-card[data-trip-id="t1"] .route-cover img[src^="data:image/"]').waitFor();
