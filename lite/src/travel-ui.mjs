@@ -83,6 +83,7 @@ const add=(p,t,s)=>{const e=node(t,s);p.append(e);return e;};
 const fmt=n=>n===null?'분류 검토 필요':Number(n).toLocaleString('ko-KR')+'원';
 const options=(values)=>values.map(x=>typeof x==='string'?{value:x,label:x}:x);
 function decorateDashboardButton(button,label,info=''){
+ button.style.setProperty('min-height','46px','important');button.style.setProperty('height','46px','important');button.style.minWidth='0';button.style.boxSizing='border-box';
  const keys={'여행일정':'calendar','여행지도':'pin','교통·차량':'transport','숙박·예약':'lodging','경비관리':'wallet','여행준비':'checklist','주문관리':'utensils','여행기록':'camera','여행통계':'coins'};
  iconButton(button,keys[label],label,label);
  const face=button.querySelector('.compact-face'),svg=face.querySelector('svg'),name=face.querySelector('.compact-label');
