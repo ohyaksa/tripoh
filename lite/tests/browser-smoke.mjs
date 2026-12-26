@@ -2,7 +2,7 @@
 import {chromium} from 'playwright';import assert from 'node:assert/strict';
 import {createServer} from 'node:http';import {readFile} from 'node:fs/promises';import {resolve,extname,sep} from 'node:path';import {fileURLToPath} from 'node:url';
 const base=fileURLToPath(new URL('../',import.meta.url));
-const server=createServer(async(req,res)=>{try{const path=resolve(base,'.'+new URL(req.url,'http://localhost').pathname);if(path!==base&&!path.startsWith(base.endsWith(sep)?base:base+sep))throw Error('blocked');const body=await readFile(path);res.setHeader('Content-Type',extname(path)==='.mjs'?'text/javascript':'text/html; charset=utf-8');res.end(body);}catch{res.statusCode=404;res.end('not found');}});
+const server=createServer(async(req,res)=>{try{const path=resolve(base,'.'+new URL(req.url,'http://localhost').pathname);if(path!==base&&!path.startsWith(base.endsWith(sep)?base:base+sep))throw Error('blocked');const body=await readFile(path);res.setHeader('Content-Type',extname(path)==='.mjs'?'text/javascript':extname(path)==='.webp'?'image/webp':'text/html; charset=utf-8');res.end(body);}catch{res.statusCode=404;res.end('not found');}});
 await new Promise(r=>server.listen(0,'127.0.0.1',r));const url='http://127.0.0.1:'+server.address().port;
 const fake=`const member={role:'member',memberId:'m1',name:'가상 회원',groupId:'g1'};let watch,notify;
 const trip={id:'t1',groupId:'g1',name:'가상 여행',scope:'domestic',region:'강원도',start:'2027-01-01',end:'2027-01-02',people:2,status:'계획중'};
