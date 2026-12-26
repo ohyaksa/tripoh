@@ -49,6 +49,23 @@ try{
   await assertSucceeds(updateDoc(doc(master,'members',memberData.email),{active:true}));
   await assertSucceeds(getDoc(doc(member,'groups',groupA)));
  });
+ await test('FIX-06 independent cover server permissions and backup record',async()=>{
+ const t='cover-isolated-fixture',root=doc(master,'trips',t),image={image:'data:image/jpeg;base64,AAAA',width:384,height:288};
+ await setDoc(root,{groupId:groupA,name:'cover fixture',region:'',scope:'domestic',area:'',country:'',start:'2027-04-01',end:'2027-04-02',people:2,status:'계획중'});
+ const cover=f=>doc(f,'trips',t,'covers','primary');
+ await assertSucceeds(setDoc(cover(master),image));
+ await assertSucceeds(getDoc(cover(member)));
+ for(const f of [outsider,guest,wrongUid])await assertFails(getDoc(cover(f)));
+ await assertFails(setDoc(cover(member),image));
+ await assertFails(setDoc(cover(master),{...image,width:801}));
+ await assertFails(setDoc(doc(master,'trips',t,'covers','other'),image));
+ const session=async()=>({role:'master',uid:'master-uid'});
+ const archive=await createBackupStore({db:firestore,f:master,session}).exportTrip(t,{full:true});
+ assert.deepEqual(archive.records.find(r=>r.path.join('/')==='trips/'+t+'/covers/primary').data,image);
+ await updateDoc(root,{status:'여행완료'});
+ await assertFails(setDoc(cover(master),image));await assertFails(deleteDoc(cover(master)));
+ await assertSucceeds(getDoc(cover(member)));
+ });
  await test('공유 단건 get만 허용, 목록/쓰기/원본 접근 차단, 폐기',async()=>{
   await assertSucceeds(setDoc(doc(master,'sharedTrips',token),share));
   await assertSucceeds(getDoc(doc(guest,'sharedTrips',token)));
