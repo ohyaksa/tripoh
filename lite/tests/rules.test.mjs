@@ -475,6 +475,7 @@ try{
  await test('V43 미참여 마스터 신규 배정 차단, 관리와 기존 기록 유지',async()=>{const g=doc(master,'groups',groupA),p=(...s)=>doc(master,'trips','v26-a',...s),car={name:'가상 차량',capacity:3,driver:'마스터',riders:[],driverId:'master',riderIds:[]},check={title:'준비물',category:'',assignee:'master',done:false};await assertSucceeds(updateDoc(g,{masterParticipates:true}));await assertSucceeds(setDoc(p('cars','master-old'),car));await assertSucceeds(setDoc(p('checklists','master-old'),check));await assertSucceeds(updateDoc(g,{masterParticipates:false}));await assertSucceeds(getDoc(p()));await assertSucceeds(updateDoc(p(),{name:'관리 가능'}));await assertFails(setDoc(p('cars','master-new'),car));await assertFails(setDoc(p('cars','master-rider'),{...car,driver:'',driverId:'',riders:['마스터'],riderIds:['master']}));await assertFails(setDoc(p('checklists','master-new'),check));await assertSucceeds(updateDoc(p('cars','master-old'),{capacity:4}));await assertSucceeds(updateDoc(p('checklists','master-old'),{done:true}));await assertSucceeds(setDoc(p('cars','master-new'),{...car,driver:'',driverId:''}));await assertFails(updateDoc(p('cars','master-new'),{driver:'마스터',driverId:'master'}));await assertSucceeds(setDoc(p('checklists','master-new'),{...check,assignee:''}));await assertFails(updateDoc(p('checklists','master-new'),{assignee:'master'}));await assertSucceeds(updateDoc(g,{masterParticipates:true}));await assertSucceeds(updateDoc(p('checklists','master-new'),{assignee:'master'}));await assertSucceeds(updateDoc(p(),{name:'가상 여행'}));});
  await test('V32 완료 여행 읽기 유지, 모든 변경 차단 및 명시적 재개방',async()=>{
   const t=f=>doc(f,'trips','v26-a'),s=f=>doc(f,'trips','v26-a','schedules','s1'),e=f=>doc(f,'trips','v26-a','expenses','e1');
+  const preserved=[s(master),e(master),doc(master,'trips','v26-a','schedules','s1','photos','5'),doc(master,'trips','v26-a','cars','v30-car')];const snapshot=async()=>Promise.all(preserved.map(async ref=>{const d=await getDoc(ref);return {exists:d.exists(),data:d.data()};}));const before=await snapshot();
   await assertSucceeds(updateDoc(t(master),{status:'여행완료'}));
   await assertSucceeds(getDoc(s(member)));
   await assertFails(updateDoc(s(master),{budget:100}));
@@ -489,6 +490,7 @@ try{
   await assertFails(deleteDoc(doc(master,'trips','v26-a','schedules','s1','photos','5')));
   await assertFails(setDoc(doc(master,'trips','v26-a','menus','s1'),{open:true}));
   await assertSucceeds(updateDoc(t(master),{status:'완료 대기중'}));
+  assert.deepEqual(await snapshot(),before);
   await assertSucceeds(updateDoc(s(master),{budget:2500}));
   await assertSucceeds(updateDoc(s(master),{manualKm:24.5,manualMins:35}));
   await assertFails(updateDoc(s(master),{manualKm:-1}));
