@@ -52,8 +52,8 @@ try{
  await field('start').fill('2030-06-02');assert.equal(await field('end').inputValue(),'');
  await field('start').fill('2030-06-01');await field('end').fill('2030-06-05');
  await field('people').fill('3');assert.equal(await page.locator('.route-editor').evaluate(e=>e.open),true);assert.equal(await field('status').getAttribute('type'),'hidden');assert.equal(await field('status').inputValue(),'계획중');assert.equal(await field('end').getAttribute('min'),'2030-06-01');assert.equal(await page.locator('.trip-input-duration').innerText(),'4박 5일');
- for(const [code,city] of [['IT','로마'],['CH','취리히']]){
-  await input('국가 검색').fill(code);await input('도시 검색 또는 직접 입력').fill(city);await b('여행지 추가').click();
+ for(const [code,city,region] of [['IT','로마','라치오'],['CH','취리히','취리히주']]){
+  await input('국가 검색').fill(code);await input('행정구역').fill(region);await input('도시 검색 또는 직접 입력').fill(city);await b('여행지 추가').click();
  }
  await b('방문 추가').click();await b('방문 추가').click();assert.equal(await input('구간 유형').count(),1);await page.getByText('먼저 추가한 구간의 유형을 선택하세요.',{exact:true}).waitFor();await input('구간 유형').selectOption('stay');
  assert.match(await page.locator('.segment-card-info strong').first().innerText(),/체류$/);
@@ -86,7 +86,7 @@ try{
  await page.locator('.segment-waypoint-summary>summary').click();await page.locator('.segment-waypoint-summary').getByText(/가상 경유지/).waitFor();assert.ok(!(await page.locator('.segment-waypoint-summary').innerText()).includes('PRIVATE-WAYPOINT'));
  const lockedSummary=await page.locator('.route-summary > p').first().textContent();
  assert.match(lockedSummary,/체류.*날짜 고정/);assert.ok(!lockedSummary.includes('미정'));
- await page.locator('.service-summary-list>summary').click();await page.locator('.service-summary-list').getByText('가상 숙소',{exact:true}).waitFor();assert.ok(!(await page.locator('.service-summary-list').innerText()).includes('BOOK-TEST'));await page.locator('.booking-summary-list>summary').click();await page.locator('.booking-summary-list').getByText('예약번호 BOOK-TEST',{exact:true}).waitFor();assert.equal(await page.evaluate(()=>current.plan.destinations.length),2);
+ await page.locator('.service-summary-list>summary').click();await page.locator('.service-summary-list').getByText('가상 숙소',{exact:true}).waitFor();assert.ok(!(await page.locator('.service-summary-list').innerText()).includes('BOOK-TEST'));await page.locator('.booking-summary-list>summary').click();await page.locator('.booking-summary-list').getByText('예약번호 BOOK-TEST',{exact:true}).waitFor();assert.equal(await page.evaluate(()=>current.plan.destinations.length),2);assert.deepEqual(await page.evaluate(()=>current.plan.destinations.map(d=>[d.countryCode,d.region,d.city])),[['IT','라치오','로마'],['CH','취리히주','취리히']]);
  const add=page.locator('.period-heading button').first();await add.click();
  const header=page.locator('.schedule-entry-header');
  assert.equal(await header.evaluate(el=>getComputedStyle(el).position),'sticky');
