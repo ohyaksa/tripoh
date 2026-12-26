@@ -99,6 +99,7 @@ export function planFullRestore(archive,{targetTripId,groupId,memberIds=[]}={}){
   else if(k==='menus'&&len===4&&p[2]==='items'){if(typeof d.enabled!=='boolean')throw Error('메뉴 판매 상태 확인');v={...menuItem(d),enabled:d.enabled};rank=3;}
   else if(k==='menus'&&len===6&&p[2]==='items'&&p[4]==='orders'){person(p[5]);if(p[5]!=='master'&&!/^[a-f0-9]{48}$/.test(p[5]))throw Error('주문자 ID 확인');v={name:str(d.name,80,true),qty:quantity(d.qty)};rank=4;}
   else if(k==='menus'&&len===6&&p[2]==='items'&&p[4]==='guestOrders'){const g=source.get('guestHistory/'+p[5]);if(!g||g.name!==d.name)throw Error('초대 주문자 이력 불일치');v={name:str(d.name,80,true),qty:quantity(d.qty)};rank=4;}
+  else if(k==='covers'&&len===2&&p[1]==='primary'){if(!validImage(d,false))throw Error('대표사진 원본 규격 확인');v={image:d.image,width:d.width,height:d.height};if(Object.hasOwn(d,'savedAt')){v.savedAt=timestampData(d.savedAt);if(v.savedAt===null)throw Error('사진 시간 확인');}rank=3;}
   else if(len===4&&((k==='schedules'&&p[2]==='photos')||(k==='expenses'&&p[2]==='receipts'))){if(!validImage(d,k==='expenses'))throw Error('사진·영수증 원본 규격 확인');v={image:d.image,width:d.width,height:d.height};if(Object.hasOwn(d,'savedAt')){v.savedAt=timestampData(d.savedAt);if(v.savedAt===null)throw Error('사진 시간 확인');}rank=3;}
   else if(archive.schema>=5&&k==='itineraryChanges'&&len===2){v={...itineraryHistoryData(d),restoredFrom:d.restoredFrom??archive.tripId};rank=1;}
   else if(base===4&&isClosureArchivePath(r.path)){v=k==='accounting'?normalizedClosure(d):normalizedClosureHistory(d);rank=k==='accounting'?9:8;}
