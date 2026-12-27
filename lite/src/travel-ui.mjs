@@ -324,14 +324,14 @@ export function mountTravel(root,api,member,{status,isCurrent,onPanel=()=>{},onG
   if(displayDate!==initialClock.date||entryPreference!==prefs.entryDay)dayFilter='auto';
   displayDate=initialClock.date;entryPreference=prefs.entryDay;
   incoming.hidden=!pendingLink||presentation.tone==='complete'||mapProvider(trip.scope)!=='kakao';
-  const facts=phaseFacts(loaded),sum=totals(schedules,expenses);const registration=(present,known=false)=>present?'등록됨':known?'미등록':'확인 불가';const hasFood=schedules.some(s=>['식당','카페/간식'].includes(s.budgetCategory)||['식당','카페'].includes(s.category));const dashboardInfo={
+  const facts=phaseFacts(loaded),sum=totals(schedules,expenses);const registration=(present,known=false)=>present?'등록됨':known?'미등록':'확인 불가';const hasFood=schedules.some(s=>['식당','카페/간식'].includes(s.budgetCategory)||['식당','카페'].includes(s.category));const registrationTrip=trip.id;const registrationSnapshot=loaded;const updateRegistration=(label,value)=>{if(!active()||selected!==registrationTrip||loaded!==registrationSnapshot)return;const nav=detail.querySelector('.dashboard-menu,.completed-dashboard-menu');const b=nav&&[...nav.querySelectorAll('button')].find(x=>x.getAttribute('aria-label')===label);if(b)decorateDashboardButton(b,label,value);};const orderCandidates=[...schedules,...(master?(loaded.archivedSchedules??[]):[])].filter(x=>['식당','카페/간식'].includes(x.budgetCategory)||['식당','카페'].includes(x.category));if(api.menus?.load&&orderCandidates.length)void (async()=>{let failed=false;for(const x of orderCandidates){if(!active()||loaded!==registrationSnapshot)return;try{const m=await api.menus.load(trip.id,x.id);if(m&&Array.isArray(m.items)&&m.items.some(i=>Array.isArray(i.orders)&&i.orders.length)){updateRegistration('주문관리','등록됨');return;}if(m&&!Array.isArray(m.items))failed=true;}catch{failed=true;}}updateRegistration('주문관리',failed?'확인 불가':'미등록');})();if(api.media?.getCover)void Promise.resolve().then(()=>api.media.getCover(trip.id)).then(c=>{if(c)updateRegistration('여행기록','등록됨');}).catch(()=>{});const dashboardInfo={
     '여행일정':registration(schedules.length,Array.isArray(loaded.schedules)),
     '여행지도':registration(schedules.some(validCoords),Array.isArray(loaded.schedules)),
     '교통·차량':registration((loaded.serviceSummaries??[]).some(x=>x.kind==='transport')||loaded.extras.cars?.length),
     '숙박·예약':registration(loaded.bookingSummaries?.length||(loaded.serviceSummaries??[]).some(x=>x.kind==='stay')||schedules.some(s=>s.category==='숙박')),
     '경비관리':registration(expenses.length,!api.accounting&&Array.isArray(expenses)),
     '여행준비':registration((loaded.extras.checks??[]).length||(loaded.extras.personal??[]).length),
-    '주문관리':!hasFood&&Array.isArray(loaded.schedules)?'해당없음':'확인 불가',
+    '주문관리':'확인 불가',
     '여행기록':registration(facts.memos),
     '여행통계':registration(schedules.length||expenses.length,!api.accounting&&Array.isArray(loaded.schedules)&&Array.isArray(expenses))
    };
