@@ -209,6 +209,14 @@ service cloud.firestore {
   match /trips/{t}/{collection}/{docId}/{remaining=**} {
    allow get,list,delete: if deleteLocked(t);
   }
+  // Collection-group queries require explicit collection IDs in a recursive match.
+  // Only allow list for these names below a concrete locked trip/invitation.
+  match /trips/{t}/{ancestor=**}/items/{docId} { allow list: if deleteLocked(t); }
+  match /trips/{t}/{ancestor=**}/orders/{docId} { allow list: if deleteLocked(t); }
+  match /trips/{t}/{ancestor=**}/guestOrders/{docId} { allow list: if deleteLocked(t); }
+  match /trips/{t}/{ancestor=**}/photos/{docId} { allow list: if deleteLocked(t); }
+  match /trips/{t}/{ancestor=**}/receipts/{docId} { allow list: if deleteLocked(t); }
+  match /guestInvites/{key}/{ancestor=**}/items/{docId} { allow list: if inviteDeleteLocked(key); }
   function shareWriteUnlocked(token) {
    return (!exists(registryPath(token)) || noDeleteJob(get(registryPath(token)).data.tripId))
     && (!existsAfter(registryPath(token)) || noDeleteJob(getAfter(registryPath(token)).data.tripId));

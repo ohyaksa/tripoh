@@ -81,6 +81,12 @@ test('REST diagnostic: token authentication, SDK list and showMissing separately
  }
  const scoped=await fetch(base+'trips/'+t+':runQuery',{method:'POST',headers:{...headers,'Content-Type':'application/json'},body:JSON.stringify({structuredQuery:{from:[{collectionId:'items',allDescendants:true}],select:{fields:[{fieldPath:'__name__'}]}}})});
  console.log('REST DIAGNOSTIC scoped descendant query',scoped.status,(await scoped.text()).slice(0,350));
+ // The less-specific query must never be granted even with a valid target lock.
+ const groupQuery={structuredQuery:{from:[{collectionId:'items',allDescendants:true}],select:{fields:[{fieldPath:'__name__'}]}}};
+ for(const parent of [':runQuery','trips/'+other+':runQuery']){
+  const denied=await fetch(base.replace(/\/$/,'')+(parent.startsWith(':')?parent:'/'+parent),{method:'POST',headers:{...headers,'Content-Type':'application/json'},body:JSON.stringify(groupQuery)});
+  assert.equal(denied.status,403,'unscoped or unrelated group query must deny');
+ }
  const rows=await db.getDocsFromServer(db.collection(f,'sharedTrips',token,'guideNotes'));
  assert.equal(rows.size,1);
 });
