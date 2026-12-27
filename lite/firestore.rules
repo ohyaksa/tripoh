@@ -207,8 +207,13 @@ service cloud.firestore {
   }
   // Root excluded. Rules only extend reads/deletes in the selected trip while locked.
   match /trips/{t}/{collection}/{docId}/{remaining=**} {
-   allow get,list,delete: if deleteLocked(t);
+   allow list,delete: if deleteLocked(t);
   }
+  // Existing non-private document get rules remain unchanged. Restrict the
+  // additional single-document read to the three owner-only record families.
+  match /trips/{t}/privateExpenses/{memberId}/items/{itemId} { allow get: if deleteLocked(t); }
+  match /trips/{t}/privateExpenseRestore/{memberId}/items/{itemId} { allow get: if deleteLocked(t); }
+  match /trips/{t}/personalChecks/{memberId}/items/{itemId} { allow get: if deleteLocked(t); }
   // Collection-group queries require explicit collection IDs in a recursive match.
   // Only allow list for these names below a concrete locked trip/invitation.
   match /trips/{t}/{ancestor=**}/items/{docId} { allow list: if deleteLocked(t); }
