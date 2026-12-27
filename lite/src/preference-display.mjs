@@ -10,7 +10,7 @@ export function scheduleCostLabel(s,expenses,mode){
  return mode==='actual'?actualText:'예산 '+won(s.budget||0)+' · '+actualText;
 }
 export function sortVisibleTrips(rows,prefs,today){
- if(prefs.tripSort!=='upcoming')return rows.slice();
+ if(prefs.tripSort!=='upcoming')return rows.slice().sort((a,b)=>String(b.start??'').localeCompare(String(a.start??''))||String(a.id).localeCompare(String(b.id)));
  const rank=t=>{const s=displayStatus(t,typeof today==='function'?today(t):today);return s==='여행중'?0:s==='계획중'?1:s==='완료 대기중'?2:3;};
  return rows.slice().sort((a,b)=>rank(a)-rank(b)||(rank(a)<=1?String(a.start).localeCompare(String(b.start)):String(b.start).localeCompare(String(a.start)))||String(a.id).localeCompare(String(b.id)));
 }

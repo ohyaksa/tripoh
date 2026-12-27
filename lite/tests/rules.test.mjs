@@ -49,6 +49,24 @@ try{
   await assertSucceeds(updateDoc(doc(master,'members',memberData.email),{active:true}));
   await assertSucceeds(getDoc(doc(member,'groups',groupA)));
  });
+ await test('FIX-06 independent cover server permissions and backup record',async()=>{
+ const t='cover-isolated-fixture',root=doc(master,'trips',t),image={image:'data:image/jpeg;base64,AAAA',width:384,height:288};
+ await setDoc(root,{groupId:groupA,name:'cover fixture',region:'',scope:'domestic',area:'',country:'',start:'2027-04-01',end:'2027-04-02',people:2,status:'계획중'});
+ const cover=f=>doc(f,'trips',t,'covers','primary');
+ await assertSucceeds(setDoc(cover(master),image));
+ await assertSucceeds(getDoc(cover(member)));
+ for(const f of [outsider,guest,wrongUid])await assertFails(getDoc(cover(f)));
+ await assertFails(setDoc(cover(member),image));
+ await assertFails(setDoc(cover(master),{...image,width:801}));
+ await assertFails(setDoc(doc(master,'trips',t,'covers','other'),image));
+ const session=async()=>({role:'master',uid:'master-uid'});
+ const archive=await createBackupStore({db:firestore,f:master,session}).exportTrip(t,{full:true});
+ assert.deepEqual(archive.records.find(r=>r.path.join('/')==='trips/'+t+'/covers/primary').data,image);
+ const target='cover-isolated-restored';await createFullRestoreStore({db:firestore,f:master,session}).restore(archive,groupA,target,'RESTORE_NEW_TRIP');assert.deepEqual((await getDoc(doc(master,'trips',target,'covers','primary'))).data(),image);
+ await updateDoc(root,{status:'여행완료'});
+ await assertFails(setDoc(cover(master),image));await assertFails(deleteDoc(cover(master)));
+ await assertSucceeds(getDoc(cover(member)));
+ });
  await test('공유 단건 get만 허용, 목록/쓰기/원본 접근 차단, 폐기',async()=>{
   await assertSucceeds(setDoc(doc(master,'sharedTrips',token),share));
   await assertSucceeds(getDoc(doc(guest,'sharedTrips',token)));
@@ -99,7 +117,9 @@ try{
  await st.setScheduleDone('guard-fixture','s2',false);assert.equal(await rev(),4);
  await st.archiveRecord('guard-fixture','s2','schedules',true);assert.equal(await rev(),5);
  const b=writeBatch(master);b.update(root,{scheduleRevision:6});b.update(sr,{durationMinutes:1441});await assertFails(b.commit());assert.equal(await rev(),5);
+ const beforeRows=await Promise.all(['s1','s2'].map(async k=>(await getDoc(doc(master,'trips','guard-fixture','schedules',k))).data()));
  await st.setCompleted('guard-fixture',true);await assert.rejects(()=>st.saveSchedule('guard-fixture',s,'s1'));assert.equal(await rev(),5);
+ await assertFails(updateDoc(doc(member,'trips','guard-fixture'),{status:'계획중'}));await st.setCompleted('guard-fixture',false);assert.equal(await rev(),5);assert.deepEqual(await Promise.all(['s1','s2'].map(async k=>(await getDoc(doc(master,'trips','guard-fixture','schedules',k))).data())),beforeRows);
  });
  await test('guarded itinerary apply receipt, replay, concurrent insert rejection and undo are atomic',async()=>{
  const t={groupId:groupA,name:'atomic fixture',region:'',scope:'domestic',area:'',country:'',start:'2027-04-01',end:'2027-04-03',people:2,status:'계획중'},s={day:1,time:'09:00',place:'A',category:'식당',budgetCategory:'식당',budget:0,address:'',phone:'',lat:null,lng:null,memo:'',expenseMemo:'',done:false,durationMinutes:30,manualMins:10};
@@ -300,7 +320,8 @@ try{
   await assertSucceeds(getDoc(path(member,'cars','car1')));
   await assertFails(updateDoc(path(member,'cars','car1'),{capacity:4}));
   await assertFails(getDoc(path(guest,'cars','car1')));
-  await assertSucceeds(deleteDoc(path(member,'personalChecks',memberData.memberId,'items','p1')));
+  const own=path(member,'personalChecks',memberData.memberId,'items','p1');const ownBefore=(await getDoc(own)).data();await assertSucceeds(updateDoc(path(master),{status:'여행완료'}));await assertSucceeds(getDoc(own));await assertFails(getDoc(path(master,'personalChecks',memberData.memberId,'items','p1')));await assertFails(getDoc(path(outsider,'personalChecks',memberData.memberId,'items','p1')));await assertFails(updateDoc(own,{done:true}));await assertFails(deleteDoc(own));await assertSucceeds(updateDoc(path(master),{status:'완료 대기중'}));assert.deepEqual((await getDoc(own)).data(),ownBefore);
+  await assertSucceeds(deleteDoc(own));
   const buying={...check,title:'가상 구입',category:'가상 마트',major:'buy',price:5000,memo:'확인'};
   await assertSucceeds(setDoc(path(master,'checklists','buy1'),buying));
   await assertFails(updateDoc(path(master,'checklists','buy1'),{price:-1}));
@@ -455,6 +476,7 @@ try{
  await test('V43 미참여 마스터 신규 배정 차단, 관리와 기존 기록 유지',async()=>{const g=doc(master,'groups',groupA),p=(...s)=>doc(master,'trips','v26-a',...s),car={name:'가상 차량',capacity:3,driver:'마스터',riders:[],driverId:'master',riderIds:[]},check={title:'준비물',category:'',assignee:'master',done:false};await assertSucceeds(updateDoc(g,{masterParticipates:true}));await assertSucceeds(setDoc(p('cars','master-old'),car));await assertSucceeds(setDoc(p('checklists','master-old'),check));await assertSucceeds(updateDoc(g,{masterParticipates:false}));await assertSucceeds(getDoc(p()));await assertSucceeds(updateDoc(p(),{name:'관리 가능'}));await assertFails(setDoc(p('cars','master-new'),car));await assertFails(setDoc(p('cars','master-rider'),{...car,driver:'',driverId:'',riders:['마스터'],riderIds:['master']}));await assertFails(setDoc(p('checklists','master-new'),check));await assertSucceeds(updateDoc(p('cars','master-old'),{capacity:4}));await assertSucceeds(updateDoc(p('checklists','master-old'),{done:true}));await assertSucceeds(setDoc(p('cars','master-new'),{...car,driver:'',driverId:''}));await assertFails(updateDoc(p('cars','master-new'),{driver:'마스터',driverId:'master'}));await assertSucceeds(setDoc(p('checklists','master-new'),{...check,assignee:''}));await assertFails(updateDoc(p('checklists','master-new'),{assignee:'master'}));await assertSucceeds(updateDoc(g,{masterParticipates:true}));await assertSucceeds(updateDoc(p('checklists','master-new'),{assignee:'master'}));await assertSucceeds(updateDoc(p(),{name:'가상 여행'}));});
  await test('V32 완료 여행 읽기 유지, 모든 변경 차단 및 명시적 재개방',async()=>{
   const t=f=>doc(f,'trips','v26-a'),s=f=>doc(f,'trips','v26-a','schedules','s1'),e=f=>doc(f,'trips','v26-a','expenses','e1');
+  const preserved=[s(master),e(master),doc(master,'trips','v26-a','schedules','s1','photos','5'),doc(master,'trips','v26-a','cars','v30-car')];const snapshot=async()=>Promise.all(preserved.map(async ref=>{const d=await getDoc(ref);return {exists:d.exists(),data:d.data()};}));const before=await snapshot();
   await assertSucceeds(updateDoc(t(master),{status:'여행완료'}));
   await assertSucceeds(getDoc(s(member)));
   await assertFails(updateDoc(s(master),{budget:100}));
@@ -469,6 +491,7 @@ try{
   await assertFails(deleteDoc(doc(master,'trips','v26-a','schedules','s1','photos','5')));
   await assertFails(setDoc(doc(master,'trips','v26-a','menus','s1'),{open:true}));
   await assertSucceeds(updateDoc(t(master),{status:'완료 대기중'}));
+  assert.deepEqual(await snapshot(),before);
   await assertSucceeds(updateDoc(s(master),{budget:2500}));
   await assertSucceeds(updateDoc(s(master),{manualKm:24.5,manualMins:35}));
   await assertFails(updateDoc(s(master),{manualKm:-1}));
@@ -705,9 +728,11 @@ try{
   assert.deepEqual((await getDoc(p(id,'accountingClosureHistory',token))).data(),(await getDoc(p(t,'accountingClosureHistory',token))).data());
   await assertFails(updateDoc(p(id,'expenses','linked'),{amount:1}));
   await assertFails(deleteDoc(p(id,'accountingClosureHistory',token)));
+  const financePaths=[['accounting','closure'],['accounting','settings'],['accountingClosureHistory',token],['expenses','linked'],['accountingClassifications','linked'],['accountingTransfers','m'],['accountingTransfers','x']];const financeSnapshot=async()=>Promise.all(financePaths.map(async path=>(await getDoc(p(id,...path))).data()));const financeBefore=await financeSnapshot();
   await travel.setCompleted(id,true);
   await assert.rejects(()=>travel.activateScheduleGuard(id));
   await assert.rejects(()=>travel.saveSchedule(id,s,'a'));
+  assert.deepEqual(await financeSnapshot(),financeBefore);await travel.setCompleted(id,false);assert.deepEqual(await financeSnapshot(),financeBefore);
   assert.deepEqual((await getDoc(p(id,'accounting','closure'))).data(),(await getDoc(p(t,'accounting','closure'))).data());
  });
  await test('itinerary history page reads are bounded and stable for duplicate restored revisions',async()=>{

@@ -41,7 +41,7 @@ try{
   if(u.hostname==='api.open-meteo.com')return r.fulfill({json:{daily:{time:['2027-04-01'],temperature_2m_min:[6],temperature_2m_max:[15],weather_code:[1],precipitation_probability_max:[10]}}});
   if(u.origin!=='http://localhost:5601')return r.abort();
   const path=u.pathname;
-  const expectedVersion=path==='/src/pwa-shell.mjs'?'multi-012-waypoints':['/src/travel-ui.mjs','/src/travel-store.mjs'].includes(path)?'multi-012-waypoints':'multi-004-home';
+  const expectedVersion=path==='/src/travel-ui.mjs'?'device-fix-017':['/src/pwa-shell.mjs','/src/travel-store.mjs'].includes(path)?'multi-012-waypoints':'multi-004-home';
   if(stalePaths.has(path)&&u.searchParams.get('online')!==expectedVersion){
    errors.push('unversioned release dependency '+path);
    return r.fulfill({contentType:'text/javascript',body:'export const staleRC3=true;'});
@@ -54,12 +54,12 @@ try{
  });
  const link='https://kko.to/RC4_test';
  await page.addInitScript(()=>localStorage.setItem('tripoh-ui-preferences-v1',JSON.stringify({
-  format:'tripoh-ui-preferences',schema:1,settings:{font:'xlarge',timeBasis:'destination',map:'collapsed'}
+  format:'tripoh-ui-preferences',schema:1,settings:{font:'xlarge',timeBasis:'destination',map:'collapsed',startScreen:'recent'}
  })));
  await page.goto('http://localhost:5601/index.html#kakao-place='+encodeURIComponent(link));
  const button=name=>page.getByRole('button',{name,exact:true});
  const day=page.getByLabel('일정 일차 선택',{exact:true});
- const tone=async name=>{await page.locator('[data-trip-tone="'+name+'"]').waitFor();assert.deepEqual(errors,[]);};
+ const tone=async name=>{try{await page.locator('[data-trip-tone="'+name+'"]').waitFor();}catch(e){console.error('RC4 initialization diagnostic',JSON.stringify(await page.evaluate(()=>({status:document.getElementById('status')?.textContent,focused:document.getElementById('travelRoot')?.dataset.focused,body:document.body.innerText.slice(0,3000),tones:[...document.querySelectorAll('[data-trip-tone]')].map(x=>x.dataset.tripTone)}))),errors);throw e;}assert.deepEqual(errors,[]);};
  const width=async label=>{
   const overflow=await page.evaluate(()=>document.documentElement.scrollWidth-innerWidth);
   assert.ok(overflow<=1,label+' overflow '+overflow);
@@ -68,10 +68,17 @@ try{
   await page.clock.setFixedTime(new Date(iso));
   await page.evaluate(()=>window.dispatchEvent(new Event('pageshow')));
  };
- await button('입장').click();await tone('planned');
+ // Upcoming trip must open automatically under the v0.1 home policy.
+  await tone('planned');
  assert.match(await page.locator('.trip-hero').innerText(),/D-1/);
- assert.match(await page.locator('.trip-prep').innerText(),/예약·확인 0\/1/);
- await button('날짜별 요약').click();
+ const prep=page.locator('.trip-prep');
+ const prepMore=prep.locator('details');
+ assert.equal(await prepMore.count(),1);
+ assert.equal(await prepMore.evaluate(d=>d.open),false);
+ await prepMore.locator('summary').filter({hasText:'준비·날짜별 요약'}).click();
+ assert.equal(await prepMore.evaluate(d=>d.open),true);
+ assert.match(await prep.innerText(),/예약·확인 0\/1/);
+ await prepMore.getByRole('button',{name:'날짜별 요약',exact:true}).click();
  assert.equal(await page.locator('.day-overview').count(),3);
  assert.equal(await page.locator('.day-overview[open]').count(),0);
  await page.locator('.day-overview[data-day="2"] > summary').click();
@@ -129,7 +136,7 @@ try{
  assert.equal(await page.locator('.ledger-balance-row:visible').count(),2);
  assert.deepEqual(await page.evaluate(()=>[trip.status,writes]),['계획중',[]]);
  await page.evaluate(()=>{window.trip.status='여행완료';});
- await button('← 여행 목록').click();await button('최종통계').click();
+ await button('← 여행 목록').click();await button('전체 여행').click();await button('최종통계').click();
  await tone('complete');await wrap.getByText(/통합 지출 9,000원/).waitFor();
  await button('일정·사진').click();
  await page.getByText('보존 메모',{exact:true}).waitFor();

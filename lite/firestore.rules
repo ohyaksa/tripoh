@@ -827,6 +827,12 @@ service cloud.firestore {
       && ((master() && editableTrip(tripId)) || ownAllowedExpense(tripId,expense));
    }
    // Immutable master-only operation receipts. Rules enforce revision pairing, not client-side itinerary math.
+   match /covers/{slot} {
+    allow get,list: if tripAccess(tripId);
+    allow create: if slot=='primary' && restoreOpen(tripId) && restoredPhotoShape(request.resource.data) && request.resource.data.width<=800 && request.resource.data.height<=800;
+    allow create,update: if slot=='primary' && master() && editableTrip(tripId) && photoShape(request.resource.data) && request.resource.data.width<=800 && request.resource.data.height<=800;
+    allow delete: if slot=='primary' && master() && editableTrip(tripId);
+   }
    match /itineraryChanges/{operationId} {
     allow get,list: if master();
     // Restored receipts are historical evidence only, never active undo/replay operations.

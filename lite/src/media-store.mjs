@@ -21,6 +21,9 @@ export function createMediaStore({db,f,session}){
  const path=(t,k,receipt)=>['trips',id(t),receipt?'expenses':'schedules',id(k),receipt?'receipts':'photos'];
  const slot=(n,receipt)=>{const x=String(n);if(!(receipt?['1','2','3']:['1','2','3','4','5']).includes(x))throw Error('사진 슬롯 확인');return x;};
  return {
+  async getCover(t){await session();const snap=await db.getDocFromServer(db.doc(f,'trips',id(t),'covers','primary'));return snap.exists()&&validImage(snap.data())?snap.data():null;},
+  async saveCover(t,v){if(!validImage(v))throw Error('대표사진 규격 확인');await session();await db.setDoc(db.doc(f,'trips',id(t),'covers','primary'),{image:v.image,width:v.width,height:v.height,savedAt:db.serverTimestamp()});},
+  async removeCover(t){await session();await db.deleteDoc(db.doc(f,'trips',id(t),'covers','primary'));},
   async list(t,k,receipt=false){await session();const s=await db.getDocsFromServer(db.collection(f,...path(t,k,receipt)));return s.docs.map(d=>({...d.data(),id:d.id})).filter(d=>validImage(d,receipt));},
   pendingSlots(t,k,receipt=false){const prefix=path(t,k,receipt).join('/')+'/';return [...pending.entries()].filter(([p])=>p.startsWith(prefix)).map(([p,state])=>({slot:p.slice(prefix.length),stage:state.stage,bytes:state.bytes}));},
   async save(t,k,n,v,receipt=false,{onStage=()=>{}}={}){

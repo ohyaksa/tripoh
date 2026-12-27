@@ -11,3 +11,23 @@ test('인증과 서버 쓰기 대기 구분, 같은 슬롯 중복 및 삭제 차
 
 test('master proxy order uses current trip group and stable identity, no email persisted',async()=>{const target={id:'d'.repeat(48),email:'test@example.com'},docs=new Map([['trips/t',{groupId:'g'}],['members/test@example.com',{memberId:target.id,name:'가상 회원',groupId:'g',active:true}]]);const db={doc:(_f,...p)=>p.join('/'),getDocFromServer:async p=>({exists:()=>docs.has(p),data:()=>docs.get(p)}),setDoc:async(p,v)=>docs.set(p,v)};let user={role:'master'};const store=createMenuStore({db,f:{},session:async()=>user});await store.saveOrder('t','s','i',2,target);assert.deepEqual(docs.get('trips/t/menus/s/items/i/orders/'+target.id),{qty:2,name:'가상 회원'});docs.get('members/test@example.com').groupId='other';await assert.rejects(store.saveOrder('t','s','i',3,target),/활성 회원/);docs.get('members/test@example.com').groupId='g';docs.get('members/test@example.com').active=false;await assert.rejects(store.saveOrder('t','s','i',3,target),/활성 회원/);user={role:'member',memberId:target.id,name:'가상 회원'};await assert.rejects(store.saveOrder('t','s','i',3,target),/마스터만/);});
 test('guest IDs distinct from registered member, combined order totals',()=>{const id='a'.repeat(48),items=[{id:'i',name:'식사',price:1500,enabled:true,orders:[{id,name:'회원',qty:1}]}];const rows=mergeGuestOrders(items,[{participantId:id,name:'초대자',orders:[{id:'i',qty:2}]}]);const v=orderTotals(rows);assert.equal(v.qty,3);assert.equal(v.total,4500);assert.equal(v.people.length,2);assert.equal(v.people[1].id,guestOrderId(id));assert.equal(guestName(' 초대자 '),'초대자');assert.throws(()=>guestName(' '));assert.throws(()=>guestOrderId('bad'));});
+import {independentCoverRecord,independentCoverView,assertCoverEditable} from '../src/independent-cover.mjs';
+import {test as coverTest} from 'node:test';
+import coverAssert from 'node:assert/strict';
+coverTest('FIX-06 independent cover record roundtrip and existing image limits',()=>{
+ const image={image:'data:image/jpeg;base64,AAAA',width:384,height:288};
+ coverAssert.deepEqual(independentCoverRecord(JSON.parse(JSON.stringify(image))),image);
+ coverAssert.equal(independentCoverView(image).src,image.image);
+ coverAssert.throws(()=>independentCoverRecord({...image,width:801}));
+ coverAssert.throws(()=>independentCoverRecord({...image,image:'https://example.com/photo'}));
+});
+coverTest('FIX-06 isolated cover edit guard',()=>{
+ coverAssert.doesNotThrow(()=>assertCoverEditable({status:'완료 대기중'},'master'));
+ for(const trip of [{status:'여행완료'},{status:'일정완료'},{archived:true}])coverAssert.throws(()=>assertCoverEditable(trip,'master'));
+ coverAssert.throws(()=>assertCoverEditable({},'member'));
+});
+
+coverTest('FIX-06 independent media path without schedule and no overwrite of existing photos',async()=>{
+ const docs=new Map([['trips/t/schedules/s/photos/1',{image:'original'}]]);const db={doc:(_f,...p)=>p.join('/'),serverTimestamp:()=> 'fixture-time',setDoc:async(p,v)=>docs.set(p,v),getDocFromServer:async p=>({exists:()=>docs.has(p),data:()=>docs.get(p)}),deleteDoc:async p=>docs.delete(p)};
+ const media=createMediaStore({db,f:{},session:async()=>({role:'master'})});const image={image:'data:image/jpeg;base64,AAAA',width:384,height:288};await media.saveCover('t',image);coverAssert.deepEqual(independentCoverRecord(await media.getCover('t')),image);await media.removeCover('t');coverAssert.equal(await media.getCover('t'),null);coverAssert.deepEqual(docs.get('trips/t/schedules/s/photos/1'),{image:'original'});
+});

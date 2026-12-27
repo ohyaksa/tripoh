@@ -57,7 +57,7 @@ export function chooseCover(plan,{photo=null,assets=catalog,continents=continent
  return {items:items.length?items:[fallbackAsset],extra:Math.max(0,countries.size-3)};
 }
 export function mountCover(root,plan,options){
- const {items,extra}=chooseCover(plan,options);root.replaceChildren();root.className='route-cover';
+ const {items,extra}=chooseCover(plan,options);root.replaceChildren();root.className=[...new Set(String(root.className||'').split(/\s+/).filter(Boolean).concat('route-cover'))].join(' ');
  for(const a of items){
   const img=document.createElement('img');img.alt=a.alt||'여행 대표 사진';img.loading='lazy';img.width=384;img.height=288;
   img.onerror=()=>{img.onerror=null;if(a.id!==common.id){img.alt=common.alt;img.src=common.src;}else img.hidden=true;};img.src=a.src;root.append(img);
