@@ -1,4 +1,4 @@
-import {executeTripPermanentDelete,planTripPermanentDelete,requirePredepartureDeleteTrip} from './trip-permanent-delete.mjs';
+import {executeTripPermanentDelete,planTripPermanentDelete} from './trip-permanent-delete.mjs';
 const idOk=x=>typeof x==='string'&&/^[-_a-zA-Z0-9]{1,128}$/.test(x);
 const tokenOk=x=>typeof x==='string'&&/^[a-f0-9]{48}$/.test(x);
 const fail=m=>{throw Error(m);};
@@ -6,8 +6,7 @@ const fail=m=>{throw Error(m);};
 // Linked mode deletes only the selected trip tree and documents positively bound
 // by tripId. Unbound historical trial-share copies are excluded, never guessed.
 // Full historical inventory mode remains isolated to an attested emulator.
-export function createFirebaseTripDeleteAdapter({db,f,session,projectId,idToken,fetcher=fetch,emulatorOrigin=null,inventoryProof=null,predepartureOnly=false,linkedOnly=false}){
- if(linkedOnly&&!predepartureOnly)fail('출발 전 연결 자료 삭제 범위 확인');
+export function createFirebaseTripDeleteAdapter({db,f,session,projectId,idToken,fetcher=fetch,emulatorOrigin=null,inventoryProof=null,linkedOnly=false}){
  if(!/^[a-z][a-z0-9-]{2,62}$/.test(projectId))fail('Firebase project ID');
  if(emulatorOrigin!==null&&(!/^http:\/\/(localhost|127\.0\.0\.1):[0-9]{1,5}$/.test(emulatorOrigin)||!projectId.startsWith('demo-')))fail('격리 시험 프로젝트만 허용');
  const origin=emulatorOrigin??'https://firestore.googleapis.com';
@@ -30,22 +29,6 @@ export function createFirebaseTripDeleteAdapter({db,f,session,projectId,idToken,
   ]);
   if(!legacy.empty)fail('구형 공유 연결 미확인: 삭제 중단');
   if(regs.some(x=>!tokenOk(x.id)||x.data().tripId!==t)||guests.some(x=>!tokenOk(x.id)||x.data().tripId!==t))fail('공유 소유 관계 불일치');
-  if(regs.length>8)fail('공유 링크 수가 안전한 원자적 완료 범위를 초과');
-  if(predepartureOnly&&regs.length){
-   const trip=await db.getDocFromServer(doc('trips/'+t));
-   if(!trip.exists())fail('여행 없음');
-   // A recorded historical trial share is not itself a reason to reject.
-   // Only a presently readable projection blocks pre-departure deletion.
-   const epoch=trip.data().shareEpoch??0;
-   if(!Number.isSafeInteger(epoch)||epoch<0)fail('여행 공유 상태 확인');
-   for(const row of regs){
-    const shared=await db.getDocFromServer(doc('sharedTrips/'+row.id));
-    if(!shared.exists())continue;
-    const v=shared.data(),regEpoch=row.data().epoch;
-    if(v.schema!==2||typeof v.active!=='boolean'||!Number.isSafeInteger(regEpoch)||regEpoch<0)fail('공유 상태 확인 불가');
-    if(v.active&&regEpoch===epoch)fail('현재 공유 중인 여행은 영구 삭제할 수 없습니다.');
-   }
-  }
   shares=new Set(regs.map(x=>x.id));invites=new Set(guests.map(x=>x.id));
   return {complete:true,unboundLegacy:false,shares:[...shares].map(token=>({token,tripId:t})),invites:[...invites].map(token=>({token,tripId:t})),restoreJob:restore.exists()};
  }
@@ -107,23 +90,21 @@ export function createFirebaseTripDeleteAdapter({db,f,session,projectId,idToken,
  const adapter={
   async preflight(t){
    await master();if(!idOk(t)||target!==null&&target!==t)fail('여행 ID 확인');
-   if(predepartureOnly){
-    const root=await db.getDocFromServer(doc('trips/'+t));
-    if(!root.exists())fail('여행 없음');
-    requirePredepartureDeleteTrip(root.data());
-   }
    // The approved linked-only scope requires server enumeration, not a claim
    // that every old disconnected projection has been found. Full historical
    // inventory still requires an isolated fixture attestation.
    if(!linkedOnly&&(!emulatorOrigin||typeof inventoryProof!=='function'||await inventoryProof(t)!==true))return false;
-   target=t;await external(t);return true;
+   target=t;
+   // Linked mode acquires the scoped server lock first. It disables live share
+   // access and prevents new writes; inventory can be retried under that lock.
+   if(!linkedOnly)await external(t);
+   return true;
   },
   async lock(t){
    if(t!==target)fail('삭제 대상 변경');const u=await master();
    return db.runTransaction(f,async tx=>{
     const root=await tx.get(doc('trips/'+t)), job=await tx.get(doc('tripDeletionJobs/'+t));
     if(!root.exists())fail('여행 없음');
-    if(predepartureOnly)requirePredepartureDeleteTrip(root.data());
     if(job.exists()){if(job.data().state!=='active'||job.data().ownerUid!==u.uid)fail('삭제 잠금 충돌');return true;}
     tx.set(doc('tripDeletionJobs/'+t),{ownerUid:u.uid,state:'active'});return true;
    });
@@ -153,8 +134,11 @@ export function createFirebaseTripDeleteAdapter({db,f,session,projectId,idToken,
   },
   async finish(t){
    await assertLocked(t);if(!rootVerified||!await adapter.verifyEmpty(t))fail('하위 자료 잔존');
+   // All bound projections have been verified empty. Remove their registry
+   // rows individually to avoid an arbitrary eight-link limit and stay within
+   // Rules access-call budgets. Retrying after interruption is safe.
+   for(const path of deferred){await assertLocked(t);scope(path);await db.deleteDoc(doc(path));}
    const batch=db.writeBatch(f);
-   for(const path of deferred){scope(path);batch.delete(doc(path));}
    batch.update(doc('tripDeletionJobs/'+t),{state:'done'});
    batch.delete(doc('trips/'+t));await batch.commit();rootVerified=false;
   }
