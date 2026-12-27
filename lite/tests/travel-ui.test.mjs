@@ -84,3 +84,23 @@ test('RC4 ordinary schedule editor cannot move or silently reopen a visited reco
  await store.saveSchedule('t',{...existing,memo:'보존'},'s');
  assert.equal(changes[0].memo,'보존');
 });
+
+import {homeTripSections,briefingTrip} from '../src/travel-home.mjs';
+test('TO-UI-015 featured upcoming/completed, recent, domestic/overseas and seven-day priority',()=>{
+ const rows=[
+ {id:'next',start:'2026-12-28',end:'2026-12-30',status:'계획중',scope:'overseas'},
+ {id:'done',start:'2026-12-09',end:'2026-12-11',status:'여행완료',scope:'domestic'},
+ {id:'review',start:'2026-12-16',end:'2026-12-17',status:'여행중',scope:'domestic'},
+ {id:'archive',start:'2026-12-29',end:'2026-12-29',status:'계획중',scope:'domestic',archived:true}
+ ].map(x=>({...x,name:x.id}));
+ const snapshot=JSON.stringify(rows),today=()=> '2026-12-21';
+ const result=homeTripSections(rows,today);
+ assert.equal(result.upcoming.id,'next');assert.equal(result.completed.id,'done');
+ assert.deepEqual(result.recent.map(t=>t.id),['next','review','done']);
+ assert.deepEqual(result.domestic.map(t=>t.id),['review','done']);
+ assert.deepEqual(result.overseas.map(t=>t.id),['next']);
+ assert.equal(briefingTrip(rows,today).id,'next');
+ assert.equal(briefingTrip(rows,()=> '2026-12-20').id,'review');
+ assert.equal(briefingTrip([{...rows[0],status:'여행완료'}],today),null);
+ assert.equal(JSON.stringify(rows),snapshot);
+});

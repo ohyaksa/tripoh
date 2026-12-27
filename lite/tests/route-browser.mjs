@@ -98,16 +98,14 @@ try{
  assert.equal(await page.evaluate(()=>current.services.filter(s=>s.type==='stay').length)>=1,true);
 
  assert.equal(await page.evaluate(()=>current.services[1].reservationId),await page.evaluate(()=>current.services[0].id));
- await page.locator('.route-summary').waitFor();
+ await page.getByRole('button',{name:'여행일정',exact:true}).click();await page.locator('.route-summary').waitFor();
  await page.locator('.segment-waypoint-summary>summary').click();await page.locator('.segment-waypoint-summary').getByText(/가상 경유지/).waitFor();assert.ok(!(await page.locator('.segment-waypoint-summary').innerText()).includes('PRIVATE-WAYPOINT'));
  const lockedSummary=await page.locator('.route-summary > p').first().textContent();
  assert.match(lockedSummary,/체류.*날짜 고정/);assert.ok(!lockedSummary.includes('미정'));
- const bookingDisclosure=page.locator('.device-booking-disclosure');
- assert.equal(await bookingDisclosure.evaluate(d=>d.open),false);
- await bookingDisclosure.locator(':scope > summary').click();
- assert.equal(await bookingDisclosure.evaluate(d=>d.open),true);
+ await page.getByRole('button',{name:'숙박·예약',exact:true}).click();const bookingDisclosure=page.locator('.device-booking-disclosure');
+  assert.equal(await bookingDisclosure.evaluate(d=>d.open),true);
  await page.locator('.service-summary-list>summary').click();await page.locator('.service-summary-list').getByText('가상 숙소',{exact:true}).waitFor();assert.ok(!(await page.locator('.service-summary-list').innerText()).includes('BOOK-TEST'));await page.locator('.booking-summary-list>summary').click();await page.locator('.booking-summary-list').getByText('예약번호 BOOK-TEST',{exact:true}).waitFor();assert.equal(await page.evaluate(()=>current.plan.destinations.length),2);assert.deepEqual(await page.evaluate(()=>current.plan.destinations.map(d=>[d.countryCode,d.region,d.city])),[['IT','라치오','로마'],['CH','취리히주','취리히']]);
- const add=page.locator('.period-heading button').first();await add.click();
+ await page.getByRole('button',{name:'여행일정',exact:true}).click();const add=page.locator('.period-heading button').first();await add.click();
  const header=page.locator('.schedule-entry-header');
  assert.equal(await header.evaluate(el=>getComputedStyle(el).position),'sticky');
  assert.equal(await header.getByRole('button',{name:'저장',exact:true}).count(),1);
@@ -236,7 +234,8 @@ try{
  assert.equal(await page.locator('.schedule-card').count(),1);
  for(const w of [320,360,390]){await page.setViewportSize({width:w,height:780});await width();}
  const stayPanel=page.locator('.stay-link-panel');
- if(!(await bookingDisclosure.evaluate(d=>d.open)))await bookingDisclosure.locator(':scope > summary').click();
+ await page.getByRole('button',{name:'숙박·예약',exact:true}).click();
+  if(!(await bookingDisclosure.evaluate(d=>d.open)))await bookingDisclosure.locator(':scope > summary').click();
  assert.equal(await bookingDisclosure.evaluate(d=>d.open),true);
  if(!(await stayPanel.evaluate(d=>d.open)))await stayPanel.locator('summary').click();
  await stayPanel.getByRole('button',{name:'숙박 연결 조회'}).click();
@@ -245,7 +244,8 @@ try{
  await stayPanel.getByRole('button',{name:'숙박 → 체크인·체크아웃',exact:true}).click();
  await page.waitForFunction(()=>current.schedules.filter(r=>r.id.startsWith('stay-')).length===2);
  await stayPanel.locator('button').filter({hasText:'숙박 연결 조회'}).waitFor({state:'attached'});
- if(!(await bookingDisclosure.evaluate(d=>d.open)))await bookingDisclosure.locator(':scope > summary').click();
+ await page.getByRole('button',{name:'숙박·예약',exact:true}).click();
+  if(!(await bookingDisclosure.evaluate(d=>d.open)))await bookingDisclosure.locator(':scope > summary').click();
  assert.equal(await bookingDisclosure.evaluate(d=>d.open),true);
  if(!(await stayPanel.evaluate(d=>d.open)))await stayPanel.locator('summary').click();
  await stayPanel.getByRole('button',{name:'숙박 연결 조회'}).click();
@@ -268,7 +268,8 @@ try{
  await b('저장').click();await page.waitForFunction(()=>current.services.some(r=>r.kind==='transport'&&r.details.airSeat==='007A'&&r.details.walkKm===3.5&&r.details.carUse==='rent'));
  await page.locator('.dashboard-menu').getByRole('button',{name:'교통·차량',exact:true}).click();const transportView=page.locator('[data-subview=cars] .service-summary-list');await transportView.locator('summary').click();assert.match(await transportView.innerText(),/교통 · 항공기/);assert.equal(await page.locator('[data-subview=cars]').isVisible(),true);
  await page.locator('.dashboard-menu').getByRole('button',{name:'숙박·예약',exact:true}).click();const lodgingView=page.locator('.dashboard-booking-target .service-summary-list');await lodgingView.locator('summary').click();await lodgingView.getByText('가상 숙소',{exact:true}).waitFor();assert.equal(await page.locator('.dashboard-booking-target .booking-summary-list').count(),1);
- const expPanel=page.locator('.segment-expense-panel');
+ await page.getByRole('button',{name:'경비관리',exact:true}).click();
+  const expPanel=page.locator('.segment-expense-panel');
  await expPanel.locator('button').filter({hasText:'실제 지출 연결 조회'}).waitFor({state:'attached'});
  await expPanel.locator('summary').click();await expPanel.getByRole('button',{name:'실제 지출 연결 조회'}).click();
  const target=expPanel.locator('article').filter({hasText:'가상 예약'}).first();
