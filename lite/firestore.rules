@@ -126,10 +126,10 @@ service cloud.firestore {
     allow create,update: if shareWriteUnlocked(token) && (master() && token.matches('^[a-f0-9]{48}$') && key.matches('^[a-f0-9]{48}$')
       && request.resource.data.keys().hasOnly(['image','width','height','caption'])
       && request.resource.data.image is string && request.resource.data.image.size() <= 140000
-      && request.resource.data.image.matches('^data:image/(webp|jpeg));base64,[A-Za-z0-9+/=]+$')
+      && request.resource.data.image.matches('^data:image/(webp|jpeg);base64,[A-Za-z0-9+/=]+$')
       && request.resource.data.width is int && request.resource.data.width>=1 && request.resource.data.width<=800
       && request.resource.data.height is int && request.resource.data.height>=1 && request.resource.data.height<=800
-      && textOk(request.resource.data.caption,160);
+      && textOk(request.resource.data.caption,160));
     allow delete: if shareWriteUnlocked(token) && (master());
    }
   }
