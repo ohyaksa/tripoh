@@ -40,7 +40,7 @@ export function reveal(el){
  el.scrollIntoView({block:'start',behavior:'instant'});
  el.tabIndex=-1;el.focus({preventScroll:true});
 }
-export function mountTripWrap(root,{facts,summary,trip,count,total,complete,scope,session,sync,active,accounting}){
+export function mountTripWrap(root,{facts,summary,trip,count,total,complete,scope,session,sync,showSync=()=>reveal(sync),active,accounting}){
  const box=add(root,'section');box.className='phase-summary trip-wrap';
  add(box,'strong',complete?'여행 결산':'여행 기간 종료 · 마무리 확인');
  const record=add(box,complete?'strong':'small',total+'일 · 일정 '+count+'건 · 방문 완료 '+facts.visited+'건 · 일정 메모 '+facts.memos+'건');if(complete){record.className='completed-record-summary';record.style.display='block';add(box,'h3','최종 여행경비 · 정산');}
@@ -64,7 +64,7 @@ export function mountTripWrap(root,{facts,summary,trip,count,total,complete,scop
   void update();
  }
  const actions=add(box,'div');actions.className='phase-actions';
- if(sync)phaseLink(actions,'refresh','미전송 확인',()=>reveal(sync));
+ if(sync)phaseLink(actions,'refresh','미전송 확인',showSync);
  function ledger({state,closure,totals}){
   const ready=state==='ready',amount=ready?totals.combined:summary.actual;
   const balance=summary.budget-amount;

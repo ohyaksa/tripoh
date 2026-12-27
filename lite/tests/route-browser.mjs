@@ -98,16 +98,14 @@ try{
  assert.equal(await page.evaluate(()=>current.services.filter(s=>s.type==='stay').length)>=1,true);
 
  assert.equal(await page.evaluate(()=>current.services[1].reservationId),await page.evaluate(()=>current.services[0].id));
- await page.locator('.route-summary').waitFor();
+ await page.getByRole('button',{name:'여행일정',exact:true}).click();await page.locator('.route-summary').waitFor();
  await page.locator('.segment-waypoint-summary>summary').click();await page.locator('.segment-waypoint-summary').getByText(/가상 경유지/).waitFor();assert.ok(!(await page.locator('.segment-waypoint-summary').innerText()).includes('PRIVATE-WAYPOINT'));
  const lockedSummary=await page.locator('.route-summary > p').first().textContent();
  assert.match(lockedSummary,/체류.*날짜 고정/);assert.ok(!lockedSummary.includes('미정'));
- const bookingDisclosure=page.locator('.device-booking-disclosure');
- assert.equal(await bookingDisclosure.evaluate(d=>d.open),false);
- await bookingDisclosure.locator(':scope > summary').click();
- assert.equal(await bookingDisclosure.evaluate(d=>d.open),true);
+ await page.getByRole('button',{name:'숙박·예약',exact:true}).click();const bookingDisclosure=page.locator('.device-booking-disclosure');
+  assert.equal(await bookingDisclosure.evaluate(d=>d.open),true);
  await page.locator('.service-summary-list>summary').click();await page.locator('.service-summary-list').getByText('가상 숙소',{exact:true}).waitFor();assert.ok(!(await page.locator('.service-summary-list').innerText()).includes('BOOK-TEST'));await page.locator('.booking-summary-list>summary').click();await page.locator('.booking-summary-list').getByText('예약번호 BOOK-TEST',{exact:true}).waitFor();assert.equal(await page.evaluate(()=>current.plan.destinations.length),2);assert.deepEqual(await page.evaluate(()=>current.plan.destinations.map(d=>[d.countryCode,d.region,d.city])),[['IT','라치오','로마'],['CH','취리히주','취리히']]);
- const add=page.locator('.period-heading button').first();await add.click();
+ await page.getByRole('button',{name:'여행일정',exact:true}).click();const add=page.locator('.period-heading button').first();await add.click();
  const header=page.locator('.schedule-entry-header');
  assert.equal(await header.evaluate(el=>getComputedStyle(el).position),'sticky');
  assert.equal(await header.getByRole('button',{name:'저장',exact:true}).count(),1);
