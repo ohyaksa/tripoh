@@ -1,0 +1,112 @@
+import {executeTripPermanentDelete,planTripPermanentDelete} from './trip-permanent-delete.mjs';
+const idOk=x=>typeof x==='string'&&/^[-_a-zA-Z0-9]{1,128}$/.test(x);
+const tokenOk=x=>typeof x==='string'&&/^[a-f0-9]{48}$/.test(x);
+const fail=m=>{throw Error(m);};
+
+// The production client deliberately supplies no legacy ownership attestation.
+// An existing revoke could remove a registry while leaving orphan projections.
+// Only an isolated verified inventory may enable this prototype. No Admin SDK.
+export function createFirebaseTripDeleteAdapter({db,f,session,projectId,idToken,fetcher=fetch,emulatorOrigin=null,inventoryProof=null}){
+ if(!/^[a-z][a-z0-9-]{2,62}$/.test(projectId))fail('Firebase project ID');
+ if(emulatorOrigin!==null&&(!/^http:\/\/(localhost|127\.0\.0\.1):[0-9]{1,5}$/.test(emulatorOrigin)||!projectId.startsWith('demo-')))fail('격리 시험 프로젝트만 허용');
+ const origin=emulatorOrigin??'https://firestore.googleapis.com';
+ const prefix='projects/'+projectId+'/databases/(default)/documents/';
+ const doc=p=>db.doc(f,...p.split('/'));
+ const query=async(name,t)=>(await db.getDocsFromServer(db.query(db.collection(f,name),db.where('tripId','==',t)))).docs;
+ let target=null, shares=new Set(), invites=new Set(), deferred=new Set(), rootVerified=false;
+ async function master(){const u=await session();if(u?.role!=='master'||!u.uid)fail('마스터만 삭제 가능');return u;}
+ async function assertLocked(t){
+  if(t!==target)fail('삭제 대상 변경 금지');
+  const u=await master(),s=await db.getDocFromServer(doc('tripDeletionJobs/'+t));
+  if(!s.exists()||s.data().ownerUid!==u.uid||s.data().state!=='active')fail('삭제 서버 잠금 확인 실패');
+ }
+ async function external(t){
+  if(t!==target)fail('삭제 대상 변경 금지');
+  const [regs,guests,legacy,restore]=await Promise.all([
+   query('shareRegistry',t),query('guestInvites',t),
+   db.getDocsFromServer(db.query(db.collection(f,'sharedTrips'),db.where('schema','==',1),db.limit(1))),
+   db.getDocFromServer(doc('restoreJobs/'+t))
+  ]);
+  if(!legacy.empty)fail('구형 공유 연결 미확인: 삭제 중단');
+  if(regs.some(x=>!tokenOk(x.id)||x.data().tripId!==t)||guests.some(x=>!tokenOk(x.id)||x.data().tripId!==t))fail('공유 소유 관계 불일치');
+  if(regs.length>8)fail('공유 링크 수가 안전한 원자적 완료 범위를 초과');
+  shares=new Set(regs.map(x=>x.id));invites=new Set(guests.map(x=>x.id));
+  return {complete:true,unboundLegacy:false,shares:[...shares].map(token=>({token,tripId:t})),invites:[...invites].map(token=>({token,tripId:t})),restoreJob:restore.exists()};
+ }
+ function scope(path,collection=false){
+  const p=path.split('/');
+  if(p.some(x=>!idOk(x))||(p.length%2===0)===collection)fail('삭제 경로 형식 확인');
+  if(p[0]==='trips'&&p[1]===target&&p.length>=3)return p;
+  if(p[0]==='sharedTrips'&&shares.has(p[1])&&(!collection||p.length>=3))return p;
+  if(p[0]==='guestInvites'&&invites.has(p[1])&&(!collection||p.length>=3))return p;
+  if(!collection&&p.length===2&&((p[0]==='shareRegistry'&&shares.has(p[1]))||(p[0]==='restoreJobs'&&p[1]===target)))return p;
+  fail('삭제 대상 외 경로 차단');
+ }
+ // ListDocuments rather than getDocs is necessary to see missing parents.
+ // Use only end-user ID token, ID mask and exact direct collection paths.
+ async function list(path){
+  const parts=scope(path,true), ids=[], tokens=new Set();let pageToken='';
+  do{
+   const params=new URLSearchParams({showMissing:'true',pageSize:'100','mask.fieldPaths':'__name__'});
+   if(pageToken)params.set('pageToken',pageToken);
+   const endpoint=origin+'/v1/'+prefix+parts.map(encodeURIComponent).join('/')+'?'+params;
+   const token=await idToken();if(!token)fail('Firebase 인증 토큰 없음');
+   const res=await fetcher(endpoint,{headers:{Authorization:'Bearer '+token},cache:'no-store'});
+   if(!res.ok)fail('하위 자료 서버 전수 조회 실패: '+res.status);
+   const payload=await res.json();
+   if(!payload||typeof payload!=='object'||(payload.documents!==undefined&&!Array.isArray(payload.documents)))fail('조회 결과 확인');
+   const expected=prefix+path+'/';
+   for(const row of payload.documents??[]){
+    if(typeof row.name!=='string'||!row.name.startsWith(expected))fail('조회 경로 불일치');
+    const id=row.name.slice(expected.length);if(!idOk(id))fail('조회 문서 ID 오류');ids.push(id);
+   }
+   pageToken=payload.nextPageToken??'';
+   if(typeof pageToken!=='string'||(pageToken&&tokens.has(pageToken)))fail('조회 페이지 반복');
+   if(pageToken)tokens.add(pageToken);
+  }while(pageToken);
+  return {complete:true,includesMissingParents:true,ids};
+ }
+ const adapter={
+  async preflight(t){
+   await master();if(!idOk(t)||target!==null&&target!==t)fail('여행 ID 확인');
+   // External ownership proof cannot be manufactured by the browser.
+   // No live app path accepts this injection; isolated fixture only.
+   if(!emulatorOrigin||typeof inventoryProof!=='function'||await inventoryProof(t)!==true)return false;
+   target=t;await external(t);return true;
+  },
+  async lock(t){
+   if(t!==target)fail('삭제 대상 변경');const u=await master();
+   return db.runTransaction(f,async tx=>{
+    const root=await tx.get(doc('trips/'+t)), job=await tx.get(doc('tripDeletionJobs/'+t));
+    if(!root.exists())fail('여행 없음');
+    if(job.exists()){if(job.data().state!=='active'||job.data().ownerUid!==u.uid)fail('삭제 잠금 충돌');return true;}
+    tx.set(doc('tripDeletionJobs/'+t),{ownerUid:u.uid,state:'active'});return true;
+   });
+  },
+  assertLocked,list,external,
+  async remove(t,path){
+   await assertLocked(t);scope(path);
+   if(path.startsWith('shareRegistry/')){deferred.add(path);return;}
+   await db.deleteDoc(doc(path));
+  },
+  async verifyEmpty(t){
+   await assertLocked(t);
+   const remaining=await planTripPermanentDelete(t,adapter);
+   // Registry ownership stays intact until the final atomic commit.
+   rootVerified=remaining.every(p=>p.startsWith('shareRegistry/')&&deferred.has(p));
+   return rootVerified;
+  },
+  async finish(t){
+   await assertLocked(t);if(!rootVerified||!await adapter.verifyEmpty(t))fail('하위 자료 잔존');
+   const batch=db.writeBatch(f);
+   for(const path of deferred){scope(path);batch.delete(doc(path));}
+   batch.update(doc('tripDeletionJobs/'+t),{state:'done'});
+   batch.delete(doc('trips/'+t));await batch.commit();rootVerified=false;
+  }
+ };
+ return adapter;
+}
+export async function executeFirebaseTripDelete(params,options){
+ const adapter=createFirebaseTripDeleteAdapter(options);
+ return executeTripPermanentDelete({...params,adapter});
+}
