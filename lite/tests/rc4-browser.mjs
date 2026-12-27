@@ -71,8 +71,14 @@ try{
  // Upcoming trip must open automatically under the v0.1 home policy.
   await tone('planned');
  assert.match(await page.locator('.trip-hero').innerText(),/D-1/);
- assert.match(await page.locator('.trip-prep').innerText(),/예약·확인 0\/1/);
- await button('날짜별 요약').click();
+ const prep=page.locator('.trip-prep');
+ const prepMore=prep.locator('details');
+ assert.equal(await prepMore.count(),1);
+ assert.equal(await prepMore.evaluate(d=>d.open),false);
+ await prepMore.locator('summary').filter({hasText:'준비·날짜별 요약'}).click();
+ assert.equal(await prepMore.evaluate(d=>d.open),true);
+ assert.match(await prep.innerText(),/예약·확인 0\/1/);
+ await prepMore.getByRole('button',{name:'날짜별 요약',exact:true}).click();
  assert.equal(await page.locator('.day-overview').count(),3);
  assert.equal(await page.locator('.day-overview[open]').count(),0);
  await page.locator('.day-overview[data-day="2"] > summary').click();
