@@ -105,24 +105,36 @@ test('Firebase CRUD integration: missing parent enumeration and child-first root
  });
 });
 
-test('production linked-only policy: removes future trip and inactive bound trial share, preserves disconnected legacy and other trip',async()=>{
+test('production linked-only policy: removes completed archived trip with active shares, preserves disconnected legacy and other trip',async()=>{
  await seed();
  const legacyToken='c'.repeat(48),orphanToken='d'.repeat(48);
  await env.withSecurityRulesDisabled(async ctx=>{
   const f=ctx.firestore(),b=db.writeBatch(f);
-  b.update(db.doc(f,'trips/'+t),{start:'2099-12-31',shareEpoch:1});
+  b.update(db.doc(f,'trips/'+t),{status:'여행완료',archived:true,start:'2020-12-31',shareEpoch:0});
+  for(let i=1;i<=10;i++){const key=i.toString(16).padStart(48,'0');b.set(db.doc(f,'shareRegistry/'+key),{tripId:t,epoch:0});b.set(db.doc(f,'sharedTrips/'+key),{schema:2,active:true});}
   b.set(db.doc(f,'sharedTrips/'+legacyToken),{schema:1,active:true});
   b.set(db.doc(f,'sharedTrips/'+orphanToken+'/guideNotes/1'),{synthetic:true});
   await b.commit();
  });
  const f=env.authenticatedContext(uid,claims).firestore();
- const opts={...options(f),inventoryProof:null,predepartureOnly:true,linkedOnly:true};
+ const opts={...options(f),inventoryProof:null,linkedOnly:true};
  const args={tripId:t,role:'master',online:true,confirmFirst:async()=>true,confirmSecond:async()=>true};
  const result=await executeFirebaseTripDelete(args,opts);
  assert.equal(result.cancelled,false);
  await env.withSecurityRulesDisabled(async ctx=>{
   const f=ctx.firestore();
   for(const p of ['trips/'+t,path,'sharedTrips/'+token,'sharedTrips/'+token+'/guideNotes/1','shareRegistry/'+token,'guestInvites/'+invite])assert.equal((await db.getDoc(db.doc(f,p))).exists(),false,p);
+  for(let i=1;i<=10;i++){const key=i.toString(16).padStart(48,'0');for(const p of ['shareRegistry/'+key,'sharedTrips/'+key])assert.equal((await db.getDoc(db.doc(f,p))).exists(),false,p);}
   for(const p of ['trips/'+other,otherPath,'groups/outside','sharedTrips/'+legacyToken,'sharedTrips/'+orphanToken+'/guideNotes/1'])assert.equal((await db.getDoc(db.doc(f,p))).exists(),true,p);
  });
+});
+
+
+test('production linked-only policy: active shared in-progress trip can be deleted without reopening',async()=>{
+ await seed();
+ await env.withSecurityRulesDisabled(async ctx=>{const f=ctx.firestore();await db.updateDoc(db.doc(f,'trips/'+t),{status:'여행중',start:'2020-01-01',shareEpoch:0});});
+ const f=env.authenticatedContext(uid,claims).firestore();
+ const result=await executeFirebaseTripDelete({tripId:t,role:'master',online:true,confirmFirst:async()=>true,confirmSecond:async()=>true},{...options(f),inventoryProof:null,linkedOnly:true});
+ assert.equal(result.cancelled,false);
+ await env.withSecurityRulesDisabled(async ctx=>{const f=ctx.firestore();assert.equal((await db.getDoc(db.doc(f,'trips/'+t))).exists(),false);assert.equal((await db.getDoc(db.doc(f,'sharedTrips/'+token))).exists(),false);assert.equal((await db.getDoc(db.doc(f,'trips/'+other))).exists(),true);});
 });
