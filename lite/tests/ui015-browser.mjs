@@ -47,7 +47,7 @@ let browser;try{
  assert.equal(await menu.getByRole('button',{name:'여행일정',exact:true}).getAttribute('data-registration'),'registered');assert.equal(await menu.getByRole('button',{name:'여행지도',exact:true}).getAttribute('data-registration'),'empty');
  assert.equal(await page.locator('.dashboard-notices details').count(),2);
  await page.getByRole('button',{name:'공유·초대',exact:true}).click();assert.deepEqual(await page.evaluate(()=>events),['sharePanel']);
- await page.getByRole('button',{name:'여행관리',exact:true}).click();assert.ok(await page.locator('.manage-actions').evaluate(e=>e.open));await page.getByRole('button',{name:'여행관리',exact:true}).click();
+ await page.getByRole('button',{name:'설정·여행관리',exact:true}).click();assert.ok(await page.locator('.manage-actions').evaluate(e=>e.open));await page.getByRole('button',{name:'설정·여행관리',exact:true}).click();
  assert.equal(await page.locator('.device-cover-tools').isVisible(),false);await page.locator('.detail-trip-cover').focus();await page.keyboard.press('Enter');await page.locator('.device-cover-tools').waitFor();assert.equal(await page.locator('.device-cover-tools').evaluate(e=>e.open),true);await page.getByRole('button',{name:'대표사진 편집 닫기',exact:true}).click();assert.equal(await page.locator('.device-cover-tools').isVisible(),false);
  for(const [label,key] of [['여행일정','schedule'],['여행지도','schedule'],['교통·차량','extras'],['숙박·예약','booking'],['경비관리','ledger'],['여행준비','extras'],['주문관리','orders'],['여행기록','schedule'],['여행통계','ledger']]){await menu.getByRole('button',{name:label,exact:true}).click();assert.equal(await page.locator('.trip-view:visible').count(),1,label);assert.equal(await page.locator('[data-view='+key+']').isVisible(),true,label);await page.getByRole('button',{name:'여행 메뉴로 돌아가기',exact:true}).click();assert.equal(await page.locator('.trip-view:visible').count(),0);}
  await page.evaluate(()=>change());assert.ok(await page.locator('.sync-strip').isVisible());assert.ok(await page.getByRole('button',{name:'변경 내용 새로고침'}).isVisible());
@@ -57,7 +57,7 @@ let browser;try{
  assert.equal(await page.locator('.detail-trip-cover').getAttribute('role'),null);assert.deepEqual(await page.evaluate(()=>photos),[]);assert.deepEqual(errors,[]);
  console.log('PASS COMPLETED: matching 9 read-only menus, dashboard default, no photo writes or page errors');
  // The completed trip's master menu can delete directly, no reopening.
- await page.getByRole('button',{name:'여행관리',exact:true}).click();
+ await page.getByRole('button',{name:'설정·여행관리',exact:true}).click();
  const deleteCompleted=page.getByRole('button',{name:'여행 영구 삭제',exact:true});
  await deleteCompleted.waitFor();dialogAnswers=[true,false];dialogMessages=[];
  await deleteCompleted.click();await page.waitForFunction(()=>globalThis.deletionCalls.length===1&&!document.querySelector('.manage-actions button.danger')?.disabled);
@@ -73,7 +73,7 @@ let browser;try{
  await page.waitForFunction(()=>!document.querySelector('.home-archive-row'));
  await page.getByRole('button',{name:'← 여행 요약',exact:true}).click();
  await page.evaluate(async()=>{setCurrentTrip();await view.refresh();});
- await page.locator('[data-preview-trip=next]').first().click();await page.locator('.dashboard-menu').waitFor();await page.getByRole('button',{name:'여행관리',exact:true}).click();const deleteCurrent=page.getByRole('button',{name:'여행 영구 삭제',exact:true});
+ await page.locator('[data-preview-trip=next]').first().click();await page.locator('.dashboard-menu').waitFor();await page.getByRole('button',{name:'설정·여행관리',exact:true}).click();const deleteCurrent=page.getByRole('button',{name:'여행 영구 삭제',exact:true});
  dialogAnswers=[true,true];await deleteCurrent.click();await page.waitForFunction(()=>globalThis.deletionCalls.length===4);
  assert.deepEqual(await page.evaluate(()=>deletionCalls),['done','done','archived','next']);
  assert.deepEqual(await page.evaluate(()=>photos),[]);assert.deepEqual(errors,[]);
