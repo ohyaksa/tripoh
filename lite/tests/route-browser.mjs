@@ -236,13 +236,19 @@ try{
  assert.equal(await page.locator('.schedule-card').count(),1);
  for(const w of [320,360,390]){await page.setViewportSize({width:w,height:780});await width();}
  const stayPanel=page.locator('.stay-link-panel');
- await stayPanel.locator('summary').click();await stayPanel.getByRole('button',{name:'숙박 연결 조회'}).click();
+ if(!(await bookingDisclosure.evaluate(d=>d.open)))await bookingDisclosure.locator(':scope > summary').click();
+ assert.equal(await bookingDisclosure.evaluate(d=>d.open),true);
+ if(!(await stayPanel.evaluate(d=>d.open)))await stayPanel.locator('summary').click();
+ await stayPanel.getByRole('button',{name:'숙박 연결 조회'}).click();
  await stayPanel.getByText('연결 일정 미등록',{exact:true}).waitFor();
  page.once('dialog',d=>d.accept());
  await stayPanel.getByRole('button',{name:'숙박 → 체크인·체크아웃',exact:true}).click();
  await page.waitForFunction(()=>current.schedules.filter(r=>r.id.startsWith('stay-')).length===2);
  await stayPanel.locator('button').filter({hasText:'숙박 연결 조회'}).waitFor({state:'attached'});
- await stayPanel.locator('summary').click();await stayPanel.getByRole('button',{name:'숙박 연결 조회'}).click();
+ if(!(await bookingDisclosure.evaluate(d=>d.open)))await bookingDisclosure.locator(':scope > summary').click();
+ assert.equal(await bookingDisclosure.evaluate(d=>d.open),true);
+ if(!(await stayPanel.evaluate(d=>d.open)))await stayPanel.locator('summary').click();
+ await stayPanel.getByRole('button',{name:'숙박 연결 조회'}).click();
  await stayPanel.getByRole('button',{name:'세부 일정 → 숙박 날짜·시간',exact:true}).waitFor();
  await page.locator('.manage-actions>summary').click();await b('여행 수정').click();
  await page.locator('.route-editor summary').first().click();
