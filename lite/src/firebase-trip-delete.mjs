@@ -115,8 +115,18 @@ export function createFirebaseTripDeleteAdapter({db,f,session,projectId,idToken,
    await assertLocked(t);
    const remaining=await planTripPermanentDelete(t,adapter);
    // Registry ownership stays intact until the final atomic commit.
-   rootVerified=remaining.every(p=>p.startsWith('shareRegistry/')&&deferred.has(p));
-   return rootVerified;
+   rootVerified=false;
+   for(const p of remaining){
+    if(p.startsWith('shareRegistry/')&&deferred.has(p))continue;
+    // The planner intentionally emits the projection root for every still-bound
+    // registry, even when that root already disappeared. Verify its absence
+    // from the server; never ignore a remaining descendant.
+    if(/^sharedTrips\/[a-f0-9]{48}$/.test(p)&&shares.has(p.split('/')[1])){
+     if(!(await db.getDocFromServer(doc(p))).exists())continue;
+    }
+    return false;
+   }
+   rootVerified=true;return true;
   },
   async finish(t){
    await assertLocked(t);if(!rootVerified||!await adapter.verifyEmpty(t))fail('하위 자료 잔존');
