@@ -19,7 +19,7 @@ const shareChildren={guideNotes:leaf,guestMenus:leaf,publicPhotos:leaf};
 const inviteChildren={menuOrders:{items:leaf}};
 const fail=(message)=>{throw Error(message);};
 const validId=(value,pattern=ID)=>typeof value==='string'&&pattern.test(value);
-export const TRIP_DELETE_NOTICE='마스터는 여행을 영구 삭제할 수 있으며, 해당 여행에 등록된 모든 회원의 자료·개인자료·사진·주문도 함께 삭제됩니다. 삭제 후 프로그램에서 복구할 수 없습니다. 다른 여행과 공용 사진은 삭제하지 않습니다. 이미 다운로드한 사본은 회수할 수 없습니다.';
+export const TRIP_DELETE_NOTICE='마스터는 출발 전 여행을 영구 삭제할 수 있으며, 해당 여행에 연결된 모든 회원의 자료·개인자료·사진·주문도 함께 삭제됩니다. 삭제 후 프로그램에서 복구할 수 없습니다. 다른 여행과 공용 사진은 삭제하지 않습니다. 연결 정보가 사라진 과거 시험 공유 사본 및 이미 다운로드한 사본은 삭제 대상에서 제외됩니다.';
 
 // A conservative calendar gate: if any time zone has reached departure day,
  // do not allow a pre-departure deletion. Invalid or missing dates fail closed.

@@ -104,3 +104,25 @@ test('Firebase CRUD integration: missing parent enumeration and child-first root
   assert.equal((await db.getDoc(db.doc(f,'tripDeletionJobs/'+t))).data().state,'done');
  });
 });
+
+test('production linked-only policy: removes future trip and inactive bound trial share, preserves disconnected legacy and other trip',async()=>{
+ await seed();
+ const legacyToken='c'.repeat(48),orphanToken='d'.repeat(48);
+ await env.withSecurityRulesDisabled(async ctx=>{
+  const f=ctx.firestore(),b=db.writeBatch(f);
+  b.update(db.doc(f,'trips/'+t),{start:'2099-12-31',shareEpoch:1});
+  b.set(db.doc(f,'sharedTrips/'+legacyToken),{schema:1,active:true});
+  b.set(db.doc(f,'sharedTrips/'+orphanToken+'/guideNotes/1'),{synthetic:true});
+  await b.commit();
+ });
+ const f=env.authenticatedContext(uid,claims).firestore();
+ const opts={...options(f),inventoryProof:null,predepartureOnly:true,linkedOnly:true};
+ const args={tripId:t,role:'master',online:true,confirmFirst:async()=>true,confirmSecond:async()=>true};
+ const result=await executeFirebaseTripDelete(args,opts);
+ assert.equal(result.cancelled,false);
+ await env.withSecurityRulesDisabled(async ctx=>{
+  const f=ctx.firestore();
+  for(const p of ['trips/'+t,path,'sharedTrips/'+token,'sharedTrips/'+token+'/guideNotes/1','shareRegistry/'+token,'guestInvites/'+invite])assert.equal((await db.getDoc(db.doc(f,p))).exists(),false,p);
+  for(const p of ['trips/'+other,otherPath,'groups/outside','sharedTrips/'+legacyToken,'sharedTrips/'+orphanToken+'/guideNotes/1'])assert.equal((await db.getDoc(db.doc(f,p))).exists(),true,p);
+ });
+});

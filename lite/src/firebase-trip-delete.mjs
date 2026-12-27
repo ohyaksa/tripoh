@@ -3,10 +3,11 @@ const idOk=x=>typeof x==='string'&&/^[-_a-zA-Z0-9]{1,128}$/.test(x);
 const tokenOk=x=>typeof x==='string'&&/^[a-f0-9]{48}$/.test(x);
 const fail=m=>{throw Error(m);};
 
-// The production client deliberately supplies no legacy ownership attestation.
-// An existing revoke could remove a registry while leaving orphan projections.
-// Only an isolated verified inventory may enable this prototype. No Admin SDK.
-export function createFirebaseTripDeleteAdapter({db,f,session,projectId,idToken,fetcher=fetch,emulatorOrigin=null,inventoryProof=null,predepartureOnly=false}){
+// Linked mode deletes only the selected trip tree and documents positively bound
+// by tripId. Unbound historical trial-share copies are excluded, never guessed.
+// Full historical inventory mode remains isolated to an attested emulator.
+export function createFirebaseTripDeleteAdapter({db,f,session,projectId,idToken,fetcher=fetch,emulatorOrigin=null,inventoryProof=null,predepartureOnly=false,linkedOnly=false}){
+ if(linkedOnly&&!predepartureOnly)fail('출발 전 연결 자료 삭제 범위 확인');
  if(!/^[a-z][a-z0-9-]{2,62}$/.test(projectId))fail('Firebase project ID');
  if(emulatorOrigin!==null&&(!/^http:\/\/(localhost|127\.0\.0\.1):[0-9]{1,5}$/.test(emulatorOrigin)||!projectId.startsWith('demo-')))fail('격리 시험 프로젝트만 허용');
  const origin=emulatorOrigin??'https://firestore.googleapis.com';
@@ -24,7 +25,7 @@ export function createFirebaseTripDeleteAdapter({db,f,session,projectId,idToken,
   if(t!==target)fail('삭제 대상 변경 금지');
   const [regs,guests,legacy,restore]=await Promise.all([
    query('shareRegistry',t),query('guestInvites',t),
-   db.getDocsFromServer(db.query(db.collection(f,'sharedTrips'),db.where('schema','==',1),db.limit(1))),
+   linkedOnly?Promise.resolve({empty:true}):db.getDocsFromServer(db.query(db.collection(f,'sharedTrips'),db.where('schema','==',1),db.limit(1))),
    db.getDocFromServer(doc('restoreJobs/'+t))
   ]);
   if(!legacy.empty)fail('구형 공유 연결 미확인: 삭제 중단');
@@ -111,9 +112,10 @@ export function createFirebaseTripDeleteAdapter({db,f,session,projectId,idToken,
     if(!root.exists())fail('여행 없음');
     requirePredepartureDeleteTrip(root.data());
    }
-   // External ownership proof cannot be manufactured by the browser.
-   // No live app path accepts this injection; isolated fixture only.
-   if(!emulatorOrigin||typeof inventoryProof!=='function'||await inventoryProof(t)!==true)return false;
+   // The approved linked-only scope requires server enumeration, not a claim
+   // that every old disconnected projection has been found. Full historical
+   // inventory still requires an isolated fixture attestation.
+   if(!linkedOnly&&(!emulatorOrigin||typeof inventoryProof!=='function'||await inventoryProof(t)!==true))return false;
    target=t;await external(t);return true;
   },
   async lock(t){
