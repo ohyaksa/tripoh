@@ -1,4 +1,4 @@
-import {executeTripPermanentDelete,planTripPermanentDelete} from './trip-permanent-delete.mjs';
+import {executeTripPermanentDelete,planTripPermanentDelete,requirePredepartureDeleteTrip} from './trip-permanent-delete.mjs';
 const idOk=x=>typeof x==='string'&&/^[-_a-zA-Z0-9]{1,128}$/.test(x);
 const tokenOk=x=>typeof x==='string'&&/^[a-f0-9]{48}$/.test(x);
 const fail=m=>{throw Error(m);};
@@ -6,7 +6,7 @@ const fail=m=>{throw Error(m);};
 // The production client deliberately supplies no legacy ownership attestation.
 // An existing revoke could remove a registry while leaving orphan projections.
 // Only an isolated verified inventory may enable this prototype. No Admin SDK.
-export function createFirebaseTripDeleteAdapter({db,f,session,projectId,idToken,fetcher=fetch,emulatorOrigin=null,inventoryProof=null}){
+export function createFirebaseTripDeleteAdapter({db,f,session,projectId,idToken,fetcher=fetch,emulatorOrigin=null,inventoryProof=null,predepartureOnly=false}){
  if(!/^[a-z][a-z0-9-]{2,62}$/.test(projectId))fail('Firebase project ID');
  if(emulatorOrigin!==null&&(!/^http:\/\/(localhost|127\.0\.0\.1):[0-9]{1,5}$/.test(emulatorOrigin)||!projectId.startsWith('demo-')))fail('격리 시험 프로젝트만 허용');
  const origin=emulatorOrigin??'https://firestore.googleapis.com';
@@ -30,6 +30,7 @@ export function createFirebaseTripDeleteAdapter({db,f,session,projectId,idToken,
   if(!legacy.empty)fail('구형 공유 연결 미확인: 삭제 중단');
   if(regs.some(x=>!tokenOk(x.id)||x.data().tripId!==t)||guests.some(x=>!tokenOk(x.id)||x.data().tripId!==t))fail('공유 소유 관계 불일치');
   if(regs.length>8)fail('공유 링크 수가 안전한 원자적 완료 범위를 초과');
+  if(predepartureOnly&&(regs.length||guests.length))fail('공유 또는 초대 이력이 확인된 여행은 영구 삭제할 수 없습니다.');
   shares=new Set(regs.map(x=>x.id));invites=new Set(guests.map(x=>x.id));
   return {complete:true,unboundLegacy:false,shares:[...shares].map(token=>({token,tripId:t})),invites:[...invites].map(token=>({token,tripId:t})),restoreJob:restore.exists()};
  }
@@ -91,6 +92,11 @@ export function createFirebaseTripDeleteAdapter({db,f,session,projectId,idToken,
  const adapter={
   async preflight(t){
    await master();if(!idOk(t)||target!==null&&target!==t)fail('여행 ID 확인');
+   if(predepartureOnly){
+    const root=await db.getDocFromServer(doc('trips/'+t));
+    if(!root.exists())fail('여행 없음');
+    requirePredepartureDeleteTrip(root.data());
+   }
    // External ownership proof cannot be manufactured by the browser.
    // No live app path accepts this injection; isolated fixture only.
    if(!emulatorOrigin||typeof inventoryProof!=='function'||await inventoryProof(t)!==true)return false;
@@ -101,6 +107,7 @@ export function createFirebaseTripDeleteAdapter({db,f,session,projectId,idToken,
    return db.runTransaction(f,async tx=>{
     const root=await tx.get(doc('trips/'+t)), job=await tx.get(doc('tripDeletionJobs/'+t));
     if(!root.exists())fail('여행 없음');
+    if(predepartureOnly)requirePredepartureDeleteTrip(root.data());
     if(job.exists()){if(job.data().state!=='active'||job.data().ownerUid!==u.uid)fail('삭제 잠금 충돌');return true;}
     tx.set(doc('tripDeletionJobs/'+t),{ownerUid:u.uid,state:'active'});return true;
    });

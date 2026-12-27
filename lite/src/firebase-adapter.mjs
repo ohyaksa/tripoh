@@ -33,7 +33,7 @@ export async function connect(config){
     async permanentDeleteCandidate(tripId,confirmFirst,confirmSecond){
       const m=await session();
       return executeFirebaseTripDelete({tripId,role:m.role,online:navigator.onLine,confirmFirst,confirmSecond},
-        {db,f,session,projectId:config.projectId,idToken:()=>own().getIdToken()});
+        {db,f,session,projectId:config.projectId,idToken:()=>own().getIdToken(),predepartureOnly:true});
     },
     guests,guideNotes:createGuideNotes({db,f,session}),
     restore:createCoreRestoreStore({db,f,session,randomId}),fullRestore:createFullRestoreStore({db,f,session,randomId}),

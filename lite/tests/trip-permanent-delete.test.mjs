@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {planTripPermanentDelete,executeTripPermanentDelete,TRIP_DELETE_NOTICE} from '../src/trip-permanent-delete.mjs';
+import {planTripPermanentDelete,executeTripPermanentDelete,TRIP_DELETE_NOTICE,isPredepartureDeleteTrip} from '../src/trip-permanent-delete.mjs';
 const t='trip-a', other='trip-b', token='a'.repeat(48), invite='b'.repeat(48);
 function fixture(){
  const data=new Map([
@@ -49,3 +49,10 @@ test('failure, missing adapter or failed preflight cannot delete root',async()=>
  await assert.rejects(executeTripPermanentDelete(args({})));
 });
 test('notice states scope, irreversibility and external-copy limit',()=>{for(const word of ['마스터','개인자료','복구','다른 여행','공용 사진','다운로드'])assert.ok(TRIP_DELETE_NOTICE.includes(word));});
+
+test('predeparture gate: planned future only, no archived, invalid dates or departure day',()=>{
+ const now=Date.parse('2026-12-27T12:00:00Z'),trip={status:'계획중',start:'2026-12-29',archived:false};
+ assert.equal(isPredepartureDeleteTrip(trip,now),true);
+ for(const patch of [{start:'2026-12-28'},{start:'2026-12-27'},{start:'2027-02-30'},{start:''},{status:'여행중'},{status:'여행완료'},{archived:true}])assert.equal(isPredepartureDeleteTrip({...trip,...patch},now),false);
+ assert.equal(isPredepartureDeleteTrip(trip,NaN),false);
+});

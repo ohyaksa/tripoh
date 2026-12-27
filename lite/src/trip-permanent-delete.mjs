@@ -21,6 +21,18 @@ const fail=(message)=>{throw Error(message);};
 const validId=(value,pattern=ID)=>typeof value==='string'&&pattern.test(value);
 export const TRIP_DELETE_NOTICE='마스터는 여행을 영구 삭제할 수 있으며, 해당 여행에 등록된 모든 회원의 자료·개인자료·사진·주문도 함께 삭제됩니다. 삭제 후 프로그램에서 복구할 수 없습니다. 다른 여행과 공용 사진은 삭제하지 않습니다. 이미 다운로드한 사본은 회수할 수 없습니다.';
 
+// A conservative calendar gate: if any time zone has reached departure day,
+ // do not allow a pre-departure deletion. Invalid or missing dates fail closed.
+export function isPredepartureDeleteTrip(trip,now=Date.now()){
+ if(trip?.status!=='계획중'||trip.archived===true||typeof trip.start!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(trip.start)||!Number.isFinite(now))return false;
+ const start=Date.parse(trip.start+'T00:00:00Z');
+ if(!Number.isFinite(start)||new Date(start).toISOString().slice(0,10)!==trip.start)return false;
+ return start>now+14*60*60*1000;
+}
+export function requirePredepartureDeleteTrip(trip,now=Date.now()){
+ if(!isPredepartureDeleteTrip(trip,now))fail('출발 전 계획 중인 여행만 영구 삭제할 수 있습니다.');
+}
+
 // Interface contract: list must return missing-parent IDs, all server pages,
 // and no out-of-scope rows; external inventory must be exhaustive and bound.
 // Only opaque doc IDs are used for walking; no personal field payload needed.
