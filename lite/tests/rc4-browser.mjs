@@ -59,7 +59,7 @@ try{
  await page.goto('http://localhost:5601/index.html#kakao-place='+encodeURIComponent(link));
  const button=name=>page.getByRole('button',{name,exact:true});
  const day=page.getByLabel('일정 일차 선택',{exact:true});
- const tone=async name=>{await page.locator('[data-trip-tone="'+name+'"]').waitFor();assert.deepEqual(errors,[]);};
+ const tone=async name=>{try{await page.locator('[data-trip-tone="'+name+'"]').waitFor();}catch(e){console.error('RC4 initialization diagnostic',JSON.stringify(await page.evaluate(()=>({status:document.getElementById('status')?.textContent,focused:document.getElementById('travelRoot')?.dataset.focused,body:document.body.innerText.slice(0,3000),tones:[...document.querySelectorAll('[data-trip-tone]')].map(x=>x.dataset.tripTone)}))),errors);throw e;}assert.deepEqual(errors,[]);};
  const width=async label=>{
   const overflow=await page.evaluate(()=>document.documentElement.scrollWidth-innerWidth);
   assert.ok(overflow<=1,label+' overflow '+overflow);
