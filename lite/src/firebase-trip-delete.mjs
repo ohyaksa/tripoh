@@ -30,7 +30,21 @@ export function createFirebaseTripDeleteAdapter({db,f,session,projectId,idToken,
   if(!legacy.empty)fail('구형 공유 연결 미확인: 삭제 중단');
   if(regs.some(x=>!tokenOk(x.id)||x.data().tripId!==t)||guests.some(x=>!tokenOk(x.id)||x.data().tripId!==t))fail('공유 소유 관계 불일치');
   if(regs.length>8)fail('공유 링크 수가 안전한 원자적 완료 범위를 초과');
-  if(predepartureOnly&&(regs.length||guests.length))fail('공유 또는 초대 이력이 확인된 여행은 영구 삭제할 수 없습니다.');
+  if(predepartureOnly&&regs.length){
+   const trip=await db.getDocFromServer(doc('trips/'+t));
+   if(!trip.exists())fail('여행 없음');
+   // A recorded historical trial share is not itself a reason to reject.
+   // Only a presently readable projection blocks pre-departure deletion.
+   const epoch=trip.data().shareEpoch??0;
+   if(!Number.isSafeInteger(epoch)||epoch<0)fail('여행 공유 상태 확인');
+   for(const row of regs){
+    const shared=await db.getDocFromServer(doc('sharedTrips/'+row.id));
+    if(!shared.exists())continue;
+    const v=shared.data(),regEpoch=row.data().epoch;
+    if(v.schema!==2||typeof v.active!=='boolean'||!Number.isSafeInteger(regEpoch)||regEpoch<0)fail('공유 상태 확인 불가');
+    if(v.active&&regEpoch===epoch)fail('현재 공유 중인 여행은 영구 삭제할 수 없습니다.');
+   }
+  }
   shares=new Set(regs.map(x=>x.id));invites=new Set(guests.map(x=>x.id));
   return {complete:true,unboundLegacy:false,shares:[...shares].map(token=>({token,tripId:t})),invites:[...invites].map(token=>({token,tripId:t})),restoreJob:restore.exists()};
  }

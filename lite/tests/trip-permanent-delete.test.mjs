@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {planTripPermanentDelete,executeTripPermanentDelete,TRIP_DELETE_NOTICE,isPredepartureDeleteTrip} from '../src/trip-permanent-delete.mjs';
+import {createFirebaseTripDeleteAdapter} from '../src/firebase-trip-delete.mjs';
 const t='trip-a', other='trip-b', token='a'.repeat(48), invite='b'.repeat(48);
 function fixture(){
  const data=new Map([
@@ -55,4 +56,27 @@ test('predeparture gate: planned future only, no archived, invalid dates or depa
  assert.equal(isPredepartureDeleteTrip(trip,now),true);
  for(const patch of [{start:'2026-12-28'},{start:'2026-12-27'},{start:'2027-02-30'},{start:''},{status:'여행중'},{status:'여행완료'},{archived:true}])assert.equal(isPredepartureDeleteTrip({...trip,...patch},now),false);
  assert.equal(isPredepartureDeleteTrip(trip,NaN),false);
+});
+
+test('past trial share and invitation are eligible only with proven ownership; active share blocks before lock',async()=>{
+ const rows=[{id:token,data:()=>({tripId:t,epoch:0})}];
+ function mock({active=true,epoch=1,exists=true,proof=true,legacy=false}={}){
+  let writes=0;
+  const snap=v=>({exists:()=>v!==null,data:()=>v});
+  const db={
+   doc:(_, ...p)=>p.join('/'),collection:(_,name)=>name,where:()=>null,limit:()=>null,query:name=>name,
+   getDocsFromServer:async q=>q==='shareRegistry'?{docs:rows}:q==='guestInvites'?{docs:[{id:invite,data:()=>({tripId:t})}]}:{empty:!legacy},
+   getDocFromServer:async p=>snap(p==='trips/'+t?{status:'계획중',start:'2099-12-31',shareEpoch:epoch}:p==='sharedTrips/'+token&&exists?{schema:2,active}:null),
+   runTransaction:async()=>{writes++;throw Error('must not write during preflight');}
+  };
+  const adapter=createFirebaseTripDeleteAdapter({db,f:{},session:async()=>({role:'master',uid:'test'}),projectId:'demo-tripoh-lite',idToken:async()=>'',emulatorOrigin:'http://127.0.0.1:8080',inventoryProof:async()=>proof,predepartureOnly:true});
+  return {adapter,writes:()=>writes};
+ }
+ for(const config of [{active:false,epoch:0},{active:true,epoch:1},{exists:false,epoch:0}]){
+  const {adapter,writes}=mock(config);assert.equal(await adapter.preflight(t),true);
+  const inventory=await adapter.external(t);assert.deepEqual(inventory.shares,[{tripId:t,token}]);assert.deepEqual(inventory.invites,[{tripId:t,token:invite}]);assert.equal(writes(),0);
+ }
+ const current=mock({active:true,epoch:0});await assert.rejects(current.adapter.preflight(t),/현재 공유 중/);assert.equal(current.writes(),0);
+ const unknown=mock({proof:false});assert.equal(await unknown.adapter.preflight(t),false);assert.equal(unknown.writes(),0);
+ const legacy=mock({legacy:true});await assert.rejects(legacy.adapter.preflight(t),/구형 공유/);assert.equal(legacy.writes(),0);
 });
