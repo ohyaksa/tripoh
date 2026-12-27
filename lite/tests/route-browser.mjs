@@ -44,6 +44,18 @@ try{
  const b=name=>page.getByRole('button',{name,exact:true}).first(),field=k=>page.locator('.trip-editor [name="'+k+'"]'),input=k=>page.getByLabel(k,{exact:true});
  const width=async()=>assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
  await b('새 여행 등록').click();
+ // FIX-DEVICE-04~09: actual registration controls and compact layout.
+ for(const name of ['국가 검색','현지 시간대','기본 통화'])assert.equal(await input(name).isVisible(),false,name);
+ assert.equal(await input('도시 검색 또는 직접 입력').count(),1);
+ assert.equal(await b('여행지 추가').count(),1);
+ const coverBox=await page.locator('.device-route-preview').boundingBox();assert.ok(coverBox&&Math.abs(coverBox.width-56)<=1&&Math.abs(coverBox.height-42)<=1,JSON.stringify(coverBox));
+ const actions=await page.locator('.independent-trip-form .editor-actions').first().evaluate(e=>{const buttons=[...e.querySelectorAll('button')].filter(b=>b.getClientRects().length);return {gap:parseFloat(getComputedStyle(e).gap),widths:buttons.map(b=>b.getBoundingClientRect().width),heights:buttons.map(b=>b.getBoundingClientRect().height)};});
+ assert.equal(actions.gap,6);assert.ok(actions.widths.length>=2&&Math.max(...actions.widths)-Math.min(...actions.widths)<=1&&actions.heights.every(h=>h>=44),JSON.stringify(actions));
+ assert.ok(await page.locator('.route-editor').evaluate(e=>parseFloat(getComputedStyle(e).paddingTop)<=7));
+ await field('scope').selectOption('overseas');for(const name of ['국가 검색','현지 시간대','기본 통화'])assert.equal(await input(name).isVisible(),true,name);
+ await field('scope').selectOption('domestic');for(const name of ['국가 검색','현지 시간대','기본 통화'])assert.equal(await input(name).isVisible(),false,name);
+ console.log('PASS: FIX-DEVICE-04~09 registration controls and geometry');
+
  assert.equal(await b('카카오 여행지 검색').isVisible(),true);await b('카카오 여행지 검색').click();assert.match(await page.locator('.route-destination-search [role=status]').innerText(),/검색어를 입력/);
  await input('도시 검색 또는 직접 입력').fill('전주');assert.match(await page.locator('.route-destination-search a').getAttribute('href'),/map\.kakao\.com/);await input('도시 검색 또는 직접 입력').fill('');
  await field('name').fill('가상 유럽');await field('scope').selectOption('overseas');assert.equal(await page.locator('.route-destination-search button').isVisible(),false);assert.equal(await page.locator('.route-destination-search button').isDisabled(),true);assert.match(await page.locator('.route-destination-search [role=status]').innerText(),/무료 한도.*비활성/);assert.match(await page.locator('.route-destination-search a').getAttribute('href'),/google\.com\/maps/);
