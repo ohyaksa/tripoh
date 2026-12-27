@@ -1083,9 +1083,11 @@ service cloud.firestore {
      return m.active==true && m.uid==request.auth.uid && get(tripPath(t)).data.groupId in assignedGroups(m) && d.authorMemberId==m.memberId;
     }
     function canCreateLiveExpense(t,d) {
-     return editableTrip(t) && fxNew(d) && (master()
+     return google() && editableTrip(t) && fxNew(d) && (
+       (exists(/databases/$(database)/documents/system/master) &&
+        get(/databases/$(database)/documents/system/master).data.uid == request.auth.uid)
        ? (d.get('archived',false)==false && (d.scheduleId=='' || linked(t,d)))
-       : (google() && expenseMember(t,d) && memberExpenseLink(t,d)));
+       : (expenseMember(t,d) && memberExpenseLink(t,d)));
     }
     function canCreateNewExpense(t,d) {
      return master() && (newEditableTrip(t)||restoreOpen(t)) &&
