@@ -1082,11 +1082,14 @@ service cloud.firestore {
      let m=get(memberPath()).data;
      return m.active==true && m.uid==request.auth.uid && get(tripPath(t)).data.groupId in assignedGroups(m) && d.authorMemberId==m.memberId;
     }
-    function canCreateExpense(t,d) {
-     return master() ? (exists(tripPath(t))
-       ? (editableTrip(t) && d.get('archived',false)==false && fxNew(d) && (d.scheduleId=='' || linked(t,d)))
-       : ((newEditableTrip(t)||restoreOpen(t)) && (d.scheduleId=='' || existsAfter(schedulePath(t,d.scheduleId))) && fxNew(d))) :
-       (google() && editableTrip(t) && fxNew(d) && expenseMember(t,d) && memberExpenseLink(t,d));
+    function canCreateLiveExpense(t,d) {
+     return editableTrip(t) && fxNew(d) && (master()
+       ? (d.get('archived',false)==false && (d.scheduleId=='' || linked(t,d)))
+       : (google() && expenseMember(t,d) && memberExpenseLink(t,d)));
+    }
+    function canCreateNewExpense(t,d) {
+     return master() && (newEditableTrip(t)||restoreOpen(t)) &&
+       (d.scheduleId=='' || existsAfter(schedulePath(t,d.scheduleId))) && fxNew(d);
     }
     function canUpdateExpense(t,old,d) {
      return editableTrip(t) && d.authorMemberId==old.authorMemberId &&
@@ -1100,9 +1103,9 @@ service cloud.firestore {
     }
     allow create: if !existsAfter(/databases/$(database)/documents/tripDeletionJobs/$(tripId)) && (idOk(expenseId) && acLedgerOpen(tripId)
      && (exists(tripPath(tripId))
-       ? (validPaymentRoute(tripId,request.resource.data,{}) && canCreateExpense(tripId,request.resource.data))
+       ? (validPaymentRoute(tripId,request.resource.data,{}) && canCreateLiveExpense(tripId,request.resource.data))
        : (restoreOpen(tripId) ? stagedExpenseCreate(tripId,request.resource.data)
-         : (validPaymentRoute(tripId,request.resource.data,{}) && canCreateExpense(tripId,request.resource.data))))
+         : (validPaymentRoute(tripId,request.resource.data,{}) && canCreateNewExpense(tripId,request.resource.data))))
      && expenseShape(request.resource.data) && expenseFxValid(request.resource.data));
     // Mutually exclusive live/staged paths avoid evaluating live-trip rules
     // against a nonexistent root, and avoid comparing historical maps twice.
