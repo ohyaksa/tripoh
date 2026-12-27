@@ -49,7 +49,7 @@ export function mountRouteEditor(form,{trip,scope,load,loadServices,loadWaypoint
   const [z='',c='',places='']=presets[code()]??[];
   zone.value=z;money.value=c;fillCity(places?places.split(' '):[]);
  }
- function home(){country.value=scope.value==='domestic'?'대한민국 (KR)':'';preset();}
+ function home(){const domestic=scope.value==='domestic';country.value=domestic?'대한민국 (KR)':'';preset();for(const el of [country,zone,money])el.parentElement.hidden=domestic;}
  home();scope.addEventListener('change',home);country.oninput=preset;
  const searchBox=add(box,'div');searchBox.className='route-destination-search';
  const searchStatus=add(searchBox,'small');searchStatus.setAttribute('role','status');
@@ -82,7 +82,7 @@ export function mountRouteEditor(form,{trip,scope,load,loadServices,loadWaypoint
    plan.destinations=next.destinations;region.value=city.value='';home();updateSearch();draw();
   }catch(e){error.textContent=e.message;}
  });
- const preview=add(box,'div');preview.setAttribute('aria-label','대표 이미지 미리보기');
+ const preview=add(box,'div');preview.className='device-route-preview';preview.setAttribute('aria-label','대표 이미지 미리보기');
  const places=add(box,'div'),path=add(box,'div'),comparison=add(box,'p');
  const newVisitIds=new Set(),persistedLocks=new Set(),segmentLabels={stay:'체류',move:'이동',mixed:'복합'};
  function draw(){
@@ -93,7 +93,7 @@ export function mountRouteEditor(form,{trip,scope,load,loadServices,loadWaypoint
    const card=add(places,'article');add(card,'strong',label(d)+(d.archived?' · 보관':''));
    if(!d.archived){
     button(card,'방문 추가',()=>{if(plan.visits.some(v=>newVisitIds.has(v.id)&&!v.archived&&!v.segmentType)){error.textContent='먼저 추가한 구간의 유형을 선택하세요.';return;}const id=crypto.randomUUID();newVisitIds.add(id);plan.visits.push({id,destinationId:d.id,state:'undecided',start:null,end:null,archived:false,dateLocked:false});draw();path.lastElementChild?.scrollIntoView({block:'nearest'});});
-    const more=add(card,'details');add(more,'summary',(d.zone||'시간대 미정')+' · '+(d.currency||'통화 미정'));
+    const more=add(card,'details');more.hidden=scope.value==='domestic'&&d.countryCode==='KR'&&d.zone==='Asia/Seoul'&&d.currency==='KRW';add(more,'summary',(d.zone||'시간대 미정')+' · '+(d.currency||'통화 미정'));
     const z=field(more,'시간대 수정','text',d.zone);z.oninput=()=>{d.zone=z.value||null;};choices(z,zones);
     const c=field(more,'통화 수정','select');option(c,'','미정');for(const k of currencies)option(c,k,k);c.value=d.currency??'';c.onchange=()=>{d.currency=c.value||null;};
    }
