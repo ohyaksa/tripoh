@@ -60,6 +60,28 @@ test('rules: isolated master lock; other trip private data denied; member cannot
  await assertFails(db.updateDoc(ref('tripDeletionJobs/'+t),{ownerUid:member}));
  await assertSucceeds(db.deleteDoc(ref(path)));
 });
+test('REST diagnostic: token authentication, SDK list and showMissing separately',async()=>{
+ await seed();
+ const f=env.authenticatedContext(uid,claims).firestore();
+ const adapter=createFirebaseTripDeleteAdapter(options(f));
+ assert.equal(await adapter.preflight(t),true);
+ assert.equal(await adapter.lock(t),true);
+ const base='http://'+host+'/v1/projects/'+projectId+'/databases/(default)/documents/';
+ const headers={Authorization:'Bearer '+tokenFor(uid,claims)};
+ for(const [label,suffix] of [
+  ['master get','system/master'],
+  ['private exact get',path],
+  ['ordinary list','sharedTrips/'+token+'/guideNotes?pageSize=100'],
+  ['missing parents unmasked','trips/'+t+'/privateExpenses?showMissing=true&pageSize=100'],
+  ['missing parents masked','trips/'+t+'/privateExpenses?showMissing=true&pageSize=100&mask.fieldPaths=__name__']
+ ]){
+  const r=await fetch(base+suffix,{headers});
+  const body=await r.text();
+  console.log('REST DIAGNOSTIC',label,r.status,body.slice(0,300));
+ }
+ const rows=await db.getDocsFromServer(db.collection(f,'sharedTrips',token,'guideNotes'));
+ assert.equal(rows.size,1);
+});
 test('Firebase CRUD integration: missing parent enumeration and child-first root commit, isolated only',async()=>{
  await seed();const f=env.authenticatedContext(uid,claims).firestore();
  const opts=options(f), args={tripId:t,role:'master',online:true,confirmFirst:async()=>true,confirmSecond:async()=>true};

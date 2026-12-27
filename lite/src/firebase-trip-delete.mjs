@@ -52,7 +52,11 @@ export function createFirebaseTripDeleteAdapter({db,f,session,projectId,idToken,
    const endpoint=origin+'/v1/'+prefix+parts.map(encodeURIComponent).join('/')+'?'+params;
    const token=await idToken();if(!token)fail('Firebase 인증 토큰 없음');
    const res=await fetcher(endpoint,{headers:{Authorization:'Bearer '+token},cache:'no-store'});
-   if(!res.ok)fail('하위 자료 서버 전수 조회 실패: '+res.status);
+   if(!res.ok){
+    // Error messages may contain document IDs. Do not expose raw server bodies in production.
+    const detail=emulatorOrigin?(' '+path+' '+(await res.text()).slice(0,500)):'';
+    fail('하위 자료 서버 전수 조회 실패: '+res.status+detail);
+   }
    const payload=await res.json();
    if(!payload||typeof payload!=='object'||(payload.documents!==undefined&&!Array.isArray(payload.documents)))fail('조회 결과 확인');
    const expected=prefix+path+'/';
