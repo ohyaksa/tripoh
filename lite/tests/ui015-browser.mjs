@@ -66,10 +66,12 @@ let browser;try{
  dialogAnswers=[true,true];await deleteCompleted.click();await page.waitForFunction(()=>globalThis.deletionCalls.length===2);
  await page.locator('.home-trip-section:visible').first().waitFor();assert.ok(!(await page.locator('.home-trip-preview strong').allTextContents()).includes('가상 완료'));
  // Archived trips are deletable without restoring; active travel is deletable without a date restriction.
+ await page.getByRole('button',{name:'시간순 전체보기',exact:true}).click();
  await page.locator('.home-archive-items summary').click();
  const deleteArchived=page.locator('.home-archive-row').filter({hasText:'가상 보관'}).getByRole('button',{name:'여행 영구 삭제'});
  dialogAnswers=[true,true];await deleteArchived.click();await page.waitForFunction(()=>globalThis.deletionCalls.length===3);
  await page.waitForFunction(()=>!document.querySelector('.home-archive-row'));
+ await page.getByRole('button',{name:'← 여행 요약',exact:true}).click();
  await page.evaluate(async()=>{setCurrentTrip();await view.refresh();});
  await page.locator('[data-preview-trip=next]').first().click();await page.locator('.dashboard-menu').waitFor();await page.getByRole('button',{name:'여행관리',exact:true}).click();const deleteCurrent=page.getByRole('button',{name:'여행 영구 삭제',exact:true});
  dialogAnswers=[true,true];await deleteCurrent.click();await page.waitForFunction(()=>globalThis.deletionCalls.length===4);
