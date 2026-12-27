@@ -42,33 +42,51 @@ export function createFirebaseTripDeleteAdapter({db,f,session,projectId,idToken,
   if(!collection&&p.length===2&&((p[0]==='shareRegistry'&&shares.has(p[1]))||(p[0]==='restoreJobs'&&p[1]===target)))return p;
   fail('삭제 대상 외 경로 차단');
  }
- // ListDocuments rather than getDocs is necessary to see missing parents.
- // Use only end-user ID token, ID mask and exact direct collection paths.
+ // Metadata showMissing requires admin credentials in the emulator.
+ // Use normal server queries for direct docs and ancestor-scoped collection
+ // group queries for descendant names. If any query is denied, abort.
+ const nested={privateExpenses:['items'],privateExpenseRestore:['items'],personalChecks:['items'],menus:['items','orders','guestOrders'],schedules:['photos'],expenses:['receipts'],menuOrders:['items'],items:['orders','guestOrders']};
+ async function request(url,body){
+  const token=await idToken();if(!token)fail('Firebase 인증 토큰 없음');
+  const res=await fetcher(url,{method:body?'POST':'GET',headers:{Authorization:'Bearer '+token,...(body?{'Content-Type':'application/json'}:{})},...(body?{body:JSON.stringify(body)}:{}),cache:'no-store'});
+  if(!res.ok){const detail=emulatorOrigin?(' '+(await res.text()).slice(0,400)):'';fail('하위 자료 서버 전수 조회 실패: '+res.status+detail);}
+  return res.json();
+ }
+ async function queryDescendants(parent,collectionId){
+  const endpoint=origin+'/v1/'+prefix+parent.map(encodeURIComponent).join('/')+':runQuery';
+  const rows=await request(endpoint,{structuredQuery:{from:[{collectionId,allDescendants:true}],select:{fields:[{fieldPath:'__name__'}]}}});
+  if(!Array.isArray(rows)||rows.some(row=>!row||row.skippedResults||row.done===false))fail('하위 조회 응답 확인');
+  const expected=prefix+parent.join('/')+'/';
+  const names=rows.filter(row=>row.document).map(row=>row.document.name);
+  if(names.some(name=>typeof name!=='string'||!name.startsWith(expected)))fail('외부 여행 경로 차단');
+  return names;
+ }
  async function list(path){
-  const parts=scope(path,true), ids=[], tokens=new Set();let pageToken='';
+  const parts=scope(path,true), ids=new Set(),tokens=new Set();let pageToken='';
+  const expected=prefix+path+'/';
   do{
-   const params=new URLSearchParams({showMissing:'true',pageSize:'100','mask.fieldPaths':'__name__'});
+   const params=new URLSearchParams({pageSize:'100','mask.fieldPaths':'__name__'});
    if(pageToken)params.set('pageToken',pageToken);
-   const endpoint=origin+'/v1/'+prefix+parts.map(encodeURIComponent).join('/')+'?'+params;
-   const token=await idToken();if(!token)fail('Firebase 인증 토큰 없음');
-   const res=await fetcher(endpoint,{headers:{Authorization:'Bearer '+token},cache:'no-store'});
-   if(!res.ok){
-    // Error messages may contain document IDs. Do not expose raw server bodies in production.
-    const detail=emulatorOrigin?(' '+path+' '+(await res.text()).slice(0,500)):'';
-    fail('하위 자료 서버 전수 조회 실패: '+res.status+detail);
-   }
-   const payload=await res.json();
+   const payload=await request(origin+'/v1/'+prefix+parts.map(encodeURIComponent).join('/')+'?'+params);
    if(!payload||typeof payload!=='object'||(payload.documents!==undefined&&!Array.isArray(payload.documents)))fail('조회 결과 확인');
-   const expected=prefix+path+'/';
    for(const row of payload.documents??[]){
     if(typeof row.name!=='string'||!row.name.startsWith(expected))fail('조회 경로 불일치');
-    const id=row.name.slice(expected.length);if(!idOk(id))fail('조회 문서 ID 오류');ids.push(id);
+    const id=row.name.slice(expected.length);if(!idOk(id)||ids.has(id))fail('조회 문서 ID 오류');ids.add(id);
    }
    pageToken=payload.nextPageToken??'';
    if(typeof pageToken!=='string'||(pageToken&&tokens.has(pageToken)))fail('조회 페이지 반복');
    if(pageToken)tokens.add(pageToken);
   }while(pageToken);
-  return {complete:true,includesMissingParents:true,ids};
+  // The query parent is a concrete document, never the entire database.
+  for(const child of (parts.at(-1)==='items'&&parts[2]!=='menus'?[]:nested[parts.at(-1)]??[])){
+   const names=await queryDescendants(parts.slice(0,-1),child);
+   for(const name of names){
+    if(!name.startsWith(expected))continue;
+    const rest=name.slice(expected.length).split('/');
+    const id=rest[0];if(!idOk(id)||rest.length<3||rest.length%2===0)fail('하위 문서 경로 오류');ids.add(id);
+   }
+  }
+  return {complete:true,includesMissingParents:true,ids:[...ids]};
  }
  const adapter={
   async preflight(t){

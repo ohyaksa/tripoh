@@ -79,6 +79,8 @@ test('REST diagnostic: token authentication, SDK list and showMissing separately
   const body=await r.text();
   console.log('REST DIAGNOSTIC',label,r.status,body.slice(0,300));
  }
+ const scoped=await fetch(base+'trips/'+t+':runQuery',{method:'POST',headers:{...headers,'Content-Type':'application/json'},body:JSON.stringify({structuredQuery:{from:[{collectionId:'items',allDescendants:true}],select:{fields:[{fieldPath:'__name__'}]}}})});
+ console.log('REST DIAGNOSTIC scoped descendant query',scoped.status,(await scoped.text()).slice(0,350));
  const rows=await db.getDocsFromServer(db.collection(f,'sharedTrips',token,'guideNotes'));
  assert.equal(rows.size,1);
 });
