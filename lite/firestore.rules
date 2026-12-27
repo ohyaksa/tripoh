@@ -1098,7 +1098,7 @@ service cloud.firestore {
     function stagedExpenseCreate(t,d) {
      return linkOk(t,d) && fxNew(d) && (d.scheduleId=='' || existsAfter(schedulePath(t,d.scheduleId)));
     }
-    allow create: if noDeleteJob(tripId) && (idOk(expenseId) && acLedgerOpen(tripId)
+    allow create: if !existsAfter(/databases/$(database)/documents/tripDeletionJobs/$(tripId)) && (idOk(expenseId) && acLedgerOpen(tripId)
      && (exists(tripPath(tripId))
        ? (validPaymentRoute(tripId,request.resource.data,{}) && canCreateExpense(tripId,request.resource.data))
        : (restoreOpen(tripId) ? stagedExpenseCreate(tripId,request.resource.data)
@@ -1114,14 +1114,14 @@ service cloud.firestore {
        && d.fx.history==old.fx.history.concat([old.fx.payment])
        && moneyOk(d.amount) && fxShape(d.fx,d.amount);
     }
-    allow update: if noDeleteJob(tripId) && (exists(tripPath(tripId))
+    allow update: if !existsAfter(/databases/$(database)/documents/tripDeletionJobs/$(tripId)) && (exists(tripPath(tripId))
       ? (acLedgerOpen(tripId) && validPaymentRoute(tripId,request.resource.data,resource.data) && canUpdateExpense(tripId,resource.data,request.resource.data) && expenseShape(request.resource.data) && expenseFxUpdate(resource.data,request.resource.data))
       : restoreFxAppend(resource.data,request.resource.data));
     match /receipts/{slot} {
      allow get,list: if receiptAccess(expenseId);
-     allow create: if noDeleteJob(tripId) && (restoreOpen(tripId) && exists(expensePath(expenseId)) && slot in ['1','2','3'] && restoredPhotoShape(request.resource.data));
-     allow create,update: if noDeleteJob(tripId) && (receiptWrite(expenseId) && slot in ['1','2','3'] && photoShape(request.resource.data));
-     allow delete: if noDeleteJob(tripId) && (receiptWrite(expenseId));
+     allow create: if !existsAfter(/databases/$(database)/documents/tripDeletionJobs/$(tripId)) && (restoreOpen(tripId) && exists(expensePath(expenseId)) && slot in ['1','2','3'] && restoredPhotoShape(request.resource.data));
+     allow create,update: if !existsAfter(/databases/$(database)/documents/tripDeletionJobs/$(tripId)) && (receiptWrite(expenseId) && slot in ['1','2','3'] && photoShape(request.resource.data));
+     allow delete: if !existsAfter(/databases/$(database)/documents/tripDeletionJobs/$(tripId)) && (receiptWrite(expenseId));
     }
     // No hard deletion in this development candidate.
    }
