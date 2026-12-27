@@ -189,7 +189,7 @@ service cloud.firestore {
   function deleteJobPath(t) { return /databases/$(database)/documents/tripDeletionJobs/$(t); }
   function noDeleteJob(t) { return !existsAfter(deleteJobPath(t)); }
   function deleteLocked(t) {
-   return master() && exists(tripPath(t)) && exists(deleteJobPath(t))
+   return exists(deleteJobPath(t)) && master() && exists(tripPath(t))
     && get(deleteJobPath(t)).data.ownerUid == request.auth.uid
     && get(deleteJobPath(t)).data.state == 'active';
   }
