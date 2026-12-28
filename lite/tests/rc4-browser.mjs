@@ -41,7 +41,7 @@ try{
   if(u.hostname==='api.open-meteo.com')return r.fulfill({json:{daily:{time:['2027-04-01'],temperature_2m_min:[6],temperature_2m_max:[15],weather_code:[1],precipitation_probability_max:[10]}}});
   if(u.origin!=='http://localhost:5601')return r.abort();
   const path=u.pathname;
-  const expectedVersion=['/src/travel-ui.mjs','/src/ui.mjs'].includes(path)?'del-003':path==='/src/trip-phase.mjs'?'to-ui-015-candidate':['/src/pwa-shell.mjs','/src/travel-store.mjs'].includes(path)?'multi-012-waypoints':'multi-004-home';
+  const expectedVersion=['/src/travel-ui.mjs','/src/ui.mjs'].includes(path)?'ui015-final-20261228':path==='/src/trip-phase.mjs'?'to-ui-015-candidate':['/src/pwa-shell.mjs','/src/travel-store.mjs'].includes(path)?'multi-012-waypoints':'multi-004-home';
   if(stalePaths.has(path)&&u.searchParams.get('online')!==expectedVersion){
    errors.push('unversioned release dependency '+path);
    return r.fulfill({contentType:'text/javascript',body:'export const staleRC3=true;'});
@@ -59,7 +59,7 @@ try{
  await page.goto('http://localhost:5601/index.html#kakao-place='+encodeURIComponent(link));
  const button=name=>page.getByRole('button',{name,exact:true});
  const day=page.getByLabel('일정 일차 선택',{exact:true});
- const tone=async name=>{try{await page.locator('[data-trip-tone="'+name+'"]').waitFor();}catch(e){console.error('RC4 initialization diagnostic',JSON.stringify(await page.evaluate(()=>({status:document.getElementById('status')?.textContent,focused:document.getElementById('travelRoot')?.dataset.focused,body:document.body.innerText.slice(0,3000),tones:[...document.querySelectorAll('[data-trip-tone]')].map(x=>x.dataset.tripTone)}))),errors);throw e;}assert.deepEqual(errors,[]);};
+ const tone=async (name,view='dashboard')=>{try{const hero=page.locator('[data-trip-tone="'+name+'"]');await hero.waitFor({state:view==='dashboard'?'visible':'attached'});assert.equal(await hero.isVisible(),view==='dashboard');if(view!=='dashboard')assert.equal(await page.locator('[data-view='+view+']').isVisible(),true);}catch(e){console.error('RC4 initialization diagnostic',JSON.stringify(await page.evaluate(()=>({status:document.getElementById('status')?.textContent,focused:document.getElementById('travelRoot')?.dataset.focused,body:document.body.innerText.slice(0,3000),tones:[...document.querySelectorAll('[data-trip-tone]')].map(x=>x.dataset.tripTone)}))),errors);throw e;}assert.deepEqual(errors,[]);};
  const width=async label=>{
   const overflow=await page.evaluate(()=>document.documentElement.scrollWidth-innerWidth);
   assert.ok(overflow<=1,label+' overflow '+overflow);
@@ -70,8 +70,7 @@ try{
  };
  // Upcoming trip must open automatically under the v0.1 home policy.
   await tone('planned');
- assert.equal(await page.locator('.trip-view:visible').count(),0);await button('여행일정').click();
- assert.match(await page.locator('.trip-hero').innerText(),/D-1/);
+ assert.equal(await page.locator('.trip-view:visible').count(),0);assert.match(await page.locator('.trip-hero').innerText(),/D-1/);await button('여행일정').click();
  const prep=page.locator('.trip-prep');
  const prepMore=prep.locator('details');
  assert.equal(await prepMore.count(),1);
@@ -101,10 +100,10 @@ try{
  await date('2027-03-30T15:01:00Z');
  assert.equal(await page.locator('input[name=place]').inputValue(),'제주 호텔');
  await button('취소').click();
- await date('2027-03-30T15:02:00Z');await tone('during');
+ await date('2027-03-30T15:02:00Z');await tone('during','schedule');
  assert.equal(await day.inputValue(),'1');
  assert.equal(await page.locator('[data-schedule-id=unknown][data-schedule-phase=later]').count(),1);
- await date('2027-04-01T00:00:00Z');await tone('during');
+ await date('2027-04-01T00:00:00Z');await tone('during','schedule');
  assert.equal(await day.inputValue(),'2');
  assert.equal(await page.locator('[data-schedule-phase=past]').count(),1);
  assert.equal(await page.locator('.next-inline:visible').count(),1);
@@ -123,8 +122,8 @@ try{
   for(const localId of ['test-user','other'])await q.enqueueDraft({projectId:'demo-tripoh-lite',kind:'member',localId,tripId:'t'},
     {kind:'expense-create',payload:{stage:'여행중',cat:'식비',place:'대기 자료',amount:700,scheduleId:'one'}});
  });
- await date('2027-04-02T15:01:00Z');await tone('review');
- await button('여행관리').click();
+ await date('2027-04-02T15:01:00Z');await tone('review','schedule');await button('여행 메뉴로 돌아가기').click();await tone('review');
+ await page.locator('.focus-back').getByRole('button',{name:'설정·여행관리',exact:true}).click();
  const wrap=page.locator('.trip-wrap');
  await wrap.getByText(/미전송·미확인 지출 1건/).waitFor();
  await wrap.getByText(/미분류 2건/).waitFor();
@@ -134,15 +133,15 @@ try{
  await page.getByLabel(/확인할 지출만 보기/).check();
  assert.equal(await page.locator('.expense-card:visible').count(),1);
  await page.locator('.expense-card:visible').getByText(/확인 대기/).waitFor();
- await button('참여자별 정산').click();
+ await button('여행 메뉴로 돌아가기').click();await page.locator('.focus-back').getByRole('button',{name:'설정·여행관리',exact:true}).click();await button('참여자별 정산').click();
  assert.equal(await page.locator('.ledger-balance-row:visible').count(),2);
  assert.deepEqual(await page.evaluate(()=>[trip.status,writes]),['계획중',[]]);
  await page.evaluate(()=>{window.trip.status='여행완료';});
- await button('← 여행 목록').click();await button('시간순 전체보기').click();await button('최종통계').click();
+ await button('여행 메뉴로 돌아가기').click();await button('← 여행 목록').click();await button('시간순 전체보기').click();await button('최종통계').click();
  await tone('complete');await button('여행통계').click();await wrap.getByText(/통합 지출 9,000원/).waitFor();
- await button('일정·사진').click();
- await page.getByText('보존 메모',{exact:true}).waitFor();
- await page.getByText(/보관된 원본 · 보관/).waitFor();
+ await button('일정·사진').click();assert.equal(await page.locator('[data-view=records]').isVisible(),true);assert.equal(await page.locator('[data-view=schedule]').isVisible(),false);
+ await page.locator('[data-view=records]').getByText('보존 메모',{exact:true}).waitFor();
+ await page.locator('[data-view=records]').getByText(/보관된 원본 · 보관/).waitFor();
  assert.equal(await button('일정 수정').count(),0);
  assert.deepEqual(await page.evaluate(()=>writes),[]);
  await width('complete');assert.deepEqual(errors,[]);
