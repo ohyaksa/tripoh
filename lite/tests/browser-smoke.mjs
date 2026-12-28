@@ -16,7 +16,7 @@ let browser;try{browser=await chromium.launch({headless:true});const page=await 
  // V47 changed paths: actual settings panel, chronological layout and map visibility.
  await page.getByRole('button',{name:'여행 메뉴로 돌아가기',exact:true}).click();assert.equal(await page.locator('.trip-view:visible').count(),0);await page.getByRole('button',{name:'여행일정',exact:true}).click();
  assert.equal(await page.locator('.period-card[data-band="하루 전체"]').count(),1);
- await page.getByRole('button',{name:'여행 메뉴로 돌아가기',exact:true}).click();await page.locator('.focus-back').getByRole('button',{name:'설정·여행관리',exact:true}).click();await page.locator('.manage-actions').getByRole('button',{name:'개인 설정',exact:true}).click();
+ await page.getByRole('button',{name:'여행 메뉴로 돌아가기',exact:true}).click();await page.locator('.focus-back').getByRole('button',{name:'설정',exact:true}).click();
  const settings=page.locator('#settingsPanel');await settings.waitFor();assert.equal(await settings.locator('#pwaSetup').count(),1);await settings.locator('#pwaSetup summary').click();assert.equal(await settings.locator('#pwaHelp').isVisible(),true);
  await settings.getByLabel('일정 표시 방식',{exact:true}).selectOption('split');
  await settings.getByRole('button',{name:'여행 화면으로 돌아가기'}).click();
