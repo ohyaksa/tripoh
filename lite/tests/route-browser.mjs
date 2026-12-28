@@ -102,10 +102,10 @@ try{
  await page.locator('.segment-waypoint-summary>summary').click();await page.locator('.segment-waypoint-summary').getByText(/가상 경유지/).waitFor();assert.ok(!(await page.locator('.segment-waypoint-summary').innerText()).includes('PRIVATE-WAYPOINT'));
  const lockedSummary=await page.locator('.route-summary > p').first().textContent();
  assert.match(lockedSummary,/체류.*날짜 고정/);assert.ok(!lockedSummary.includes('미정'));
- await page.getByRole('button',{name:'숙박·예약',exact:true}).click();const bookingDisclosure=page.locator('.device-booking-disclosure');
+ await b('여행 메뉴로 돌아가기').click();await page.getByRole('button',{name:'숙박·예약',exact:true}).click();const bookingDisclosure=page.locator('.device-booking-disclosure');
   assert.equal(await bookingDisclosure.evaluate(d=>d.open),true);
  await page.locator('.service-summary-list>summary').click();await page.locator('.service-summary-list').getByText('가상 숙소',{exact:true}).waitFor();assert.ok(!(await page.locator('.service-summary-list').innerText()).includes('BOOK-TEST'));await page.locator('.booking-summary-list>summary').click();await page.locator('.booking-summary-list').getByText('예약번호 BOOK-TEST',{exact:true}).waitFor();assert.equal(await page.evaluate(()=>current.plan.destinations.length),2);assert.deepEqual(await page.evaluate(()=>current.plan.destinations.map(d=>[d.countryCode,d.region,d.city])),[['IT','라치오','로마'],['CH','취리히주','취리히']]);
- await page.getByRole('button',{name:'여행일정',exact:true}).click();const add=page.locator('.period-heading button').first();await add.click();
+ await b('여행 메뉴로 돌아가기').click();await page.getByRole('button',{name:'여행일정',exact:true}).click();const add=page.locator('.period-heading button').first();await add.click();
  const header=page.locator('.schedule-entry-header');
  assert.equal(await header.evaluate(el=>getComputedStyle(el).position),'sticky');
  assert.equal(await header.getByRole('button',{name:'저장',exact:true}).count(),1);
@@ -141,11 +141,11 @@ try{
  assert.equal(await page.evaluate(()=>current.schedules.length),1);
  await page.locator('.schedule-card').first().waitFor({state:'attached'});
  assert.equal(await page.evaluate(()=>current.schedules[0].visitId===current.plan.visits[0].id),true);
- await page.locator('.manage-actions>summary').click();await b('여행 수정').click();
+ await b('여행 메뉴로 돌아가기').click();await page.locator('.focus-back').getByRole('button',{name:'설정·여행관리',exact:true}).click();await b('여행 수정').click();
  const bookingBefore=await page.evaluate(()=>structuredClone(current.services));await page.locator('.route-editor summary').first().click();await page.locator('.segment-services summary').first().click();assert.equal(await page.getByLabel('예약 번호',{exact:true}).inputValue(),'BOOK-TEST');assert.equal(await input('구간 유형').inputValue(),'stay');assert.equal(await input('날짜 고정').inputValue(),'true');assert.equal(await input('방문 종료').isDisabled(),true);await b('방문 추가').click();await page.getByLabel('구간 유형',{exact:true}).last().selectOption('mixed');
  await b('저장').click();await page.waitForFunction(()=>window.current.plan.visits.length===2);assert.deepEqual(await page.evaluate(()=>current.services),bookingBefore);
  assert.equal(await page.evaluate(()=>current.trip.id),'t');await width();
- await page.waitForFunction(()=>Array.from(document.querySelectorAll('.route-summary > p')).some(p=>p.textContent.includes('복합')&&p.textContent.includes('날짜 고정 안 함')));
+ await page.getByRole('button',{name:'여행일정',exact:true}).click();await page.waitForFunction(()=>Array.from(document.querySelectorAll('.route-summary > p')).some(p=>p.textContent.includes('복합')&&p.textContent.includes('날짜 고정 안 함')));
  // Isolated single-zone fixture; retain the preceding multi-zone regression.
  await page.evaluate(()=>{current.plan.destinations.splice(1);current.plan.visits.splice(1);current.plan.visits[0].end='2030-06-05';});
  await add.click();
@@ -234,7 +234,7 @@ try{
  assert.equal(await page.locator('.schedule-card').count(),1);
  for(const w of [320,360,390]){await page.setViewportSize({width:w,height:780});await width();}
  const stayPanel=page.locator('.stay-link-panel');
- await page.getByRole('button',{name:'숙박·예약',exact:true}).click();
+ await b('여행 메뉴로 돌아가기').click();await page.getByRole('button',{name:'숙박·예약',exact:true}).click();
   if(!(await bookingDisclosure.evaluate(d=>d.open)))await bookingDisclosure.locator(':scope > summary').click();
  assert.equal(await bookingDisclosure.evaluate(d=>d.open),true);
  if(!(await stayPanel.evaluate(d=>d.open)))await stayPanel.locator('summary').click();
@@ -244,13 +244,13 @@ try{
  await stayPanel.getByRole('button',{name:'숙박 → 체크인·체크아웃',exact:true}).click();
  await page.waitForFunction(()=>current.schedules.filter(r=>r.id.startsWith('stay-')).length===2);
  await stayPanel.locator('button').filter({hasText:'숙박 연결 조회'}).waitFor({state:'attached'});
- await page.getByRole('button',{name:'숙박·예약',exact:true}).click();
+ await bookingDisclosure.waitFor({state:'visible'});
   if(!(await bookingDisclosure.evaluate(d=>d.open)))await bookingDisclosure.locator(':scope > summary').click();
  assert.equal(await bookingDisclosure.evaluate(d=>d.open),true);
  if(!(await stayPanel.evaluate(d=>d.open)))await stayPanel.locator('summary').click();
  await stayPanel.getByRole('button',{name:'숙박 연결 조회'}).click();
  await stayPanel.getByRole('button',{name:'세부 일정 → 숙박 날짜·시간',exact:true}).waitFor();
- await page.locator('.manage-actions>summary').click();await b('여행 수정').click();
+ await b('여행 메뉴로 돌아가기').click();await page.locator('.focus-back').getByRole('button',{name:'설정·여행관리',exact:true}).click();await b('여행 수정').click();
  await page.locator('.route-editor summary').first().click();
  const transportPanel=page.locator('.segment-services').first();await transportPanel.locator('summary').first().click();
  await transportPanel.getByRole('button',{name:'교통 추가',exact:true}).click();
@@ -267,8 +267,8 @@ try{
  assert.equal(await transportItem.getByLabel('좌석 번호',{exact:true}).inputValue(),'007A');
  await b('저장').click();await page.waitForFunction(()=>current.services.some(r=>r.kind==='transport'&&r.details.airSeat==='007A'&&r.details.walkKm===3.5&&r.details.carUse==='rent'));
  await page.locator('.dashboard-menu').getByRole('button',{name:'교통·차량',exact:true}).click();const transportView=page.locator('[data-subview=cars] .service-summary-list');await transportView.locator('summary').click();assert.match(await transportView.innerText(),/교통 · 항공기/);assert.equal(await page.locator('[data-subview=cars]').isVisible(),true);
- await page.locator('.dashboard-menu').getByRole('button',{name:'숙박·예약',exact:true}).click();const lodgingView=page.locator('.dashboard-booking-target .service-summary-list');await lodgingView.locator('summary').click();await lodgingView.getByText('가상 숙소',{exact:true}).waitFor();assert.equal(await page.locator('.dashboard-booking-target .booking-summary-list').count(),1);
- await page.getByRole('button',{name:'경비관리',exact:true}).click();
+ await b('여행 메뉴로 돌아가기').click();await page.locator('.dashboard-menu').getByRole('button',{name:'숙박·예약',exact:true}).click();const lodgingView=page.locator('.dashboard-booking-target .service-summary-list');await lodgingView.locator('summary').click();await lodgingView.getByText('가상 숙소',{exact:true}).waitFor();assert.equal(await page.locator('.dashboard-booking-target .booking-summary-list').count(),1);
+ await b('여행 메뉴로 돌아가기').click();await page.getByRole('button',{name:'경비관리',exact:true}).click();
   const expPanel=page.locator('.segment-expense-panel');
  await expPanel.locator('button').filter({hasText:'실제 지출 연결 조회'}).waitFor({state:'attached'});
  await expPanel.locator('summary').click();await expPanel.getByRole('button',{name:'실제 지출 연결 조회'}).click();
@@ -284,7 +284,7 @@ try{
  await page.waitForFunction(()=>current.expenseLinks.length===2&&current.expenses.length===2);
  assert.equal(await page.evaluate(()=>current.expenses.reduce((n,e)=>n+e.amount,0)),6000);
  // New independent synthetic registration: country only, alternatives and ordered visits.
- await b('← 여행 목록').click();await b('새 여행 등록').click();
+ await b('여행 메뉴로 돌아가기').click();await b('← 여행 목록').click();await b('새 여행 등록').click();
  await field('scope').selectOption('overseas');await field('name').fill('선택 입력 시험');await field('groupId').selectOption('g2');await field('start').fill('2031-01-01');await field('end').fill('2031-01-03');
  await input('국가 검색').fill('JP');await b('여행지 추가').click();
  await input('국가 검색').fill('JP');await input('도시 검색 또는 직접 입력').fill('가상구');await b('여행지 추가').click();
