@@ -1,0 +1,28 @@
+<!doctype html><meta charset="utf-8"><title>G2-005 isolated editor browser test</title><div id="app"></div><pre id="result">RUNNING</pre>
+<script type="module">
+import {mountIsolatedDomainEditor} from '../src/plan-vnext-editor.mjs';
+import {normalizeDomainChanges,domainProjection,domainRows} from '../src/plan-vnext-domains.mjs';
+import {checkedPlan} from '../src/route-plan.mjs';
+const trip={name:'fixture',start:'2027-01-01',end:'2027-01-31',scope:'domestic'};
+const plan=checkedPlan({schema:1,destinations:[{id:'kr',countryCode:'KR',zone:'Asia/Seoul'}],visits:[{id:'v',destinationId:'kr',order:0,state:'planned',start:trip.start,end:trip.end}]},trip);
+const root=document.getElementById('app'),result=document.getElementById('result'),calls=[];let rev=0,records=[];
+const check=(v,m)=>{if(!v)throw Error(m);};
+const snap=()=>{const projections=records.map(domainProjection),rows=domainRows(projections,plan,trip);return {revision:rev,trip,plan,privateRecords:structuredClone(records),rows,schedules:rows};};
+const cmd=mode=>async(t,req)=>{check(t==='fixture'&&req.expectedRevision===rev,'stale');const updates=normalizeDomainChanges(req.records,records,plan,trip,[]);records=[...records.filter(x=>!updates.some(u=>u.id===x.id)),...updates];rev++;calls.push(mode);};
+const live=new URLSearchParams(location.search).has('emulator');
+const rpc=async(method,...args)=>{const response=await fetch('/test-rpc',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({method,args})});const data=await response.json();if(!response.ok)throw Error(data.error);return data;};
+const remote=mode=>async(t,req)=>{const name={route:'saveFromRoute',schedule:'saveFromSchedule',service:'saveFromService'}[mode];await rpc(name,t,req);const next=await rpc('readDomains',t,{includePrivate:true});records=next.privateRecords;rev=next.revision;calls.push(mode);};
+const api=live?{readDomains:(...args)=>rpc('readDomains',...args),saveFromRoute:remote('route'),saveFromSchedule:remote('schedule'),saveFromService:remote('service')}:{readDomains:async()=>snap(),saveFromRoute:cmd('route'),saveFromSchedule:cmd('schedule'),saveFromService:cmd('service')};
+const btn=label=>[...root.querySelectorAll('button')].find(x=>x.textContent===label);
+const click=label=>{const el=btn(label);check(el,'button '+label);el.click();};
+const input=(label,value)=>{let e=root.querySelector('[aria-label="'+label+'"]');check(e,'input '+label);e.value=value;e.dispatchEvent(new Event('input',{bubbles:true}));};
+const wait=async()=>{for(let i=0;i<200;i++){await new Promise(r=>setTimeout(r,100));if(!btn('신규 DB 저장')?.disabled)return;}throw Error('save timeout');};
+try{
+ await mountIsolatedDomainEditor(root,{api,tripId:'fixture'});
+ click('숙박 추가');input('숙소 이름','Hotel');input('체크인 날짜','2027-01-05');input('체크아웃 날짜','2027-01-08');click('중간 숙박 일정 연결 (최대 14박)');click('신규 DB 저장');await wait();
+ check(calls.join()==='route'&&snap().rows.length===6,'route stay save '+root.textContent);
+ click('세부 일정');click('시간고정');click('신규 DB 저장');await wait();check(calls.join()==='route,schedule'&&snap().rows.some(r=>r.timeFixed),'schedule status save');
+ click('세부 메뉴');click('경유지 추가');input('경유지 이름','Stop');input('경유 날짜','2027-01-08');input('경유 시각','10:00');check(!root.querySelector('[aria-label="경유 체류(분)"]'),'duration UI');click('교통 추가');input('출발 날짜','2027-01-08');input('도착 날짜','2027-01-08');input('출발 시각','11:00');input('도착 시각','12:00');input('운영사','fixture carrier');click('신규 DB 저장');await wait();check(calls.join()==='route,schedule,service'&&records.length===3,'service waypoint and transport save '+root.textContent);input('경유지 이름','Stop updated');input('운영사','Updated carrier');click('신규 DB 저장');await wait();check(calls.join()==='route,schedule,service,service'&&records.find(r=>r.kind==='waypoint').name==='Stop updated'&&records.find(r=>r.kind==='transport').operator==='Updated carrier','transport and waypoint edit '+root.textContent);
+ result.textContent='PASS 3 routes plus transport/waypoint edit: real DOM editors / '+(live?'actual local Firestore via test bridge':'mock API, no Firebase');
+}catch(e){result.textContent='FAIL '+e.stack;}
+</script>

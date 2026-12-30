@@ -1,3 +1,4 @@
+import {mountIsolatedTravelEntry} from './plan-vnext-entry.mjs';
 const displayTripStatus=(trip,date)=>({'완료 대기중':'여행끝','여행완료':'일정완료'}[displayStatus(trip,date)]??displayStatus(trip,date));
 const displayRegion=value=>({'강원도':'강원권','전라도':'전라권','경상도':'경상권','제주도':'제주권'}[value]??value);
 import {mountWaypointSummary} from './segment-waypoint-editor.mjs';
@@ -95,6 +96,7 @@ function decorateDashboardButton(button,label,info='확인 불가'){
 }
 
 export function mountTravel(root,api,member,{status,isCurrent,onPanel=()=>{},onGroups=()=>{},offlinePrepare=null,offlineScope=null,incomingPlace=''}){
+ if(api.travel?.planVNext)return mountIsolatedTravelEntry(root,api.travel,{status,isCurrent,member,groups:()=>api.groups()});
  const master=member.role==='master', store=api.travel,rateDefaults=createDeviceRateDefaults(member.uid),travelCopy=createTravelCopy();
  let stopClock=()=>{},displayDate='',entryPreference='';
  let submenuTarget='',startupPending=true,releaseWake=()=>{};let alive=true,seq=0,selected='',lastEntered='',loaded=null,tripList=[],groups=[],roster=[],stopWatch=null,changed=false,viewTab='dashboard',dayFilter='auto',ledgerTab='expenses',extrasTab='notices',homeSeq=0,refreshSeq=0;

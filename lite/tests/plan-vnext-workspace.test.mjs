@@ -1,0 +1,39 @@
+import {before,after,test} from 'node:test';
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import {initializeTestEnvironment,assertFails} from '@firebase/rules-unit-testing';
+import * as db from 'firebase/firestore';
+import {connectIsolatedPlan} from '../src/firebase-adapter.mjs';
+import {buildClosureProof} from '../src/plan-vnext-closure.mjs';
+import {verifyLocalClosure} from '../src/plan-vnext-closure-local.mjs';
+import {PLAN_SCHEMA} from '../src/plan-vnext-store.mjs';
+import {checkedPlan,routeIndex} from '../src/route-plan.mjs';
+import {domainItems} from '../src/plan-vnext-domains.mjs';
+const projectId='demo-tripoh-g2-003';
+if(process.env.FIRESTORE_EMULATOR_HOST!=='127.0.0.1:8787')throw Error('emulator only');
+let env;const group='g'.repeat(48),other='h'.repeat(48);
+const client=(uid='master',role='master')=>{const email=uid+'@example.test',f=env.authenticatedContext(uid,{email,email_verified:true,firebase:{sign_in_provider:'google.com'}}).firestore();return {f,api:connectIsolatedPlan({db,f,session:async()=>({uid,role,email,groupId:uid==='out'?other:group,memberId:uid==='member'?'1'.repeat(48):'2'.repeat(48)}),randomId:()=> 'mock'}).planVNext}};
+const p=(f,t,...x)=>db.doc(f,'planVNextTrips',t,...x);
+const trip={name:'가상',start:'2027-01-01',end:'2027-12-31',scope:'overseas',groupId:group,status:'계획중',routeWrite:0,people:2};
+const route=checkedPlan({schema:1,destinations:[{id:'kr',countryCode:'KR',zone:'Asia/Seoul'},{id:'us',countryCode:'US',zone:'America/New_York'}],visits:[{id:'v',destinationId:'us',order:0,state:'planned',start:'2027-01-01',end:'2027-12-31'}]},trip);
+before(async()=>{env=await initializeTestEnvironment({projectId,firestore:{host:'127.0.0.1',port:8787,rules:readFileSync('firestore.rules','utf8')}});await env.clearFirestore();await env.withSecurityRulesDisabled(async c=>{let f=c.firestore();await Promise.all([db.setDoc(db.doc(f,'system','master'),{uid:'master'}),db.setDoc(db.doc(f,'groups',group),{name:'fixture'}),db.setDoc(db.doc(f,'groups',other),{name:'other'}),...['member','out'].map((u,i)=>db.setDoc(db.doc(f,'members',u+'@example.test'),{email:u+'@example.test',uid:u,active:true,groupId:i?other:group,memberId:String(i+1).repeat(48),name:u}))])})});
+after(async()=>env?.cleanup());
+async function seed(t){await env.withSecurityRulesDisabled(async c=>{const f=c.firestore();await db.setDoc(db.doc(f,'trips',t),{...trip,route:routeIndex(route,1)});for(const [k,rows] of [['destinations',route.destinations],['visits',route.visits]])for(const {id,order,...data} of rows)await db.setDoc(db.doc(f,'trips',t,k,id),data);await db.setDoc(p(f,t),{schema:PLAN_SCHEMA,rev:0,op:'seed',closed:false})})}
+async function snapshot(t){let result;await env.withSecurityRulesDisabled(async c=>{const f=c.firestore(),list=async k=>Object.fromEntries((await db.getDocs(db.collection(f,'planVNextTrips',t,k))).docs.map(d=>[d.id,d.data()]));result={root:(await db.getDoc(p(f,t))).data(),legacy:(await db.getDoc(db.doc(f,'trips',t))).data(),ops:await list('ops'),items:await list('items')}});return result}
+async function noChange(t,fn){const before=await snapshot(t);await assert.rejects(fn);assert.deepEqual(await snapshot(t),before)}
+const cost={kind:'cost',amount:1200,fx:null,payerId:'master',date:'2027-01-12',title:'fixture purchase',approval:'confirmed',voided:false,reason:''};
+const cfg={kind:'accountConfig',participants:['master','1'.repeat(48)],treasurerId:'master'};
+const label={kind:'classification',expenseId:'x_one',category:'advance',beneficiaryId:''};
+const check={kind:'check',title:'water',done:false,expenseId:''};
+const menu={kind:'menuItem',target:'n_food',slot:'time',name:'coffee',price:200,enabled:true,expenseId:''};
+const record={kind:'record',text:'trip record',asset:'150',expenseId:'',target:'',slot:''};
+const save=(api,t,items,expectedRevision,opId='op'+(expectedRevision+1))=>api.saveExtras(t,{items,expectedRevision,opId});
+const schedule=(api,t)=>api.saveSchedule(t,{expectedRevision:0,opId:'sched',scheduleId:'n_food',input:{day:12,time:'10:00',place:'fixture',category:'식사',budgetCategory:'식당',budget:1000,destinationId:'us',visitId:'v'}});
+const member='1'.repeat(48);
+const rosterFor=t=>({tripId:t,groupId:group,participants:cfg.participants,treasurerId:'master',revision:1});
+const installRoster=async t=>env.withSecurityRulesDisabled(async c=>db.setDoc(p(c.firestore(),t,'finance','roster'),rosterFor(t)));
+const pass='fixture-password-123456';
+import {previewMovementShift} from '../src/plan-vnext-movement.mjs';
+test('G2-50 unified snapshot uses canonical revision and safe member projection',async()=>{const t='unified';await seed(t);const a=client(),m=client('member','member'),o=client('out','member');await schedule(a.api,t);await save(a.api,t,{x_one:cost,k_one:check,r_one:record},1);const x=await a.api.readWorkspace(t);assert.equal(x.revision,2);assert.equal(x.extras.total,1200);assert.equal(x.schedules.length,1);assert.equal(x.role,'master');assert.equal(x.editable,true);const y=await m.api.readWorkspace(t);assert.equal(y.revision,2);assert.equal(y.privateRecords,undefined);assert.equal(y.plan,undefined);assert.equal(y.trip,undefined);assert.equal(y.role,'member');await assert.rejects(()=>o.api.readWorkspace(t));await env.withSecurityRulesDisabled(async c=>db.updateDoc(p(c.firestore(),t),{closed:true}));assert.equal((await a.api.readWorkspace(t)).editable,false);});
+test('G2-51 API/raw server reject dwell on new schedule; historical legacy row unchanged',async()=>{const t='no-dwell';await seed(t);const a=client();await env.withSecurityRulesDisabled(async c=>db.setDoc(db.doc(c.firestore(),'trips',t,'schedules','legacy'),{durationMinutes:45,bufferMinutes:10,place:'old'}));await schedule(a.api,t);const existing=(await a.api.readPlan(t)).items.n_food.row;await noChange(t,()=>a.api.saveSchedule(t,{scheduleId:'n_food',expectedRevision:1,opId:'dwell',input:{...existing,durationMinutes:20}}));await noChange(t,()=>a.api.commit(t,{expectedRevision:1,opId:'dwellraw',items:{n_food:{kind:'single',row:{...existing,durationMinutes:20}}}}));const r={kind:'single',row:{...existing,durationMinutes:20},rev:2,op:'raw'};const b=db.writeBatch(a.f);b.update(p(a.f,t),{rev:2,op:'raw'});b.set(p(a.f,t,'ops','raw'),{actor:'master',expected:1,rev:2,ids:['n_food'],items:{n_food:r},edits:{},mode:'write',original:'',before:{}});b.set(p(a.f,t,'items','n_food'),r);await noChange(t,()=>b.commit());await env.withSecurityRulesDisabled(async c=>assert.equal((await db.getDoc(db.doc(c.firestore(),'trips',t,'schedules','legacy'))).data().durationMinutes,45));});
+test('G2-52 duration-free shift verifies movement only, fixed/completed and day bounds; actual save',async()=>{const t='move';await seed(t);const a=client();await schedule(a.api,t);const r=(await a.api.readPlan(t)).items.n_food.row;await a.api.saveSchedule(t,{expectedRevision:1,opId:'second',scheduleId:'n_next',input:{...r,time:'12:00',place:'second',manualMins:20}});const rows=(await a.api.readWorkspace(t)).schedules;const result=previewMovementShift(rows,{day:12,selected:['n_next'],offset:15});assert.equal(result.ok,true);assert.deepEqual(result.patches,[{id:'n_next',fields:{time:'12:15'}}]);const poisoned=rows.map(x=>({...x,duration:900,durationMinutes:900,buffer:900}));assert.deepEqual(previewMovementShift(poisoned,{day:12,selected:['n_next'],offset:15}),result);await a.api.applySchedulePatches(t,{expectedRevision:2,opId:'move',patches:result.patches});assert.equal((await a.api.readWorkspace(t)).schedules.find(x=>x.id==='n_next').time,'12:15');assert.equal(previewMovementShift(rows.map(x=>({...x,timeFixed:x.id==='n_next'})),{day:12,selected:['n_next'],offset:15}).ok,false);assert.equal(previewMovementShift(rows,{day:12,selected:['n_next'],offset:900}).ok,false);assert.equal(previewMovementShift(rows.map(x=>({...x,manualMins:120})),{day:12,selected:['n_next'],offset:-30}).ok,false);});

@@ -55,3 +55,38 @@ export async function connect(config){
     ...createShareStore({db,f,session,randomId})
   };
 }
+
+// Explicit test-only adapter; normal connect(config) never calls this.
+export function connectIsolatedPlan({db,f,session,randomId}){
+ const store=createTravelStore({db,f,session,randomId,isolatedPlan:true});
+ // Do not expose legacy mutations/deletion from a canonical workspace. Only list
+ // trips with a canonical server root; offline or unknown schema fails closed.
+ return Object.freeze({planVNext:store.planVNext,async listTrips(){
+  const before=await session(),trips=await store.listTrips(),rows=[];
+  for(const trip of trips){if(trip.archived)continue;const snap=await db.getDocFromServer(db.doc(f,'planVNextTrips',trip.id));if(!snap.exists())continue;const r=snap.data();if(r.schema!=='tripoh-plan-v2'||!Number.isSafeInteger(r.rev)||r.rev<0)throw Error('신규 DB 버전 확인');rows.push(trip);}
+  const after=await session();if(before.uid!==after.uid||before.role!==after.role||before.memberId!==after.memberId)throw Error('계정 변경');return rows;
+ }});
+}
+
+// G3 strict-rules integration contract. Only local emulator; no production switch.
+// I05-I08 will attach the verified per-trip selector to the normal screens.
+export async function connectIsolatedAuthority({db,f,session,randomId}){
+ const {createIsolatedAuthority}=await import('./plan-authority.mjs');
+ const gate=createIsolatedAuthority({db,f,session});
+ const legacy=createTravelStore({db,f,session,randomId});
+ return Object.freeze({authority:gate,async listTrips(){
+  const before=await session(),rows=await legacy.listTrips(),out=[];
+  for(const row of rows){
+   try{out.push({...row,authority:await gate.resolve(row.id)});}
+   catch{out.push({id:row.id,name:row.name,authority:{state:'UNKNOWN',writable:false}});}
+  }
+  const after=await session();if(!before?.uid||before.uid!==after.uid||before.role!==after.role||before.memberId!==after.memberId)throw Error('계정 변경');
+  return out;
+ }});
+}
+
+// G3-005 clean-start entry only; production connect is unchanged.
+export async function connectIsolatedFresh(options){
+ const {connectFreshIsolatedPlan}=await import('./plan-fresh-entry.mjs');
+ return connectFreshIsolatedPlan(options);
+}

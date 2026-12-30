@@ -1,0 +1,4 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {freshAppMode,connectFreshApp} from '../src/fresh-app-mode.mjs';
+test('G3-006-08 explicit loopback-only mode, prod config remains legacy and no fallback',async()=>{const config={isolatedFresh:true,projectId:'demo-tripoh-g2-003',connectFresh:async()=>({travel:{fresh:true},watch(){},session(){},groups(){}})};assert.equal(freshAppMode({}, {hostname:'production'}),false);assert.throws(()=>freshAppMode(config,{hostname:'production'}));assert.throws(()=>freshAppMode({...config,projectId:'production'},{hostname:'127.0.0.1'}));assert.equal((await connectFreshApp(config,{hostname:'127.0.0.1'})).travel.fresh,true);await assert.rejects(()=>connectFreshApp({...config,connectFresh:async()=>({travel:{}})},{hostname:'127.0.0.1'}));});

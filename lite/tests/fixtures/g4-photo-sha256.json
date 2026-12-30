@@ -1,0 +1,1207 @@
+{
+  "repo": "ohyaksa/tripoh",
+  "ref": "39d759ee79e5dc52f29af1d28f64f1b9f45c0d9d",
+  "catalogBlob": "4c1dbe24943886d6c68e2d10e7c707526ae7e463",
+  "entries": [
+    {
+      "path": "lite/icons/covers/001.webp",
+      "sha": "b50981949885cefca74c167c36ac0d83d91b3426",
+      "sha256": "315507be7ec1c2625c570ea8f846a71c46bc74352fe8eaf82fa1516d45f48b4d",
+      "bytes": 34082,
+      "width": 384,
+      "height": 288
+    },
+    {
+      "path": "lite/icons/covers/002.webp",
+      "sha": "10075d76674ea85480ae6b3d089e32c69c0aac6f",
+      "sha256": "a32a07e150f25e32c17470d2b0aa43a4f37b6e95175f2306a9360a7f5f3e2f46",
+      "bytes": 38576,
+      "width": 384,
+      "height": 288
+    },
+    {
+      "path": "lite/icons/covers/003.webp",
+      "sha": "6b523de45b14917fab19ad15975f0a185e44e031",
+      "sha256": "b94ce99639ac1fba938e6366ed87c9a39be53984118b53c6254626aaf382d51d",
+      "bytes": 25556,
+      "width": 384,
+      "height": 288
+    },
+    {
+      "path": "lite/icons/covers/004.webp",
+      "sha": "5b40ba1077a3db7245f5e16758dc68337408719f",
+      "sha256": "37e19299d85ddd6840088cffc4b377729583576f513e49692b1e8a54e5c68eb8",
+      "bytes": 27346,
+      "width": 384,
+      "height": 288
+    },
+    {
+      "path": "lite/icons/covers/005.webp",
+      "sha": "f697fe0a7e86e19c3cee3b12bef56a28eb272d50",
+      "sha256": "7af15e533d770b28420b5022a78c652fa62f8acb281a665aadb7753f8e0e995c",
+      "bytes": 37614,
+      "width": 384,
+      "height": 288
+    },
+    {
+      "path": "lite/icons/covers/006.webp",
+      "sha": "8c8eec75b13a313a821d827672c1bd599b052212",
+      "sha256": "46001810e5ce845ec31db71e9164cb60e40ec9ddcf35cd58c66c18da54895d24",
+      "bytes": 27356,
+      "width": 384,
+      "height": 288
+    },
+    {
+      "path": "lite/icons/covers/007.webp",
+      "sha": "8d4446bcd71f5e1fa1e53e884fba892fc467385e",
+      "sha256": "c7a7a4187c9ff1d2cc72e8d348311afa886dad8a737c0daf2530be13031af830",
+      "bytes": 21696,
+      "width": 384,
+      "height": 288
+    },
+    {
+      "path": "lite/icons/covers/008.webp",
+      "sha": "71bec7e982c60193162d0136513d30d37f868292",
+      "sha256": "3207bb14de7c54e3019a47d5e2e38ccc243e3828e1f0433c418752f6ca33ebd2",
+      "bytes": 22094,
+      "width": 384,
+      "height": 288
+    },
+    {
+      "path": "lite/icons/covers/009.webp",
+      "sha": "4ccab381a1f64f034753eacaadd0daf903754bd9",
+      "sha256": "3bee03c280343bcc156334ac0cb54115fdbb0144fb4ff20ab770d0b18fb95eae",
+      "bytes": 34644,
+      "width": 384,
+      "height": 288
+    },
+    {
+      "path": "lite/icons/covers/010.webp",
+      "sha": "43465feec5942c3bfdff8add4cf6ee98a40b8d19",
+      "sha256": "7de17486f8663accc399213cb374c083f9c1d415f802d2f658cf0b02a96c3c2f",
+      "bytes": 30856,
+      "width": 384,
+      "height": 288
+    },
+    {
+      "path": "lite/icons/covers/011.webp",
+      "sha": "54ef5fbcfec42e0781c2804332110614d496deae",
+      "sha256": "232b8db38dfcbae6359d94a333e0e709e5ca181ce13395dc85c7f08bbe8264ef",
+      "bytes": 30876,
+      "width": 384,
+      "height": 288
+    },
+    {
+      "path": "lite/icons/covers/012.webp",
+      "sha": "bef737e7e2a623afeb3e8818a56df5b0bdf5ab88",
+      "sha256": "fdf0549676f15d4b3f9b04ca56b5922445dfc3e63c4e64bdf850518801f9df7f",
+      "bytes": 22916,
+      "width": 384,
+      "height": 288
+    },
+    {
+      "path": "lite/icons/covers/013.webp",
+      "sha": "0d3f3bf7c0a505fd25dc00ded93f7ae175add466",
+      "sha256": "81cceb04e8b3d79f45a304a8b2acbaad14103536557f37a9b2a1e1a4f3bb7cf7",
+      "bytes": 32722,
+      "width": 384,
+      "height": 288
+    },
+    {
+      "path": "lite/icons/covers/014.webp",
+      "sha": "fcbe77e64931d67b894c9fc44a9ccbdb5386cd69",
+      "sha256": "32d50d62cf1624972af5d768cd5749a72f909fd7b58f13e50e9b4a8a449b4025",
+      "bytes": 31404,
+      "width": 384,
+      "height": 288
+    },
+    {
+      "path": "lite/icons/covers/015.webp",
+      "sha": "60852c074c206b861c9036b5fc1f3353afbb84aa",
+      "sha256": "2ee7b0e134197fe4e0170f2a45a46cde53488a10f73d9d68d5639854dfed759c",
+      "bytes": 23226,
+      "width": 384,
+      "height": 288
+    },
+    {
+      "path": "lite/icons/covers/016.webp",
+      "sha": "76e730ffb436ad294103545ae3e36d0181b8ebc7",
+      "sha256": "bf79e25b6911d493611a8307f33e253d7fd72d0413a12cded17d4fe818a5c144",
+      "bytes": 30268,
+      "width": 384,
+      "height": 288
+    },
+    {
+      "path": "lite/icons/covers/017.webp",
+      "sha": "34603d6519543baf404aa75f352a63ee0469710f",
+      "sha256": "f3482a1835bfc9f24baacadbe89e7d90159010d036fb94247cd6a3798a77cfc1",
+      "bytes": 29504,
+      "width": 384,
+      "height": 288
+    },
+    {
+      "path": "lite/icons/covers/018.webp",
+      "sha": "a3728292f11831b6c1834892df2d603476d6261a",
+      "sha256": "6849cb140fa5513fa9aef5825d73c758013f2800bb9d33ddea78b57a653e8bb2",
+      "bytes": 29458,
+      "width": 384,
+      "height": 288
+    },
+    {
+      "path": "lite/icons/covers/019.webp",
+      "sha": "0ad2c63898ca771fca529ff89c3ca69370aa705d",
+      "sha256": "cba04153149a3c33042922ca8a91cb92af23aebf7c53103c78847844dacf2912",
+      "bytes": 38566,
+      "width": 384,
+      "height": 288
+    },
+    {
+      "path": "lite/icons/covers/020.webp",
+      "sha": "3c6a8d14a3858096ed59809f54cfcbf084546947",
+      "sha256": "084e231c06ebe62639b6aa757632d113b59a29e4d8dc7f6b9996d77d7a8a0eb8",
+      "bytes": 33436,
+      "width": 384,
+      "height": 288
+    },
+    {
+      "path": "lite/icons/covers/021.webp",
+      "sha": "0b95114fd9b6340e5befc43e6bcc42aaf50161a8",
+      "sha256": "32c591847d5ceacef9f60fc9cb84cabcb491ba478edf110be63b44d3681ade61",
+      "bytes": 37548,
+      "width": 384,
+      "height": 288
+    },
+    {
+      "path": "lite/icons/covers/022.webp",
+      "sha": "e2e9451c29b79d86f8930b9988545325052cf085",
+      "sha256": "213cdc3a7d2478bf7bb012a06c0e724fdab96bece03c437962af55697b877186",
+      "bytes": 29510,
+      "width": 384,
+      "height": 288
+    },
+    {
+      "path": "lite/icons/covers/023.webp",
+      "sha": "feacd8e9026668747a3edf5621544038137e6509",
+      "sha256": "b2b970c0c32788f3f334c878a3d44b9975eef551403de3ab1ddbd3f86b7b98af",
+      "bytes": 40186,
+      "width": 384,
+      "height": 288
+    },
+    {
+      "path": "lite/icons/covers/024.webp",
+      "sha": "cbc2e468920b8d59fdaa4e2158d2cd905389d874",
+      "sha256": "14e8bf97b528b081d2d46f6e855546f72f8834fbd4b4eeeecdcb4e9ce3c1c6d2",
+      "bytes": 31580,
+      "width": 384,
+      "height": 288
+    },
+    {
+      "path": "lite/icons/covers/025.webp",
+      "sha": "91932502092102ab9cd16ef94d3d9e471f35b4b3",
+      "sha256": "d37882804b27cdd0e39d3dd6123443b7e45e2a7cf234fd88fc633443c3158db3",
+      "bytes": 30732,
+      "width": 384,
+      "height": 288
+    },
+    {
+      "path": "lite/icons/covers/026.webp",
+      "sha": "2ff312c61a1e8feea951f954133b7a584458e77e",
+      "sha256": "2ebd2f883e4c586d5e66f91fc7a109b699ec67312431ca380491473763f611e9",
+      "bytes": 19946,
+      "width": 384,
+      "height": 288
+    },
+    {
+      "path": "lite/icons/covers/027.webp",
+      "sha": "12d4455d3d148c41fa7343aa46fa281b4b9a2877",
+      "sha256": "f84eba282a6d919f8cbad8d5a545c64f2a3ff282b7ed7852459d97d7a17b095e",
+      "bytes": 38444,
+      "width": 384,
+      "height": 288
+    },
+    {
+      "path": "lite/icons/covers/028.webp",
+      "sha": "1c45988d2a97afb58286eed19c3727cc5cb7b868",
+      "sha256": "536a7de058c0bba565e06477389a51afb86365db110cf8d3e006d73401be7456",
+      "bytes": 22460,
+      "width": 384,
+      "height": 288
+    },
+    {
+      "path": "lite/icons/covers/029.webp",
+      "sha": "797845a4eb3f0361e330aadfeea97f1eda309168",
+      "sha256": "7f07b53f62c3c81d2d62936f6667cdddd81105e4651223c35a19d04c29373e03",
+      "bytes": 33376,
+      "width": 384,
+      "height": 288
+    },
+    {
+      "path": "lite/icons/covers/030.webp",
+      "sha": "f29b51ef60e3650b28388776fc3ec96371804f14",
+      "sha256": "36ca8fb1642425d0c95bdaed42d8d9382fcc7dfffff580bf4e4135e7657683e9",
+      "bytes": 39318,
+      "width": 384,
+      "height": 288
+    },
+    {
+      "path": "lite/icons/covers/031.webp",
+      "sha": "1f125a3ed1c77aaaa8a735ad1fc9ac1eb9e1c2e4",
+      "sha256": "4b3bcb0d912ffa35ca2fac74d2fc508fbd6fe4902b1c7b9bc377f024560c30f8",
+      "bytes": 43314,
+      "width": 384,
+      "height": 288
+    },
+    {
+      "path": "lite/icons/covers/032.webp",
+      "sha": "2817797c84969afc89d5e0559f9532fd9a994562",
+      "sha256": "d9ebc8c1e4bd5709bdff24d1d72fad055778867b662ec3af23d40db09d15ca30",
+      "bytes": 29562,
+      "width": 384,
+      "height": 288
+    },
+    {
+      "path": "lite/icons/covers/033.webp",
+      "sha": "38a7050114da62015e4fc8feb6fccdf9daa79104",
+      "sha256": "c36c3d7fc2cc192eec06ea9ec500a171e88b209ae22baaf21cb16e15141b94d5",
+      "bytes": 40184,
+      "width": 384,
+      "height": 288
+    },
+    {
+      "path": "lite/icons/covers/034.webp",
+      "sha": "b28307d88318736905c2917309af73fe99167128",
+      "sha256": "6468e0cdeb82ba50cf00df5baf2cd6bc6bff523cbdf94db043322c7795a86c95",
+      "bytes": 32120,
+      "width": 384,
+      "height": 288
+    },
+    {
+      "path": "lite/icons/covers/035.webp",
+      "sha": "af24ca05457a9053987b54e0c69225b40a59f5ea",
+      "sha256": "f7f1799033fcd26df65b722aafafbe2a7455fd2058bf9c24bc20397733d5470e",
+      "bytes": 36434,
+      "width": 384,
+      "height": 288
+    },
+    {
+      "path": "lite/icons/covers/036.webp",
+      "sha": "41d0e6859f493faa48928d0f77d7a05036174dc0",
+      "sha256": "b96201a31305d2a4bf8793aa02bc7f66754c5c197c0d110c02a8b9a218ab2680",
+      "bytes": 36626,
+      "width": 384,
+      "height": 288
+    },
+    {
+      "path": "lite/icons/covers/037.webp",
+      "sha": "33311cc11f057cd0f69ab7ca9008687a18afa666",
+      "sha256": "f3f3c686c7629caf0cd38b3aef95e08f408fe282e00279a93fe954f2c41b83d4",
+      "bytes": 38856,
+      "width": 384,
+      "height": 288
+    },
+    {
+      "path": "lite/icons/covers/038.webp",
+      "sha": "b3a7474a03068778395e4e526cad14798d9546a3",
+      "sha256": "1cff16446c1aa20e49b8c3f8a2b90febe9e324ea1c346ce47c18936d8e8dbf21",
+      "bytes": 30424,
+      "width": 384,
+      "height": 288
+    },
+    {
+      "path": "lite/icons/covers/039.webp",
+      "sha": "8706aef4c909c1ff0649977bd4e69ce4c03cc60d",
+      "sha256": "302ad2b4c12bd347d7863d410b33104558548c83cf294975bb9c5dea5bbcf72c",
+      "bytes": 31166,
+      "width": 384,
+      "height": 288
+    },
+    {
+      "path": "lite/icons/covers/040.webp",
+      "sha": "dbac82b98fe8e2247994aac487c8ac8760a6ce93",
+      "sha256": "fb95cb740c0030c32992f2a0c54bb8a266327cb904dbe0b69e01d9f18833ca1d",
+      "bytes": 32018,
+      "width": 384,
+      "height": 288
+    },
+    {
+      "path": "lite/icons/covers/041.webp",
+      "sha": "cbf19f752df26a9634dab4d03b88d57635bee264",
+      "sha256": "b07877441db38de12e6f913fe529bba555972975b1864c21768b933515eadf93",
+      "bytes": 27996,
+      "width": 384,
+      "height": 288
+    },
+    {
+      "path": "lite/icons/covers/042.webp",
+      "sha": "7a43b1bd889ab675b78821f381d05993d7388cbe",
+      "sha256": "324cd738dae13a864a561a1697002fd75c96c9e69cdad52710d5673663d96415",
+      "bytes": 51094,
+      "width": 384,
+      "height": 288
+    },
+    {
+      "path": "lite/icons/covers/043.webp",
+      "sha": "37915817d4916ca5699bae30d460703c235df16f",
+      "sha256": "01ace4db563821e1521f3ec6df005613d3eec9d3ef3e6a742f019cb344684dbe",
+      "bytes": 32930,
+      "width": 384,
+      "height": 288
+    },
+    {
+      "path": "lite/icons/covers/044.webp",
+      "sha": "4fedea35721a97935496d852db4b1e9f5463ae8c",
+      "sha256": "e4fc27626151d53401459c35b0b6d4f08c4d3dbab4389920ba181de1c14758c4",
+      "bytes": 43488,
+      "width": 384,
+      "height": 288
+    },
+    {
+      "path": "lite/icons/covers/045.webp",
+      "sha": "0df4f1ca06cb8252bb300c8d68214b98cd2beb1c",
+      "sha256": "4c28fed3546d81544d241fbc0983cd919bb46277c667c5393e5a29c0f6d0bc51",
+      "bytes": 21276,
+      "width": 384,
+      "height": 288
+    },
+    {
+      "path": "lite/icons/covers/046.webp",
+      "sha": "d348793554c0cdbdd178fb06ace9826f1543aa9a",
+      "sha256": "201b662dadadf7868cf1ab934ebc4e39547411901e5d20250f05a6c67994b9d2",
+      "bytes": 34424,
+      "width": 384,
+      "height": 288
+    },
+    {
+      "path": "lite/icons/covers/047.webp",
+      "sha": "d14f7693088450e337ad4fdf903b1fbc272dfad2",
+      "sha256": "e9b7b9d8434593a0c001ab2703d32dee54fc92d867c86fb099c4722edc40811d",
+      "bytes": 40410,
+      "width": 384,
+      "height": 288
+    },
+    {
+      "path": "lite/icons/covers/048.webp",
+      "sha": "83fcb86f0357fb03d99d6374faf89e6d9b792d68",
+      "sha256": "c7f6a6274e2a814bbfead56a8aefad27645c5b33548e11f0f205c70067fe197a",
+      "bytes": 34594,
+      "width": 384,
+      "height": 288
+    },
+    {
+      "path": "lite/icons/covers/049.webp",
+      "sha": "53733679f90dc3fbf4512fc6158c0d53e8190d5a",
+      "sha256": "22499510793e0fa39d395215993571857b92abc56bcb389afb9fd32e3f8a0ffd",
+      "bytes": 47030,
+      "width": 384,
+      "height": 288
+    },
+    {
+      "path": "lite/icons/covers/050.webp",
+      "sha": "ac7bda3b88bcd1391810c793bf847b4dcd092441",
+      "sha256": "2e275add47da143f4332973d5b3060c933ee3a1d534902219db65241122db6af",
+      "bytes": 33234,
+      "width": 384,
+      "height": 288
+    },
+    {
+      "path": "lite/icons/covers/051.webp",
+      "sha": "fb716a494fcf0258e86c28d4d9a3c9c14ea25c33",
+      "sha256": "dcf0042a8ad98846cdc3f42531edb3a70adb47aa81642778a2713be8b2b83b47",
+      "bytes": 16400,
+      "width": 384,
+      "height": 288
+    },
+    {
+      "path": "lite/icons/covers/052.webp",
+      "sha": "0bf57154c603a2968974b9f1eea073e9d77d5c05",
+      "sha256": "4f358701ed3834105e314fe21df714ecbf223b6c3a9bdfd7174dbc9d0a1d8a25",
+      "bytes": 27622,
+      "width": 384,
+      "height": 288
+    },
+    {
+      "path": "lite/icons/covers/053.webp",
+      "sha": "bca872a392039305015d14542a8373456d45c67d",
+      "sha256": "f73fc4ecab5b1656de4e3ff869cbd2e271161090e1244141af055935665fd4d5",
+      "bytes": 38388,
+      "width": 384,
+      "height": 288
+    },
+    {
+      "path": "lite/icons/covers/054.webp",
+      "sha": "caf7b40300311a9977323577c532dd98c380cfc4",
+      "sha256": "764592c8e9edd67998f551ea0727409541054d3fb8866e5ad1700d2d4953c629",
+      "bytes": 30830,
+      "width": 384,
+      "height": 288
+    },
+    {
+      "path": "lite/icons/covers/055.webp",
+      "sha": "fbf3a6ca8d3b50848ead126480de4b87cb526e71",
+      "sha256": "54bbf85bc85c7abb41b7a4a6bb366fd4905b55b805ab9dabc65d35879202b8b4",
+      "bytes": 39208,
+      "width": 384,
+      "height": 288
+    },
+    {
+      "path": "lite/icons/covers/056.webp",
+      "sha": "416c44e1d8d35aa38c2f1c83645f65d1f392260d",
+      "sha256": "96041aace29044a91959dec3b49b0565d382417173b353183e4f2d1efdf82a07",
+      "bytes": 36910,
+      "width": 384,
+      "height": 288
+    },
+    {
+      "path": "lite/icons/covers/057.webp",
+      "sha": "c1827f6dbbf0edd64f5de1a8fa45c1677c8873d0",
+      "sha256": "f63e9b96907594c5e0b3343e4c8621bcc03a29a1503aed2784d13d061eb04e65",
+      "bytes": 25270,
+      "width": 384,
+      "height": 288
+    },
+    {
+      "path": "lite/icons/covers/058.webp",
+      "sha": "4b22ffe9f20fbc2abe428ccbec2b24a91b511622",
+      "sha256": "b2a87549184797364e4b46c6123729935431a0d5eea821c80f295172e2ead1e1",
+      "bytes": 51450,
+      "width": 384,
+      "height": 288
+    },
+    {
+      "path": "lite/icons/covers/059.webp",
+      "sha": "3111ebbb6c0ffb1f327e08ef98688425a3e68c25",
+      "sha256": "170ab768cb1b0b33b67af596ca8900aeff3435d47a61585fa6daac78241a28b6",
+      "bytes": 34420,
+      "width": 384,
+      "height": 288
+    },
+    {
+      "path": "lite/icons/covers/060.webp",
+      "sha": "24c5d0f2c25aea67850629bb6c751cf8cba9d851",
+      "sha256": "17fd9a9feed42ee3f4aa681fe095b30d958c7358948c3f18afe91b52ef8fdcf9",
+      "bytes": 39292,
+      "width": 384,
+      "height": 288
+    },
+    {
+      "path": "lite/icons/covers/061.webp",
+      "sha": "f01a3629b447d7f9f42c0cca1472076bdaa47ddd",
+      "sha256": "64cf39c5143fd57f6f48975eab0cc2cbdc3f2896a30ea31b14468760274c0f48",
+      "bytes": 36514,
+      "width": 384,
+      "height": 288
+    },
+    {
+      "path": "lite/icons/covers/062.webp",
+      "sha": "9a5e962c3067ea5fe140a145a8c9ff2f12b36bfc",
+      "sha256": "7c4c6be89dbd2955ca3a692a7def5e1fc07b6f72d05bc713979f36f5db9d9b6d",
+      "bytes": 43368,
+      "width": 384,
+      "height": 288
+    },
+    {
+      "path": "lite/icons/covers/063.webp",
+      "sha": "1892048cdba94f8b7838afa1a69a63ec4ff3dda6",
+      "sha256": "58cfea53ba350e109829009eec71dc0e43102870dadbbd4754fcb40149ee380a",
+      "bytes": 32740,
+      "width": 384,
+      "height": 288
+    },
+    {
+      "path": "lite/icons/covers/064.webp",
+      "sha": "241a5f984cc26dfda48f909e9e6f7c922a02f6ef",
+      "sha256": "2a1088748df250b0bfe82e307162a274a8d4e8f235fe4935395035bb1deeea1c",
+      "bytes": 32208,
+      "width": 384,
+      "height": 288
+    },
+    {
+      "path": "lite/icons/covers/065.webp",
+      "sha": "77175fb4095d8c03ae4482291fd1ea4a9b079e6d",
+      "sha256": "71e524b6c27880514ddf61c9a8ce4aeb0e913e1213534143bde752ed0abc9b88",
+      "bytes": 26292,
+      "width": 384,
+      "height": 288
+    },
+    {
+      "path": "lite/icons/covers/066.webp",
+      "sha": "a35e124ed07ff200ec4721b8facf393c99bb45fe",
+      "sha256": "2ab92417e1366a7b39465c4ae170a5c28a0483f300c67ba2fcbe2805aa1e3d51",
+      "bytes": 25920,
+      "width": 384,
+      "height": 288
+    },
+    {
+      "path": "lite/icons/covers/067.webp",
+      "sha": "886dcc61d99180ebd32f2fe1e94b2f0e11bde705",
+      "sha256": "e2d79ba39c0d3a5aa6dbe901c0e531affc7164cdc6428677326c19b7a6fbb918",
+      "bytes": 40836,
+      "width": 384,
+      "height": 288
+    },
+    {
+      "path": "lite/icons/covers/068.webp",
+      "sha": "bc51257e9bddec9282c66591a89b7e86bff16d60",
+      "sha256": "c4e06c12aa254295166e83d51e4fafd2f762a2c874b774797e4b4b4b55d92de2",
+      "bytes": 29854,
+      "width": 384,
+      "height": 288
+    },
+    {
+      "path": "lite/icons/covers/069.webp",
+      "sha": "9f3c7e09f96e1cdcac052639570b2d94982149eb",
+      "sha256": "17212e11b4ac461e493509659a5067a03a4ac1fb93266fa3b20e287ed04aaa9a",
+      "bytes": 47054,
+      "width": 384,
+      "height": 288
+    },
+    {
+      "path": "lite/icons/covers/070.webp",
+      "sha": "3b1adc9197794852d49c5f275082f4d0e24c7251",
+      "sha256": "1157da20823811042d3740154267595c7ef6c74fe87e8f2b79c12c20f7d17bd7",
+      "bytes": 25894,
+      "width": 384,
+      "height": 288
+    },
+    {
+      "path": "lite/icons/covers/071.webp",
+      "sha": "4bd8e42b6301ba0db0eb552657f8a3c1475ee6e4",
+      "sha256": "5fb5a4fc2fce2b838abe306e9baaef4ba7a1724c11a894e8dcf7f4cfb37986da",
+      "bytes": 22528,
+      "width": 384,
+      "height": 288
+    },
+    {
+      "path": "lite/icons/covers/072.webp",
+      "sha": "02b98b4c38317cc8db2504f0cd94a748c1b772ea",
+      "sha256": "82d7c2782c07f73aefcc1b2e2dffb43ad5a48ee4bad087326b0021b606fd3bda",
+      "bytes": 24934,
+      "width": 384,
+      "height": 288
+    },
+    {
+      "path": "lite/icons/covers/073.webp",
+      "sha": "a8436b117aff86f08072fbbab06f1b1d6e9a5000",
+      "sha256": "cd6888f36c047874d7434d60cf80edf887519fe8e226d9dc238f9b9485e77c84",
+      "bytes": 21756,
+      "width": 384,
+      "height": 288
+    },
+    {
+      "path": "lite/icons/covers/074.webp",
+      "sha": "2ce3c5af2476a336654390ee4119feb4b3b62ec2",
+      "sha256": "32ff99c29c50907d20d2a5890dfb3810fc8fcb45f8f101d7257c1593b3d76b6f",
+      "bytes": 18310,
+      "width": 384,
+      "height": 288
+    },
+    {
+      "path": "lite/icons/covers/075.webp",
+      "sha": "f77426ef374534fe91ec588e1c1ab3ba0c56eb5b",
+      "sha256": "dd613bdd0c0208fb36a90564e8794d91826d6b09060ce88e74bc1a556e78ea37",
+      "bytes": 18884,
+      "width": 384,
+      "height": 288
+    },
+    {
+      "path": "lite/icons/covers/076.webp",
+      "sha": "0ed22c7171f92daaa52f7793049dccd82a2db5b1",
+      "sha256": "a9c1af439d3e6550b2e8dc6f0540559d5ef7e095e103190970c2704956eca814",
+      "bytes": 30454,
+      "width": 384,
+      "height": 288
+    },
+    {
+      "path": "lite/icons/covers/077.webp",
+      "sha": "4a00c86e54cba05c1083189e1059900ff7179875",
+      "sha256": "c1fb84f11c019fed6f2fb3611c09831bd2547cd998ad1e17e26c3263aee7067d",
+      "bytes": 35210,
+      "width": 384,
+      "height": 288
+    },
+    {
+      "path": "lite/icons/covers/078.webp",
+      "sha": "40f0dcbb1c8651006354b1db415c50fa65b11ef9",
+      "sha256": "1f82bc4559c95e8be331e86719e048104380eec4c6f4d6f0f7aade910fac8fee",
+      "bytes": 23152,
+      "width": 384,
+      "height": 288
+    },
+    {
+      "path": "lite/icons/covers/079.webp",
+      "sha": "185f7fcea758cd8e1305edeff775b97d364d17f3",
+      "sha256": "ef0021a4b4822956a0c44e63239caff5c45406143cbeefcc83fcf267609bc088",
+      "bytes": 25654,
+      "width": 384,
+      "height": 288
+    },
+    {
+      "path": "lite/icons/covers/080.webp",
+      "sha": "a172fb98a4d320badec554dfe6605afcf7eaad15",
+      "sha256": "d8d2d6f6ceda11cd78cc01a77c70adb30555e95b882b3345dcc81636f6c626b0",
+      "bytes": 27228,
+      "width": 384,
+      "height": 288
+    },
+    {
+      "path": "lite/icons/covers/081.webp",
+      "sha": "475110316e0517d84667267fbdd164cb5500fc5b",
+      "sha256": "b4631564e839799b831b9b811f044dbe3027bdf8757c6b98364b42e2ae3544f7",
+      "bytes": 28526,
+      "width": 384,
+      "height": 288
+    },
+    {
+      "path": "lite/icons/covers/082.webp",
+      "sha": "89191d0250e5b50af2584e4d1ace9915f5acbab2",
+      "sha256": "2ee69d10710d26a3fe3e2e152763956b2ef8dc93f46145471d264d729096c279",
+      "bytes": 28976,
+      "width": 384,
+      "height": 288
+    },
+    {
+      "path": "lite/icons/covers/083.webp",
+      "sha": "095f87faa1afa33df4ef8eea2e9d6273c452c75b",
+      "sha256": "c265ca5d3762bffc6dad0fd514d3f12d01d9e632d09d6481929d6f553e8f5415",
+      "bytes": 22284,
+      "width": 384,
+      "height": 288
+    },
+    {
+      "path": "lite/icons/covers/084.webp",
+      "sha": "cbf9dce7f9436f49f14c1ed4518e08bf7eb50eb1",
+      "sha256": "1522621eb686182aac8b0c64ad88e16ff18caa999a39535f8a6afe85fe086dc1",
+      "bytes": 20594,
+      "width": 384,
+      "height": 288
+    },
+    {
+      "path": "lite/icons/covers/085.webp",
+      "sha": "b80b4cc3859b037d81bda8f2470486dc4660b66c",
+      "sha256": "4ffca452adc90b7ff51e651ae1435fc7a78285273bbfe6d9ae9f76e5f3ad55d7",
+      "bytes": 23284,
+      "width": 384,
+      "height": 288
+    },
+    {
+      "path": "lite/icons/covers/086.webp",
+      "sha": "4cfb2a64596e79732c3f8db762a8f2ca0e2fae38",
+      "sha256": "d6cd975d0febc3b254452cffdc2b0523963f7f70f43e6419254624d0cd27b051",
+      "bytes": 21528,
+      "width": 384,
+      "height": 288
+    },
+    {
+      "path": "lite/icons/covers/087.webp",
+      "sha": "ea0308219bcab195f0da97e4a6b167a9b8285141",
+      "sha256": "255676b36d1ca205802a621ece27dc6bd1a43bc40c29c389fc78d643d5c46ee8",
+      "bytes": 31816,
+      "width": 384,
+      "height": 288
+    },
+    {
+      "path": "lite/icons/covers/088.webp",
+      "sha": "9a3778ac9e59d02b3b43852a31253ffe762aac7a",
+      "sha256": "16f018c69e1c8d806a78b464146b57e158aaa304d95ff847c12fe8db4cd9e0b0",
+      "bytes": 24920,
+      "width": 384,
+      "height": 288
+    },
+    {
+      "path": "lite/icons/covers/089.webp",
+      "sha": "26a644d66fa4b75ed084731d58f542971f126788",
+      "sha256": "c22df2536ad1efeee4d4777dfa06666c3d41440f6e17b5caea30ee42aeae9b5e",
+      "bytes": 21442,
+      "width": 384,
+      "height": 288
+    },
+    {
+      "path": "lite/icons/covers/090.webp",
+      "sha": "ec45009607d6a4253e9bd3a6c72cbaf4e71cb144",
+      "sha256": "9c53c66e5c486a5373d22bd7730c29b2a27851376fc79d5bf8b0aed8ec5b45e9",
+      "bytes": 20016,
+      "width": 384,
+      "height": 288
+    },
+    {
+      "path": "lite/icons/covers/091.webp",
+      "sha": "c03261c4b81c3b5b17a3bc90c5299f5e0e964372",
+      "sha256": "b9e4aaceb211a053652b7f976ba7f66b13e54b6302ece8446065b1636681c4ef",
+      "bytes": 18910,
+      "width": 384,
+      "height": 288
+    },
+    {
+      "path": "lite/icons/covers/092.webp",
+      "sha": "ebd67d7e36b64bd408c563bc2cb6932a4745c131",
+      "sha256": "b395cd606ec0e695dce0de45b984172fc0901bb258e117084b64ba6fdac2d181",
+      "bytes": 27976,
+      "width": 384,
+      "height": 288
+    },
+    {
+      "path": "lite/icons/covers/093.webp",
+      "sha": "e38efe6767d6eb1b2838ff121623e38f39919c08",
+      "sha256": "5b932ca2ea652800c6bda212fef1b677b7f75ef46f24f95142c07e91b398f040",
+      "bytes": 27092,
+      "width": 384,
+      "height": 288
+    },
+    {
+      "path": "lite/icons/covers/094.webp",
+      "sha": "054710b6d62f40735078bd6ea479feb6c2055fe5",
+      "sha256": "617a8c89f0cd4150b8fdb303637e1727868949b1cecc483b6057a331ba43ebd2",
+      "bytes": 20732,
+      "width": 384,
+      "height": 288
+    },
+    {
+      "path": "lite/icons/covers/095.webp",
+      "sha": "ff11ef6d57f0a54505032d9030c6c7770dede5c7",
+      "sha256": "bebb5c8859db8a8368ea7f470be6c102ee4df399849a231e3e22f4e7e3f9c0c5",
+      "bytes": 19574,
+      "width": 384,
+      "height": 288
+    },
+    {
+      "path": "lite/icons/covers/096.webp",
+      "sha": "8f1ccb52e3a3c6260dcf69fd9df8d1d723473c1f",
+      "sha256": "2cf9cf02db0bef975f2bdbe8ccdbc7d14dfc9f028622a7beb14cb540aa05c698",
+      "bytes": 30064,
+      "width": 384,
+      "height": 288
+    },
+    {
+      "path": "lite/icons/covers/097.webp",
+      "sha": "8f4a9cdb741f9ae713b95d192c2297f539c451e5",
+      "sha256": "1c4d6f3122a43e8127f8b68ab74e2e8dbc682befc422c7c7abac452e99739efc",
+      "bytes": 29172,
+      "width": 384,
+      "height": 288
+    },
+    {
+      "path": "lite/icons/covers/098.webp",
+      "sha": "54cec5d41a185c57dccfe1f6b1a4029b603aab3c",
+      "sha256": "0c12e1c0d315ce8c1f9d2cde67bac15fbeb7c0556cb017b8b3675fb64e47cd1d",
+      "bytes": 24378,
+      "width": 384,
+      "height": 288
+    },
+    {
+      "path": "lite/icons/covers/099.webp",
+      "sha": "27fbbca8a7d47d32df4e7a0062c1329c698ecdb1",
+      "sha256": "0516c2e0d1a9e1e6a012e6eed0769901a2665f3e1658971bf821d3b324dee113",
+      "bytes": 23792,
+      "width": 384,
+      "height": 288
+    },
+    {
+      "path": "lite/icons/covers/100.webp",
+      "sha": "191d8e479d0a3978ca8a0806cc421404d4b24138",
+      "sha256": "b6d1ff6a47a4ad2693fd70f05d32ab5f00b4f5759421063e3b7aecdd16c7b9dc",
+      "bytes": 22544,
+      "width": 384,
+      "height": 288
+    },
+    {
+      "path": "lite/icons/covers/101.webp",
+      "sha": "5dcae58b85a84b5dec0004724dfdd97383cd4aae",
+      "sha256": "bec9f10363673b6d8111adec316706cd237c0dd370521ad4883f80c07f7b3e30",
+      "bytes": 20516,
+      "width": 384,
+      "height": 288
+    },
+    {
+      "path": "lite/icons/covers/102.webp",
+      "sha": "1294f68caddb30013a9dac8d835109884d86b9b1",
+      "sha256": "a73fbd8cf5bca5321395a27d519fa85af3168c9273db1714cdabff9aa4597099",
+      "bytes": 24982,
+      "width": 384,
+      "height": 288
+    },
+    {
+      "path": "lite/icons/covers/103.webp",
+      "sha": "8d5915194dd743e08f8a8e0b72dc3cab08158044",
+      "sha256": "9376c3dad7fd0a51231d0a642fd1fa34d6775594709e27643730a480d05a892a",
+      "bytes": 38294,
+      "width": 384,
+      "height": 288
+    },
+    {
+      "path": "lite/icons/covers/104.webp",
+      "sha": "94f8ffe799677ffe851ab2d4528cc0ae99824551",
+      "sha256": "349d02369507f037db38cea333c294225863d668522cee4be6b5fe9cde97cae9",
+      "bytes": 30274,
+      "width": 384,
+      "height": 288
+    },
+    {
+      "path": "lite/icons/covers/105.webp",
+      "sha": "800ef9cf2defa14bdf0c783f2554898028fe76b5",
+      "sha256": "4d6be06ef2e032ac0613df19f49c7d40251c709b8d51e5625546f17aeadda3cb",
+      "bytes": 23856,
+      "width": 384,
+      "height": 288
+    },
+    {
+      "path": "lite/icons/covers/106.webp",
+      "sha": "775b028971bf3420ae5fffd6caa944b24e6afb7f",
+      "sha256": "f5d5595a8b63da014d07cc36e4aad25a604e339f8167bba3b46daa6839f483a7",
+      "bytes": 20108,
+      "width": 384,
+      "height": 288
+    },
+    {
+      "path": "lite/icons/covers/107.webp",
+      "sha": "7e816fa0375b203910b8ac88a639489c9b0d67e2",
+      "sha256": "23f964ed440f6b40aba76e098cc54b74b8f9161d3e3eaf0ac9170cd112027192",
+      "bytes": 26130,
+      "width": 384,
+      "height": 288
+    },
+    {
+      "path": "lite/icons/covers/108.webp",
+      "sha": "4b4f3b0c210dbe849bf45b88ccc5f24cf17caed8",
+      "sha256": "4f128d3068aa9b489263fc5b8c686dcedc9496f39052ef702298cf0dbe1a3f9b",
+      "bytes": 22852,
+      "width": 384,
+      "height": 288
+    },
+    {
+      "path": "lite/icons/covers/109.webp",
+      "sha": "178480f8da97427f52fe8d3bdfd1b8603a2f2b19",
+      "sha256": "37c0316f824a437dfffaa3c35440e3ccda199b9038f9a040f09950626c7eb9f8",
+      "bytes": 30146,
+      "width": 384,
+      "height": 288
+    },
+    {
+      "path": "lite/icons/covers/110.webp",
+      "sha": "95327fd35283ff0f69c092790e8addc2bbe31c96",
+      "sha256": "2aace210f66d278dca48173705c488574f847876656e5f4d8d242d03907d833b",
+      "bytes": 31662,
+      "width": 384,
+      "height": 288
+    },
+    {
+      "path": "lite/icons/covers/111.webp",
+      "sha": "b4b92335f6efc777da83ff14b1bd389fa7f52042",
+      "sha256": "58e9873452cd74d87a9fcbf14bbfdcc4084f578cbaa81e0aaa497d0dafca6c68",
+      "bytes": 19150,
+      "width": 384,
+      "height": 288
+    },
+    {
+      "path": "lite/icons/covers/112.webp",
+      "sha": "7acfc7c5611f0568afa69f69cbda0f96f59daf6f",
+      "sha256": "81040c4e492126f6eb3340ba2d7304be6de3b4ce2e5e11c178538da918754e2d",
+      "bytes": 24678,
+      "width": 384,
+      "height": 288
+    },
+    {
+      "path": "lite/icons/covers/113.webp",
+      "sha": "13307935843c1b2f5e1b18c1f33f973f5b165a25",
+      "sha256": "3cf8f4b209073d1017f52ad0dfc1b82c56175d8bcc7d3ab97126eaf546e57534",
+      "bytes": 23352,
+      "width": 384,
+      "height": 288
+    },
+    {
+      "path": "lite/icons/covers/114.webp",
+      "sha": "228f547f968ef98931c24e2aa1676ee27f4bd542",
+      "sha256": "b5cee89ce7dd5de552df26874a2dbae60be92d7b6ba0803edc5cf44f750ebb74",
+      "bytes": 29258,
+      "width": 384,
+      "height": 288
+    },
+    {
+      "path": "lite/icons/covers/115.webp",
+      "sha": "299cd3507204eb7ce0ab227203ac94729020e192",
+      "sha256": "211c4b466fdc720606c33117108801b69e52864b922aa6017185b9f08649ffb6",
+      "bytes": 12418,
+      "width": 384,
+      "height": 288
+    },
+    {
+      "path": "lite/icons/covers/116.webp",
+      "sha": "7b4717d3164239b22b4d2f094f11a66ee7333dff",
+      "sha256": "49cbf55af0aab4ec40d7e9e15c438fa002af6aed0801ed6a015368da902b7155",
+      "bytes": 21484,
+      "width": 384,
+      "height": 288
+    },
+    {
+      "path": "lite/icons/covers/117.webp",
+      "sha": "0a5700c18e35bb30c9e1f12c111c1539591f3fb7",
+      "sha256": "e67631317e24a3c7063a01a18644f6c9e3bca2c3fafe3f6faa61e947ffff53f1",
+      "bytes": 12674,
+      "width": 384,
+      "height": 288
+    },
+    {
+      "path": "lite/icons/covers/118.webp",
+      "sha": "2163e411b23cde21fe7b635951c631703148f382",
+      "sha256": "8927701023f6afe25d25b510ac8c47a7f688b03f833cbb6448927b7063164548",
+      "bytes": 24270,
+      "width": 384,
+      "height": 288
+    },
+    {
+      "path": "lite/icons/covers/119.webp",
+      "sha": "9c34d1bb09902e7eda5a95e672bc8611c80b86a2",
+      "sha256": "bf0b0660979a30d586076ef614783eb22bd432e0b2377648539614d4261d89c4",
+      "bytes": 29294,
+      "width": 384,
+      "height": 288
+    },
+    {
+      "path": "lite/icons/covers/120.webp",
+      "sha": "2225497181ad86723c52dc54c1b1507f1fbab5db",
+      "sha256": "08ab0e61725ac3988065320f129c0cf3800fba99ef8f5de1927331287586e6ed",
+      "bytes": 30234,
+      "width": 384,
+      "height": 288
+    },
+    {
+      "path": "lite/icons/covers/121.webp",
+      "sha": "0dfae5f134eb18093fcc9f7637795b9b7a35efc6",
+      "sha256": "7abde791099f296dff48e545b5f9a83b931d5054011e835f96810eac78a7a628",
+      "bytes": 19704,
+      "width": 384,
+      "height": 288
+    },
+    {
+      "path": "lite/icons/covers/122.webp",
+      "sha": "85defaab3b8c4edfd0bfb31ff38aa61d055fcdd4",
+      "sha256": "f1421a171d0fe1d2b5e54a358b8f8a06c5a54181c7c4a7ce86a672a67fd86a9e",
+      "bytes": 27156,
+      "width": 384,
+      "height": 288
+    },
+    {
+      "path": "lite/icons/covers/123.webp",
+      "sha": "9f6dc38c76cdabbb6ea7022cf32128618169930c",
+      "sha256": "397229601f95e39e3991926f6c70d78f58d491010dab771619174128cba28eef",
+      "bytes": 28144,
+      "width": 384,
+      "height": 288
+    },
+    {
+      "path": "lite/icons/covers/124.webp",
+      "sha": "b21bcfdd6eb3f74149622133613aa0f2eabe2da9",
+      "sha256": "e4600620bd1567fabf400ea081f8a6fb5329101a3a056b8997ac3816c80304b2",
+      "bytes": 11878,
+      "width": 384,
+      "height": 288
+    },
+    {
+      "path": "lite/icons/covers/125.webp",
+      "sha": "c7de9668b0f956e26c8468313126d47fbb095b57",
+      "sha256": "34678d51a9b1c85c4d9cb95fe384c84755a6ec88585295d795f87bdb54590590",
+      "bytes": 18788,
+      "width": 384,
+      "height": 288
+    },
+    {
+      "path": "lite/icons/covers/126.webp",
+      "sha": "f3b4eead1e13d93308b4ea0d8c0b9bde3b0ab299",
+      "sha256": "79df682858f1cc8cf1a65ae424ea5fe0f5f00bad224ea09be3c025fa5ba46cd1",
+      "bytes": 16722,
+      "width": 384,
+      "height": 288
+    },
+    {
+      "path": "lite/icons/covers/127.webp",
+      "sha": "56374968aa9f99811df3c4325b14464441145de1",
+      "sha256": "5d707c197462717c2b3b41b60411f0b46d184086a9fc2faa8025435feb18939e",
+      "bytes": 24710,
+      "width": 384,
+      "height": 288
+    },
+    {
+      "path": "lite/icons/covers/128.webp",
+      "sha": "0022f4bc0de906dccba416cfc625614ac06d96a5",
+      "sha256": "471b82c9fabdccc876605cc2c6c0f989dc6077dce2d19a1f98ffdba8e482c3d8",
+      "bytes": 30846,
+      "width": 384,
+      "height": 288
+    },
+    {
+      "path": "lite/icons/covers/129.webp",
+      "sha": "f666e6000e7c804e7dcee735383b4e3e0ec82964",
+      "sha256": "9f53c13b99ccb3a62809fa6a195724984835ad25e83cf4e2323b9084627a2118",
+      "bytes": 27186,
+      "width": 384,
+      "height": 288
+    },
+    {
+      "path": "lite/icons/covers/130.webp",
+      "sha": "2ac88913f1714f22d64e8fffe8a73b37fb8a0fda",
+      "sha256": "778613a6cad587417ea14c9ea8e30d053b2427f8601a7bf6d90bd684431272bf",
+      "bytes": 28066,
+      "width": 384,
+      "height": 288
+    },
+    {
+      "path": "lite/icons/covers/131.webp",
+      "sha": "20ad1849b95f78aa4386eb20d38863973cc41f84",
+      "sha256": "0361becaf5e0145cecb28ea9b9d3124eac0f125ad0850574473e7cbd11c5c17b",
+      "bytes": 24490,
+      "width": 384,
+      "height": 288
+    },
+    {
+      "path": "lite/icons/covers/132.webp",
+      "sha": "2c2db23abbf0b56f2083204b49ba33000dd008f1",
+      "sha256": "b84023b499c6dfa3ee2813f3f77981db2b758954178b0466dbd1635b842ced8e",
+      "bytes": 16952,
+      "width": 384,
+      "height": 288
+    },
+    {
+      "path": "lite/icons/covers/133.webp",
+      "sha": "d185d732e747e360036e491ef4535169ef6ff86e",
+      "sha256": "250fc300c1b675e42be854e4ecea57ec842c8e7e968298684a6745be36a064d7",
+      "bytes": 32180,
+      "width": 384,
+      "height": 288
+    },
+    {
+      "path": "lite/icons/covers/134.webp",
+      "sha": "ddd75b85edc990c5675c22298a459a871ec0e1e3",
+      "sha256": "e2ee6671f6337a26cdb16434e6a48def2bd04382717fcad3ebe38c1e2fe2a833",
+      "bytes": 25242,
+      "width": 384,
+      "height": 288
+    },
+    {
+      "path": "lite/icons/covers/135.webp",
+      "sha": "1b74c20c53c7c11699ac2125afdb4bde6586310d",
+      "sha256": "d3e6751f77aea5817044ee1c20c0f7e8da20bed34839adcfd919731529393dcd",
+      "bytes": 17590,
+      "width": 384,
+      "height": 288
+    },
+    {
+      "path": "lite/icons/covers/136.webp",
+      "sha": "569a7a144256d8b16ce6bee2b6c215c806653961",
+      "sha256": "ff4a5dbc2dd808df69ad9c3f34c03a5f52a151b1c307386dbfd080b818f05573",
+      "bytes": 25766,
+      "width": 384,
+      "height": 288
+    },
+    {
+      "path": "lite/icons/covers/137.webp",
+      "sha": "0a61cc5f5bf49006be7696b4008c9ddf6e56fa6e",
+      "sha256": "cdd3df123ba2432a2874e87754ae3193ef84aa50bee46915159d77b588e541b5",
+      "bytes": 27434,
+      "width": 384,
+      "height": 288
+    },
+    {
+      "path": "lite/icons/covers/138.webp",
+      "sha": "1074d19e2682f021cd3d807e1a105f5bb6be2a96",
+      "sha256": "483d9b1bfccf66b51ba332d037b142a21a4bf043c6f17728ff04076f2a05e18a",
+      "bytes": 25092,
+      "width": 384,
+      "height": 288
+    },
+    {
+      "path": "lite/icons/covers/139.webp",
+      "sha": "4a943eaa32deeca4bbd1d94eda99fc3c07ba4794",
+      "sha256": "2cc8aeeff7bf3f952153fa9bd337c74ef2d57fbd3be1e18bcfb9111114ce491e",
+      "bytes": 17320,
+      "width": 384,
+      "height": 288
+    },
+    {
+      "path": "lite/icons/covers/140.webp",
+      "sha": "360795a8955e1151d519dfa83d46bf3a4797e389",
+      "sha256": "8a8c689b883a3313317d288e3ef6858b82ca4a68ca54d5fd992cc5e9d12b3580",
+      "bytes": 32604,
+      "width": 384,
+      "height": 288
+    },
+    {
+      "path": "lite/icons/covers/141.webp",
+      "sha": "caf65592cb9d241132852042a428073dfc39018a",
+      "sha256": "d176908e555edb9739b1a1513006fb955ad982bf1cc31cf2d3e75f013d5a2572",
+      "bytes": 27682,
+      "width": 384,
+      "height": 288
+    },
+    {
+      "path": "lite/icons/covers/142.webp",
+      "sha": "f3a8a87972bc72524c54be4950f9087228dec25d",
+      "sha256": "8c1c34fa75e59fa5639af5c6b86790c444dea8cee200c75f5c7f18acc94be3e7",
+      "bytes": 17720,
+      "width": 384,
+      "height": 288
+    },
+    {
+      "path": "lite/icons/covers/143.webp",
+      "sha": "bb0c67b4614191280fa8fce29814f2f15adc6ae1",
+      "sha256": "db670bbf248d4dfcf65efa165660b56e46947ff606b59aa3863e9644b68ca8c1",
+      "bytes": 23196,
+      "width": 384,
+      "height": 288
+    },
+    {
+      "path": "lite/icons/covers/144.webp",
+      "sha": "939d0485355f3dbd4c1645136f294a9238161496",
+      "sha256": "473756ebb6fff148c4349fdae253352d6db945a29826bbbfb87a692a54b37c72",
+      "bytes": 25064,
+      "width": 384,
+      "height": 288
+    },
+    {
+      "path": "lite/icons/covers/145.webp",
+      "sha": "26c881885f340cc0aa203d62cfa5332fa0a5cc0b",
+      "sha256": "2f02816469a0e43378c4ca53e68085df990a8bf7f846bab8d1301ff255714389",
+      "bytes": 22858,
+      "width": 384,
+      "height": 288
+    },
+    {
+      "path": "lite/icons/covers/146.webp",
+      "sha": "c7a08d2c6373006a754f2cd2145438c3f0e27aab",
+      "sha256": "0cf1a90921e961dacd061c1f833a5ad92f53e2779c42f1ac015a7b65a80d689a",
+      "bytes": 23834,
+      "width": 384,
+      "height": 288
+    },
+    {
+      "path": "lite/icons/covers/147.webp",
+      "sha": "617b45c4210935ba6cb12c6aab1d775bf1fc04b4",
+      "sha256": "ee47b0642f513d66ab9ec376bb9703ecc482ce0d8808373120310ad460962a41",
+      "bytes": 14250,
+      "width": 384,
+      "height": 288
+    },
+    {
+      "path": "lite/icons/covers/148.webp",
+      "sha": "533ccd3f418cf3f1425dac3593a8d902184c9e75",
+      "sha256": "1abc7c55ae155ea373a8c3952fb271bdcc76eb45353c1ad7808967cb27ac9b1e",
+      "bytes": 33908,
+      "width": 384,
+      "height": 288
+    },
+    {
+      "path": "lite/icons/covers/149.webp",
+      "sha": "217dd012e216296d4f879be81a1d1db5fefe7f63",
+      "sha256": "99dda75d71827db24fb83ded3d507a289e8d9bf3deeff094d63e764d282071b0",
+      "bytes": 19162,
+      "width": 384,
+      "height": 288
+    },
+    {
+      "path": "lite/icons/covers/150.webp",
+      "sha": "3f9ac69de6a0b9e55ba340e5279f967fdcdca9fd",
+      "sha256": "5440cf98c4d8c5371c0d9f4c7b9cf6d34d352b2349dc605854ba60acf7fac91f",
+      "bytes": 28980,
+      "width": 384,
+      "height": 288
+    }
+  ]
+}

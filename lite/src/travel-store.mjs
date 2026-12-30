@@ -1,18 +1,17 @@
+import {id,text,cash,date,expenseData} from './travel-expense-data.mjs';
+export {expenseData} from './travel-expense-data.mjs';
+import {createPlanVNextStore} from './plan-vnext-store.mjs';
 import {normalizeWaypoints,readWaypoints,waypointDelta} from './segment-waypoints.mjs';
 import {serviceSummaries,readServiceSummaries,assertSummaryProjection,summaryViews} from './segment-service-summary.mjs';
 import {normalizeServices,serviceDelta,serviceDocument,readServiceDocuments} from './segment-service-records.mjs';
 import {currencies} from './route-plan.mjs';
-import {arrivalFields,assertLink,hydratePlan,emptyPlan,checkedPlan,linkFields,expenseVersion,routeDelta,routeIndex,versionPatch,requireFresh,routeConflict} from './route-plan.mjs';
+import {arrivalFields,assertLink,hydratePlan,emptyPlan,checkedPlan,linkFields,routeDelta,routeIndex,versionPatch,requireFresh,routeConflict} from './route-plan.mjs';
 import {fingerprint} from './trip-watch.mjs';
-import {fxMatchesAmount,normalizeExpenseFx,reviseFx} from './expense-fx.mjs';
+import {normalizeExpenseFx,reviseFx} from './expense-fx.mjs';
 import {memberGroups,validKakaoPlaceUrl} from './core.mjs';
 import {watchTripCore} from './trip-watch.mjs';
 // V26: authenticated, server-read trip repository. No fallback to local demo data.
 // Session checks improve UX; Firestore Rules are the security boundary.
-const id=x=>{if(typeof x!=='string'||!/^[-_a-zA-Z0-9]{1,128}$/.test(x))throw Error('잘못된 자료 ID');return x;};
-const text=(v,max)=>{const s=String(v??'').trim();if(s.length>max)throw Error('입력 길이 초과');return s;};
-const cash=v=>{const n=Number(v);if(!Number.isSafeInteger(n)||n<0||n>1e12)throw Error('금액 확인');return n;};
-const date=v=>{if(typeof v!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(v)||Number.isNaN(Date.parse(v+'T00:00:00Z'))||new Date(v+'T00:00:00Z').toISOString().slice(0,10)!==v)throw Error('날짜 확인');return v;};
 export function tripData(input){
  const d={groupId:id(input.groupId),name:text(input.name,160),region:text(input.region,160),scope:input.scope,area:text(input.area,80),country:text(input.country,80),start:date(input.start),end:date(input.end),people:Number(input.people),status:input.status};
  if(!d.name||d.start>d.end||!Number.isInteger(d.people)||d.people<1||d.people>1000||!['domestic','overseas','kr'].includes(d.scope)||!['계획중','여행중','완료 대기중','완료대기중','여행완료'].includes(d.status))throw Error('여행 정보 확인');
@@ -41,21 +40,12 @@ export function scheduleData(input){
  if(!d.place||!Number.isInteger(d.day)||d.day<1||d.day>366||((d.lat===null)!==(d.lng===null))||(d.lat!==null&&(!Number.isFinite(d.lat)||!Number.isFinite(d.lng)||Math.abs(d.lat)>90||Math.abs(d.lng)>180)))throw Error('일정 정보 확인');
  return {...d,...linkFields(input),...arrivalFields(input)};
 }
-export function expenseData(input,authorMemberId){
- const d={stage:text(input.stage,40),cat:text(input.cat,80),place:text(input.place,160),amount:cash(input.amount),scheduleId:input.scheduleId?id(input.scheduleId):'',memo:text(input.memo,2000),authorMemberId:id(authorMemberId)};
- if(Object.hasOwn(input,'spentDate'))d.spentDate=input.spentDate===''?'':date(input.spentDate);
- if(Object.hasOwn(input,'spentTime')){const v=String(input.spentTime??'');if(v&&!/^([01][0-9]|2[0-3]):[0-5][0-9]$/.test(v))throw Error('지출 시간 확인');d.spentTime=v;}
- for(const [k,max] of [['address',300],['phone',60],['payer',80]])if(Object.hasOwn(input,k))d[k]=text(input[k],max);
- if(Object.hasOwn(input,'lat')||Object.hasOwn(input,'lng')){const coord=v=>v==null||v===''?null:Number(v);d.lat=coord(input.lat);d.lng=coord(input.lng);if((d.lat===null)!==(d.lng===null)||d.lat!==null&&(!Number.isFinite(d.lat)||!Number.isFinite(d.lng)||Math.abs(d.lat)>90||Math.abs(d.lng)>180))throw Error('지출 장소 좌표 확인');}
- if(!d.place)throw Error('지출 장소 확인');
- if(Object.hasOwn(input,'fx'))d.fx=fxMatchesAmount(input.fx,d.amount);
- return {...d,...expenseVersion(input)};
-}
 // Exact canonical fields, not just amount/place. Never silently overwrite an existing operation ID.
 const sameExpense=(actual,expected)=>actual?.archived!==true&&Object.keys(actual??{}).filter(k=>k!=='archived').length===Object.keys(expected).length&&Object.keys(expected).every(k=>Object.hasOwn(actual,k)&&(k==='fx'?sameFx(actual[k],expected[k]):Object.is(actual[k],expected[k])));
 const sameFx=(a,b)=>{try{return JSON.stringify(normalizeExpenseFx(a))===JSON.stringify(normalizeExpenseFx(b));}catch{return false;}};
 const syncError=(message,code)=>Object.assign(Error(message),{code});
-export function createTravelStore({db,f,session,randomId}){
+export function createTravelStore({db,f,session,randomId,isolatedPlan=false}){
+ const planVNext=isolatedPlan===true?createPlanVNextStore({db,f,session,normalizeSchedule:scheduleData,domainContext:async t=>{const trip=await parent(t);return {trip,plan:await loadRoute(trip)};}}):null;
  const doc=(...p)=>db.doc(f,...p), col=(...p)=>db.collection(f,...p);
  const read=async r=>{const x=await db.getDocFromServer(r);return x.exists()?{...x.data(),id:x.id}:null;};
  const list=async q=>(await db.getDocsFromServer(q)).docs.map(x=>({...x.data(),id:x.id}));
@@ -210,6 +200,7 @@ export function createTravelStore({db,f,session,randomId}){
   });
  };
  return {
+  ...(planVNext?{planVNext}:{}),
   // Isolated APIs; not wired to UI before backup/restore and release approval.
   async getItinerarySnapshot(t,day){await master();return readDraftScope(t,day);},
   async applyItineraryChange(t,key,{tripContext,draft}){return commitPlan(t,key,{kind:'apply',day:draft.before.day,tripContext,draft});},

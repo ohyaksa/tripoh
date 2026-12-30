@@ -1,3 +1,4 @@
+import {freshAppMode,freshWorkerTransition} from './fresh-app-mode.mjs';
 /* V44.1 installation guidance; app and trip readiness are intentionally separate. */
 const state=document.getElementById('pwaState');
 const help=document.getElementById('pwaHelp');
@@ -16,10 +17,11 @@ install.addEventListener('click',async()=>{
  try{await event.prompt();await event.userChoice;}catch{ /* manual guidance remains */ }
 });
 guidance();
+let fresh=false;
 async function readiness(){
  try{
-  const name='tripoh-pwa-shell:'+new URL('./',location.href).pathname+':multi-013-cover';
-  const url=new URL('./offline.html',location.href).href;
+  const name=(fresh?'tripoh-fresh-shell:':'tripoh-pwa-shell:')+new URL('./',location.href).pathname+(fresh?':v6':':multi-014-offline');
+  const url=new URL(fresh?'./offline-fresh.html':'./offline.html',location.href).href;
   const ready=!!navigator.serviceWorker.controller&&await caches.has(name)&&!!await caches.match(url,{cacheName:name});
   state.textContent=ready?'기본 오프라인 화면 준비 완료 · 여행별 자료 준비 필요':'기본 오프라인 화면 준비 중 · 여행별 자료 준비 필요';
  }catch{state.textContent='오프라인 저장 확인 불가 · 온라인 이용 가능';}
@@ -28,6 +30,6 @@ if(!isSecureContext||!('serviceWorker' in navigator)||!('caches' in window)){
  state.textContent='현재 브라우저의 오프라인 기능 미지원 · 온라인 이용 가능';
 }else{
  navigator.serviceWorker.addEventListener('controllerchange',()=>void readiness());
- navigator.serviceWorker.register(new URL('./sw.mjs',location.href),{scope:'./',updateViaCache:'none'}).then(()=>readiness()).catch(()=>{state.textContent='기본 오프라인 화면 준비 실패 · 온라인 이용 가능';});
+ (async()=>{const config=(await import('../firebase-config.mjs').catch(()=>({default:null}))).default;fresh=freshAppMode(config);if(fresh){const registrations=await navigator.serviceWorker.getRegistrations();const own=new URL('./',location.href).href;freshWorkerTransition(registrations,own,config?.productionFresh===true);}await navigator.serviceWorker.register(new URL(fresh?'./sw-fresh.mjs':'./sw.mjs',location.href),{scope:'./',updateViaCache:'none'});await readiness();})().catch(()=>{state.textContent='기본 오프라인 화면 준비 실패 · 온라인 이용 가능';});
 }
 

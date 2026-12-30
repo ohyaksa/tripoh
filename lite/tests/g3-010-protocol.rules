@@ -1,0 +1,42 @@
+rules_version = '2';
+service cloud.firestore {
+ match /databases/{database}/documents {
+  // Prototype only: a bounded single-owner ledger fixture. No actual TripOh collection paths.
+  // proofTrips root: epoch, rev, state, count, total, last. rows: cents, label (no private values allowed).
+  function master() { return request.auth != null && request.auth.token.email_verified == true && request.auth.token.firebase.sign_in_provider == 'google.com' && get(/databases/$(database)/documents/system/master).data.uid == request.auth.uid; }
+  function root(t) { return /databases/$(database)/documents/proofTrips/$(t); }
+  function row(t,i) { return /databases/$(database)/documents/proofTrips/$(t)/rows/$(i); }
+  function rid(i) { return i is string && i.matches('^[a-z0-9_-]{1,40}$'); }
+  function shape(d) { return d.keys().hasAll(['epoch','rev','state','count','total','last']) && d.keys().hasOnly(['epoch','rev','state','count','total','last']) && rid(d.epoch) && rid(d.last) && d.rev is int && d.rev>=0 && d.rev<1000000 && d.state in ['open','closed','deleting','deleted'] && d.count is int && d.count>=0 && d.count<=10000 && d.total is int && d.total>=0 && d.total<=1000000000000; }
+  function rowShape(d) { return d.keys().hasAll(['cents','label']) && d.keys().hasOnly(['cents','label']) && d.cents is int && d.cents>=0 && d.cents<=100000000 && d.label is string && d.label.size()<=80; }
+  function delta(t,o,n) {
+   let p=row(t,n.last);
+   return (o.state=='open' && n.state=='open' && !exists(p) && existsAfter(p) && rowShape(getAfter(p).data) && n.count==o.count+1 && n.total==o.total+getAfter(p).data.cents)
+    || (o.state=='deleting' && n.state=='deleting' && exists(p) && !existsAfter(p) && n.count==o.count-1 && n.total==o.total-get(p).data.cents);
+  }
+  function step(t,o,n) {
+   return shape(n) && n.epoch==o.epoch && n.rev==o.rev+1 &&
+    (delta(t,o,n) || (n.last==o.last && n.count==o.count && n.total==o.total &&
+     ((o.state=='open' && n.state in ['closed','deleting']) || (o.state=='closed' && n.state in ['open','deleting']) || (o.state=='deleting' && n.state=='deleted' && o.count==0 && o.total==0))));
+  }
+  match /proofTrips/{t} {
+   allow get: if master();
+   allow update: if master() && step(t,resource.data,request.resource.data);
+   match /rows/{i} {
+    allow get,list: if master() && exists(root(t));
+    allow create: if master() && rid(i) && rowShape(request.resource.data) && get(root(t)).data.state=='open' && getAfter(root(t)).data.state=='open' && getAfter(root(t)).data.last==i && getAfter(root(t)).data.rev==get(root(t)).data.rev+1;
+    allow delete: if master() && get(root(t)).data.state=='deleting' && getAfter(root(t)).data.state=='deleting' && getAfter(root(t)).data.last==i && getAfter(root(t)).data.rev==get(root(t)).data.rev+1;
+   }
+  }
+  // Explicitly selected single public projection; only exact source label, no list or private fields.
+  function projection(d) { return d.keys().hasAll(['t','i','epoch','rev','active','label']) && d.keys().hasOnly(['t','i','epoch','rev','active','label']) && rid(d.t) && rid(d.i) && rid(d.epoch) && d.rev is int && d.active is bool && d.label is string && d.label.size()<=80; }
+  function current(d) { return exists(root(d.t)) && get(root(d.t)).data.epoch==d.epoch && get(root(d.t)).data.rev==d.rev && get(root(d.t)).data.state in ['open','closed'] && exists(row(d.t,d.i)) && get(row(d.t,d.i)).data.label==d.label; }
+  match /proofShares/{k} {
+   allow get: if master() || (k.matches('^[a-f0-9]{48}$') && resource.data.active && current(resource.data));
+   allow create: if master() && k.matches('^[a-f0-9]{48}$') && projection(request.resource.data) && request.resource.data.active && current(request.resource.data);
+   allow update: if master() && projection(request.resource.data) && resource.data.active && !request.resource.data.active && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['active']);
+  }
+  // No client-provided offline archive is accepted as trusted restore.
+  match /{document=**} { allow read,write: if false; }
+ }
+}

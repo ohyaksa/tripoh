@@ -1,0 +1,8 @@
+<!doctype html><html lang="ko"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>TripOh 격리 통합 화면 시험</title><link rel="stylesheet" href="../src/plan-vnext-workspace.css"><div id="app"></div><p id="ready">RUNNING</p>
+<script type="module">
+import {mountIsolatedTripWorkspace} from '../src/plan-vnext-workspace.mjs';
+const actor=new URLSearchParams(location.search).get('actor')??'master';
+const rpc=async(method,...args)=>{const response=await fetch('/test-rpc',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({actor,method,args})});const v=await response.json();if(!response.ok)throw Error(v.error);return v;};
+const api=new Proxy({}, {get:(_t,k)=>(...args)=>rpc(k,...args)});
+try{if(new URLSearchParams(location.search).get('entry')==='1'){const {mountTravel}=await import('../src/travel-ui.mjs');const status=document.createElement('p');status.id='entry-status';document.body.append(status);const entry=mountTravel(document.getElementById('app'),{travel:{planVNext:api,listTrips:()=>rpc('listTrips','fixture')}},{role:actor},{status:v=>status.textContent=v,isCurrent:()=>true});window.fixtureEntry=entry;await entry.refresh();}else await mountIsolatedTripWorkspace(document.getElementById('app'),{api,tripId:'fixture',confirmDiscard:()=>true});document.getElementById('ready').textContent='READY';}catch(e){document.getElementById('ready').textContent='ERROR '+e.message;}
+</script></html>

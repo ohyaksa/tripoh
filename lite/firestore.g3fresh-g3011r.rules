@@ -1,0 +1,1524 @@
+rules_version = '2';
+service cloud.firestore {
+ match /databases/{database}/documents {
+  // G3-005 fresh-only Rules. No migration marker, no legacy mutation.
+  function generationActive() {
+   let g=get(/databases/$(database)/documents/system/freshGeneration).data;
+   return g == {'projectId':'demo-tripoh-g2-003','databaseId':'(default)','generation':'g3-010-fresh','schema':'tripoh-plan-v2'};
+  }
+  function ga_root(t) { return /databases/$(database)/documents/planVNextTrips/$(t); }
+  function ga_legacy(t) { return false; }
+  function freshEpoch(d) { return d.get('freshEpoch','').matches('^[0-9a-f-]{36}$'); }
+  function ga_canonicalRead(t) { return generationActive() && exists(ga_root(t)) && exists(tripPath(t)) && freshEpoch(get(tripPath(t)).data); }
+  function ga_canonicalWrite(t) { return ga_canonicalRead(t); }
+  function ga_share(t) { return false; }
+  function freshRoot(d) { return d.keys().hasOnly(['schema','rev','op','closed']) && d.schema=='tripoh-plan-v2' && d.rev==0 && d.op=='fresh' && d.closed==false; }
+  function freshPair(t) { return !exists(tripPath(t)) && !exists(ga_root(t)) && newEditableTrip(t) && existsAfter(ga_root(t)) && freshRoot(getAfter(ga_root(t)).data) && freshEpoch(getAfter(tripPath(t)).data); }
+  function verifiedGoogle() {
+   return request.auth != null && request.auth.token.email_verified == true
+     && request.auth.token.email is string && request.auth.token.firebase.sign_in_provider == 'google.com';
+  }
+  function google() { return verifiedGoogle() && generationActive(); }
+  function master() {
+   return google() && exists(/databases/$(database)/documents/system/master)
+    && get(/databases/$(database)/documents/system/master).data.uid == request.auth.uid;
+  }
+  function ownEmail(email) { return google() && request.auth.token.email.lower() == email; }
+  function memberPath() { return /databases/$(database)/documents/members/$(request.auth.token.email.lower()); }
+  function assignedGroups(d) { return d.get('groupIds',[d.groupId]); }
+  function groupMember(g) {
+   return google() && exists(memberPath()) && get(memberPath()).data.active == true
+    && g in assignedGroups(get(memberPath()).data)
+    && get(memberPath()).data.uid == request.auth.uid;
+  }
+  function validGroup(g) { return g is string && g.matches('^[-_a-zA-Z0-9]{1,80}$') && exists(/databases/$(database)/documents/groups/$(g)); }
+  function validGroups(d) {
+   let a=assignedGroups(d);
+   return a is list && a.size()>=1 && a.size()<=8 && a.toSet().size()==a.size() && d.groupId in a
+    && validGroup(a[0]) && (a.size()<2 || validGroup(a[1])) && (a.size()<3 || validGroup(a[2]))
+    && (a.size()<4 || validGroup(a[3])) && (a.size()<5 || validGroup(a[4]))
+    && (a.size()<6 || validGroup(a[5])) && (a.size()<7 || validGroup(a[6])) && (a.size()<8 || validGroup(a[7]));
+  }
+  function memberShape(email) {
+   let d = request.resource.data;
+   return d.keys().hasAll(['email','name','groupId','memberId','active','uid']) && d.keys().hasOnly(['email','name','groupId','memberId','active','uid','groupIds'])
+    && d.email == email && email == email.lower() && email.size() <= 254
+    && d.name is string && d.name.size() > 0 && d.name.size() <= 80
+    && d.memberId is string && d.memberId.matches('^[a-f0-9]{48}$')
+    && d.groupId is string && d.groupId.matches('^[-_a-zA-Z0-9]{1,80}$')
+    && validGroups(d)
+    && d.active is bool && (d.uid == null || d.uid is string);
+  }
+  // G3-010 non-secret generation marker: one exact get, verified Google only; no client write/list.
+  match /system/freshGeneration { allow get: if verifiedGoogle(); }
+  match /system/master {
+   // Bootstrap via trusted administrator ONLY. No client writes.
+   allow get: if google() && resource.data.uid == request.auth.uid;
+  }
+  match /members/{email} {
+   allow get: if master() || ownEmail(email);
+   allow list: if master();
+   allow create: if generationActive() && (master() && memberShape(email) && request.resource.data.uid == null);
+   allow update: if generationActive() && (memberShape(email) && request.resource.data.memberId == resource.data.memberId && (
+     (master() && request.resource.data.uid == resource.data.uid) ||
+     (ownEmail(email) && resource.data.active == true && resource.data.uid == null
+      && request.resource.data.uid == request.auth.uid && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['uid']))));
+   // Do not delete identities: preserve authored records. Email changes after binding require controlled migration.
+  }
+  match /groups/{groupId} {
+   allow get: if master() || groupMember(groupId);
+   allow list: if master();
+   allow create, update: if generationActive() && (master() && groupId.matches('^[a-f0-9]{48}$')
+     && request.resource.data.keys().hasOnly(['name','representativeMemberId','representativeMemberIds','masterParticipates']) && validRepresentatives(request.resource.data) && request.resource.data.get('masterParticipates',false) is bool && (request.resource.data.get('representativeMemberId','')=='' || (request.resource.data.representativeMemberId is string && request.resource.data.representativeMemberId.matches('^[a-f0-9]{48}$'))) && request.resource.data.name is string
+     && request.resource.data.name.size() > 0 && request.resource.data.name.size() <= 80);
+  }
+  function representativeIds(d) { return d.get('representativeMemberIds',d.get('representativeMemberId','')==''?[]:[d.representativeMemberId]); }
+  function validRepresentatives(d) { let a=representativeIds(d); return a is list && a.toSet().size()==a.size() && !('master' in a) && !('' in a); }
+  function groupRepresentative(g) { let m=get(memberPath()).data; let group=get(/databases/$(database)/documents/groups/$(g)).data; return google() && m.active==true && m.uid==request.auth.uid && g in assignedGroups(m) && m.memberId in representativeIds(group); }
+  function masterParticipates(t) { let tr=get(tripPath(t)).data; return get(/databases/$(database)/documents/groups/$(tr.groupId)).data.get('masterParticipates',false)==true; }
+  function tripRepresentative(t) { return google() && groupRepresentative(get(tripPath(t)).data.groupId); }
+  function sharedPath(t) { return /databases/$(database)/documents/sharedTrips/$(t); }
+  function registryPath(t) { return /databases/$(database)/documents/shareRegistry/$(t); }
+
+  // G3-011 direct SDK staged public projection, no trusted service. All selected rows
+  // are proven by one registry cursor increment per exact source-derived document.
+  function ss_key(k) { return k.matches('^[a-f0-9]{48}$'); }
+  function ss_item(t,i) { return /databases/$(database)/documents/planVNextTrips/$(t)/items/$(i); }
+  function ss_photo(t,i) { return /databases/$(database)/documents/planVNextTrips/$(t)/media/$(i); }
+  function ss_sched(k,i) { return /databases/$(database)/documents/sharedTrips/$(k)/publicSchedules/$(i); }
+  function ss_pic(k,i) { return /databases/$(database)/documents/sharedTrips/$(k)/publicPhotos/$(i); }
+  function ss_rootRev(t) { return get(ga_root(t)).data.rev; }
+  function ss_current(r) {
+   let h=get(tripPath(r.tripId)).data;
+   return liveTrip(r.tripId) && noDeleteJob(r.tripId) && h.freshEpoch==r.freshEpoch
+     && h.get('shareEpoch',0)==r.epoch && h.scheduleRevision==r.headerRevision
+     && ss_rootRev(r.tripId)==r.sourceRevision;
+  }
+  function ss_count(r) { return r.scheduleIds.size()+r.photoIds.size(); }
+  function ss_registryShape(r) {
+   return r.keys().toSet()==['tripId','epoch','freshEpoch','sourceRevision','headerRevision','scheduleIds','photoIds','cursor','stageVersion'].toSet()
+     && idOk(r.tripId) && r.stageVersion==1 && r.sourceRevision is int && r.headerRevision is int && r.epoch is int
+     && r.scheduleIds is list && r.photoIds is list && r.scheduleIds.size()<=400 && r.photoIds.size()<=20
+     && r.scheduleIds.toSet().size()==r.scheduleIds.size() && r.photoIds.toSet().size()==r.photoIds.size()
+     && r.cursor is int && r.cursor>=0 && r.cursor<=ss_count(r);
+  }
+  function ss_publicHeader(r,d) {
+   let h=get(tripPath(r.tripId)).data;
+   return d.keys().toSet()==['schema','active','trip','schedules','expenses','notices','stats','photoKeys','updatedAt','stageVersion','revoked'].toSet()
+    && d.schema==2 && d.stageVersion==1 && d.active==false && d.revoked==false && d.updatedAt==request.time
+    && d.trip=={'name':h.name,'region':h.region,'start':h.start,'end':h.end,'scope':h.scope}
+    && d.schedules==[] && d.expenses==[] && d.notices==[] && d.stats=={} && d.photoKeys==r.photoIds;
+  }
+  function ss_stageStep(k,old,n) {
+   let i=old.cursor;
+   let p=i<old.scheduleIds.size()?ss_sched(k,old.scheduleIds[i]):ss_pic(k,old.photoIds[i-old.scheduleIds.size()]);
+   return old.stageVersion==1 && ss_current(old) && get(sharedPath(k)).data.active==false && get(sharedPath(k)).data.revoked==false
+     && old.cursor<ss_count(old) && n.diff(old).affectedKeys().hasOnly(['cursor']) && n.cursor==i+1
+     && !exists(p) && existsAfter(p);
+  }
+  function ss_stageDoc(k,i,isPhoto) {
+   let r=get(registryPath(k)).data;
+   let n=getAfter(registryPath(k)).data;
+   return master() && r.stageVersion==1 && ss_current(r) && get(sharedPath(k)).data.active==false && get(sharedPath(k)).data.revoked==false
+    && n.cursor==r.cursor+1 && r.cursor<ss_count(r)
+    && (isPhoto ? r.cursor>=r.scheduleIds.size() && r.photoIds[r.cursor-r.scheduleIds.size()]==i
+      : r.cursor<r.scheduleIds.size() && r.scheduleIds[r.cursor]==i);
+  }
+  function ss_revokedProjection(k,i,isPhoto) {
+   let r=get(registryPath(k)).data;
+   let p=get(sharedPath(k)).data;
+   let h=get(tripPath(r.tripId)).data;
+   return master() && r.stageVersion==1 && p.stageVersion==1 && p.revoked==true && p.active==false
+    && liveTrip(r.tripId) && noDeleteJob(r.tripId) && r.freshEpoch==h.freshEpoch
+    && (isPhoto ? i in r.photoIds : i in r.scheduleIds);
+  }
+  // Legacy emulator snapshots are readable as before. New snapshots are visible
+  // only while source revision/header stay current; no arbitrary projection writes.
+  function ss_visible(k) {
+   let r=get(registryPath(k)).data;
+   return r.get('stageVersion',0)==0 || (r.sourceRevision==ss_rootRev(r.tripId) && r.headerRevision==get(tripPath(r.tripId)).data.scheduleRevision);
+  }
+  function shareBound(t) {
+   return exists(registryPath(t)) && liveTrip(get(registryPath(t)).data.tripId)
+    && ga_canonicalRead(get(registryPath(t)).data.tripId)
+    && get(registryPath(t)).data.get('freshEpoch','') == get(tripPath(get(registryPath(t)).data.tripId)).data.freshEpoch
+    && get(registryPath(t)).data.epoch == get(tripPath(get(registryPath(t)).data.tripId)).data.get('shareEpoch',0);
+  }
+  function sharedReadable(t) {
+   return t.matches('^[a-f0-9]{48}$') && exists(sharedPath(t)) && get(sharedPath(t)).data.active == true
+    && (get(sharedPath(t)).data.schema == 2 && shareBound(t) && ss_visible(t));
+  }
+  function shareShape(d) {
+   return d.active is bool && d.trip is map && d.trip.keys().hasOnly(['name','region','start','end','scope','routeText']) && textOk(d.trip.get('routeText',''),12000) && d.trip.get('scope','unknown') in ['domestic','overseas','unknown']
+    && d.schedules is list && d.expenses is list && d.notices is list && d.stats is map
+    && d.keys().hasAll(['schema','active','trip','schedules','expenses','notices','stats'])
+    && ((d.schema == 1 && d.keys().hasOnly(['schema','active','trip','schedules','expenses','notices','stats']))
+     || (d.schema == 2 && d.keys().hasAll(['photoKeys','updatedAt'])
+      && d.keys().hasOnly(['schema','active','trip','schedules','expenses','notices','stats','photoKeys','updatedAt'])
+      && d.photoKeys is list && d.photoKeys.size() <= 20 && d.updatedAt is timestamp));
+  }
+  match /shareRegistry/{token} {
+   allow create: if generationActive() && (master() && ss_key(token) && ss_registryShape(request.resource.data)
+    && request.resource.data.cursor==0 && ss_current(request.resource.data)
+    && !exists(sharedPath(token)) && ss_publicHeader(request.resource.data,getAfter(sharedPath(token)).data));
+   allow update: if generationActive() && (master() && ss_registryShape(request.resource.data) && ss_stageStep(token,resource.data,request.resource.data));
+
+   allow get,list: if master() || tripRepresentative(resource.data.tripId);
+   allow create: if generationActive() && (ga_legacy(request.resource.data.tripId) && master() && token.matches('^[a-f0-9]{48}$')
+    && request.resource.data.keys().hasAll(['tripId','epoch']) && request.resource.data.keys().hasOnly(['tripId','epoch'])
+    && idOk(request.resource.data.tripId) && noDeleteJob(request.resource.data.tripId) && liveTrip(request.resource.data.tripId)
+    && request.resource.data.epoch == get(tripPath(request.resource.data.tripId)).data.get('shareEpoch',0));
+   allow delete: if generationActive() && (ga_legacy(resource.data.tripId) && master() && (noDeleteJob(resource.data.tripId) || deleteLocked(resource.data.tripId)));
+  }
+  match /sharedTrips/{token} {
+   allow create: if generationActive() && (master() && ss_key(token) && !exists(registryPath(token))
+    && ss_registryShape(getAfter(registryPath(token)).data) && ss_publicHeader(getAfter(registryPath(token)).data,request.resource.data));
+   allow update: if generationActive() && (master() && resource.data.get('stageVersion',0)==1 && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['active','revoked'])
+    && resource.data.revoked==false && ((request.resource.data.active==false && request.resource.data.revoked==true) ||
+      resource.data.active==false && request.resource.data.active==true && request.resource.data.revoked==false
+       && get(registryPath(token)).data.cursor==ss_count(get(registryPath(token)).data) && ss_current(get(registryPath(token)).data)));
+   match /publicSchedules/{i} {
+    allow delete: if generationActive() && (ss_revokedProjection(token,i,false));
+    allow get,list: if master() || sharedReadable(token);
+    allow create: if generationActive() && (ss_stageDoc(token,i,false)
+      && ss_publicSource(get(ss_item(get(registryPath(token)).data.tripId,i)).data,request.resource.data));
+   }
+   function ss_publicSchedule(row,d) { return d=={'day':row.day,'time':row.time,'place':row.place,'category':row.category,'budget':0}; }
+   function ss_publicStay(s,d) {
+    let p=s.get('stayPlan',null);
+    return d=={'kind':'stay','name':s.name,'checkin':s.checkin,'checkout':s.checkout,'checkinTime':s.checkinTime,'checkoutTime':s.checkoutTime,'stayPlan':p==null?null:{'morning':p.morning,'evening':p.evening}};
+   }
+   function ss_publicDomain(v,d) {
+    let s=v.data.get('service',null);
+    let w=v.data.get('waypoint',null);
+    return s!=null && (s.kind=='stay' && ss_publicStay(s,d) || s.kind=='transport' && d=={'kind':'transport','departure':{'date':s.departure.date,'time':s.departure.time},'arrival':{'date':s.arrival.date,'time':s.arrival.time}})
+     || w!=null && w.get('scheduleId',null) in [null,''] && w.date!=null
+      && d=={'kind':'waypoint','name':w.name,'date':w.date,'time':w.time};
+   }
+   function ss_publicSource(v,d) {
+    return v.kind=='single' && ss_publicSchedule(v.row,d)
+     || v.kind=='domainPublic' && ss_publicDomain(v,d)
+     || v.kind=='service' && d=={'kind':'block','start':v.start,'end':v.end}
+     || v.kind=='page' && v.active==true && d.keys().toSet()==['kind','times'].toSet() && d.kind=='blockPage' && d.times is map
+      && d.times.keys().toSet()==v.events.times.keys().toSet().difference(v.events.retired.toSet())
+      && d.times.diff(v.events.times).changedKeys().size()==0;
+   }
+
+   allow delete: if generationActive() && (ga_share(token) && (shareDeleteLocked(token)));
+   allow get: if master() || sharedReadable(token);
+   // Explicit legacy inventory for existing master; never expose a public listing.
+   allow list: if master() && resource.data.schema==1 && request.query.limit<=101;
+   allow create,update: if generationActive() && (ga_share(token) && (shareWriteUnlocked(token) && (master() && token.matches('^[a-f0-9]{48}$') && shareShape(request.resource.data))));
+   allow delete: if generationActive() && (ga_share(token) && (shareWriteUnlocked(token) && (master())));
+   match /guideNotes/{noteId} {
+    function guideProjectionWrite() {
+     let registry=get(registryPath(token)).data;
+     let trip=get(tripPath(registry.tripId)).data;
+     let shared=get(sharedPath(token)).data;
+     let source=get(/databases/$(database)/documents/trips/$(registry.tripId)/guideNotes/$(noteId)).data;
+     return token.matches('^[a-f0-9]{48}$') && shared.schema==2 && shared.active==true
+       && trip.get('archived',false)==false && registry.epoch==trip.get('shareEpoch',0)
+       && (master() || (trip.status!='여행완료' && groupRepresentative(trip.groupId)))
+       && source.get('published',false)==true && request.resource.data==source;
+    }
+    allow get,list: if sharedReadable(token) && get(sharedPath(token)).data.schema==2;
+    allow create,update: if generationActive() && (ga_share(token) && (shareWriteUnlocked(token) && (google() && guideProjectionWrite())));
+    allow delete: if generationActive() && (ga_share(token) && (shareWriteUnlocked(token) && (master())));
+   }
+   match /guestMenus/{scheduleId} {
+    allow get,list: if master() || sharedReadable(token);
+    allow create,update: if generationActive() && (ga_share(token) && (shareWriteUnlocked(token) && (master() && sharedReadable(token) && idOk(scheduleId)
+      && request.resource.data.keys().hasAll(['place','day','time','open','items'])
+      && request.resource.data.keys().hasOnly(['place','day','time','open','items'])
+      && textOk(request.resource.data.place,160) && request.resource.data.day is int
+      && textOk(request.resource.data.time,12) && request.resource.data.open is bool
+      && request.resource.data.items is list && request.resource.data.items.size()<=100)));
+    allow delete: if generationActive() && (ga_share(token) && (shareWriteUnlocked(token) && (master())));
+   }
+   match /publicPhotos/{key} {
+    allow delete: if generationActive() && (ss_revokedProjection(token,key,true));
+    allow create: if generationActive() && (ss_key(key) && ss_stageDoc(token,key,true)
+      && request.resource.data==get(ss_photo(get(registryPath(token)).data.tripId,key)).data);
+
+    // Single-read aliases keep the public photo authorization below the Rules
+    // document access budget; a missing canonical source fails closed.
+    function currentPhoto() {
+     let publicDoc=get(sharedPath(token)).data;
+     let registry=get(registryPath(token)).data;
+     let trip=get(tripPath(registry.tripId)).data;
+     let plan=get(ga_root(registry.tripId)).data;
+     let source=get(ss_photo(registry.tripId,key)).data;
+     return generationActive() && ss_key(token) && publicDoc.schema==2 && publicDoc.active==true
+       && !exists(deleteJobPath(registry.tripId)) && trip.get('archived',false)==false
+       && freshEpoch(trip) && registry.get('freshEpoch','')==trip.freshEpoch
+       && registry.epoch==trip.get('shareEpoch',0) && plan.schema=='tripoh-plan-v2'
+       && (registry.get('stageVersion',0)==0 || (registry.sourceRevision==plan.rev && registry.headerRevision==trip.scheduleRevision))
+       && key in publicDoc.photoKeys && resource.data==source;
+    }
+    allow get: if master() || currentPhoto();
+    allow create,update: if generationActive() && (ga_share(token) && (shareWriteUnlocked(token) && (master() && token.matches('^[a-f0-9]{48}$') && key.matches('^[a-f0-9]{48}$')
+      && request.resource.data.keys().hasOnly(['image','width','height','caption'])
+      && request.resource.data.image is string && request.resource.data.image.size() <= 140000
+      && request.resource.data.image.matches('^data:image/(webp|jpeg);base64,[A-Za-z0-9+/=]+$')
+      && request.resource.data.width is int && request.resource.data.width>=1 && request.resource.data.width<=800
+      && request.resource.data.height is int && request.resource.data.height>=1 && request.resource.data.height<=800
+      && textOk(request.resource.data.caption,160))));
+    allow delete: if generationActive() && (ga_share(token) && (shareWriteUnlocked(token) && (master())));
+   }
+  }
+
+  // V39 scoped bearer invitation. Tokens are private capabilities, never returned in group order records.
+  function guestInvitePath(key) { return /databases/$(database)/documents/guestInvites/$(key); }
+  function guestBinding(g,trip) {
+   let registry = get(registryPath(g.shareToken)).data;
+   let shared = get(sharedPath(g.shareToken)).data;
+   return generationActive() && g.active == true && trip.get('archived',false)==false && g.epoch == tripEpoch(trip)
+     && g.shareToken.matches('^[a-f0-9]{48}$') && shared.schema==2 && shared.active==true
+     && freshEpoch(trip) && g.get('freshEpoch','')==trip.freshEpoch && registry.get('freshEpoch','')==trip.freshEpoch
+     && registry.tripId==g.tripId && registry.epoch==g.epoch && (registry.get('stageVersion',0)==0 || registry.sourceRevision==ss_rootRev(g.tripId) && registry.headerRevision==trip.scheduleRevision);
+  }
+  function guestBoundWithTrip(g,trip) { return !exists(deleteJobPath(g.tripId)) && guestBinding(g,trip); }
+  function guestBound(g) { return guestBoundWithTrip(g,get(tripPath(g.tripId)).data); }
+  function guestReadable(key) { return key.matches('^[a-f0-9]{48}$') && guestBound(get(guestInvitePath(key)).data); }
+  function guestOrderWrite(key,s,i) {
+   let g = get(guestInvitePath(key)).data;
+   let trip = getAfter(tripPath(g.tripId)).data;
+   let schedule = get(/databases/$(database)/documents/trips/$(g.tripId)/schedules/$(s)).data;
+   let menu = get(/databases/$(database)/documents/trips/$(g.tripId)/menus/$(s)).data;
+   let item = get(/databases/$(database)/documents/trips/$(g.tripId)/menus/$(s)/items/$(i)).data;
+   return key.matches('^[a-f0-9]{48}$') && noDeleteJob(g.tripId) && !trip.get('g3Frozen',false) && !exists(ga_root(g.tripId)) && guestBinding(g,trip) && trip.status!='여행완료' && schedule.get('archived',false)==false
+     && schedule.budgetCategory in ['식당','카페/간식'] && menu.open == true && item.enabled == true
+     && exists(/databases/$(database)/documents/sharedTrips/$(g.shareToken)/guestMenus/$(s))
+     && request.resource.data.keys().hasAll(['qty']) && request.resource.data.keys().hasOnly(['qty'])
+     && request.resource.data.qty is int && request.resource.data.qty>=0 && request.resource.data.qty<=99;
+  }
+  match /guestInvites/{key} {
+   allow delete: if generationActive() && (inviteDeleteLocked(key));
+   allow get: if master() || guestReadable(key);
+   allow list: if master();
+   allow create: if generationActive() && (ga_canonicalRead(request.resource.data.tripId) && master() && key.matches('^[a-f0-9]{48}$')
+     && request.resource.data.keys().hasAll(['tripId','shareToken','participantId','name','active','epoch','freshEpoch'])
+     && request.resource.data.keys().hasOnly(['tripId','shareToken','participantId','name','active','epoch','freshEpoch'])
+     && idOk(request.resource.data.tripId) && request.resource.data.shareToken.matches('^[a-f0-9]{48}$')
+     && request.resource.data.participantId.matches('^[a-f0-9]{48}$')
+     && textOk(request.resource.data.name,80) && request.resource.data.name.size()>0
+     && request.resource.data.active==true && request.resource.data.epoch is int
+     && noDeleteJob(request.resource.data.tripId) && editableTrip(request.resource.data.tripId) && guestBound(request.resource.data));
+   allow update: if generationActive() && (ga_canonicalRead(resource.data.tripId) && master() && noDeleteJob(resource.data.tripId) && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['active'])
+     && resource.data.active==true && request.resource.data.active==false);
+   // Explicit one-time acceptance by the holder of this active invitation capability.
+   allow update: if generationActive() && (ga_canonicalRead(resource.data.tripId) && noDeleteJob(resource.data.tripId) && guestReadable(key)
+     && !resource.data.keys().hasAny(['acceptedAt'])
+     && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['acceptedAt'])
+     && request.resource.data.keys().hasAll(['acceptedAt'])
+     && request.resource.data.acceptedAt == request.time);
+   match /menuOrders/{scheduleId}/items/{itemId} {
+    allow get,list: if master() || guestReadable(key);
+    allow create,update: if generationActive() && (idOk(scheduleId) && idOk(itemId) && guestOrderWrite(key,scheduleId,itemId));
+   }
+  }
+
+  // V26 trip-scoped repository. Only master manages trips and schedules until representative policy is finalized.
+  // DEL-03/04 prototype: one immutable UID-bound deletion job per trip.
+  // State: active -> done only, no retained trip content. The tombstone prevents ID reuse.
+  function deleteJobPath(t) { return /databases/$(database)/documents/tripDeletionJobs/$(t); }
+  function noDeleteJob(t) { return !existsAfter(deleteJobPath(t)); }
+  function deleteLocked(t) {
+   return ga_legacy(t) && exists(deleteJobPath(t)) && master() && exists(tripPath(t))
+    && get(deleteJobPath(t)).data.ownerUid == request.auth.uid
+    && get(deleteJobPath(t)).data.state == 'active';
+  }
+  function deleteJobShape(d) {
+   return d.keys().hasAll(['ownerUid','state']) && d.keys().hasOnly(['ownerUid','state'])
+    && d.ownerUid is string && d.ownerUid == request.auth.uid && d.state in ['active','done'];
+  }
+  match /tripDeletionJobs/{t} {
+   allow get: if master();
+   allow create: if generationActive() && (ga_legacy(t) && (master() && idOk(t) && exists(tripPath(t)) && deleteJobShape(request.resource.data)
+    && request.resource.data.state == 'active' && existsAfter(tripPath(t))
+    && !existsAfter(/databases/$(database)/documents/planVNextTrips/$(t))));
+   allow update: if generationActive() && (ga_legacy(t) && (master() && deleteJobShape(request.resource.data)
+    && resource.data.ownerUid == request.auth.uid && resource.data.state == 'active'
+    && request.resource.data.state == 'done' && !existsAfter(tripPath(t))
+    && !existsAfter(/databases/$(database)/documents/planVNextTrips/$(t))));
+  }
+  // Root excluded. Rules only extend reads/deletes in the selected trip while locked.
+  match /trips/{t}/{collection}/{docId}/{remaining=**} {
+   allow list,delete: if deleteLocked(t);
+  }
+  // Existing non-private document get rules remain unchanged. Restrict the
+  // additional single-document read to the three owner-only record families.
+  match /trips/{t}/privateExpenses/{memberId}/items/{itemId} { allow get: if deleteLocked(t); }
+  match /trips/{t}/privateExpenseRestore/{memberId}/items/{itemId} { allow get: if deleteLocked(t); }
+  match /trips/{t}/personalChecks/{memberId}/items/{itemId} { allow get: if deleteLocked(t); }
+  // Collection-group queries require explicit collection IDs in a recursive match.
+  // Only allow list for these names below a concrete locked trip/invitation.
+  match /trips/{t}/{ancestor=**}/items/{docId} { allow list: if deleteLocked(t); }
+  match /trips/{t}/{ancestor=**}/orders/{docId} { allow list: if deleteLocked(t); }
+  match /trips/{t}/{ancestor=**}/guestOrders/{docId} { allow list: if deleteLocked(t); }
+  match /trips/{t}/{ancestor=**}/photos/{docId} { allow list: if deleteLocked(t); }
+  match /trips/{t}/{ancestor=**}/receipts/{docId} { allow list: if deleteLocked(t); }
+  match /guestInvites/{key}/{ancestor=**}/items/{docId} { allow list: if inviteDeleteLocked(key); }
+  function shareWriteUnlocked(token) {
+   return (!exists(registryPath(token)) || noDeleteJob(get(registryPath(token)).data.tripId))
+    && (!existsAfter(registryPath(token)) || noDeleteJob(getAfter(registryPath(token)).data.tripId));
+  }
+  function shareDeleteLocked(token) {
+   return exists(registryPath(token)) && deleteLocked(get(registryPath(token)).data.tripId);
+  }
+  function inviteDeleteLocked(key) {
+   return exists(guestInvitePath(key)) && deleteLocked(get(guestInvitePath(key)).data.tripId);
+  }
+  match /sharedTrips/{token}/{collection}/{docId}/{remaining=**} {
+   allow get,list,delete: if shareDeleteLocked(token);
+  }
+  match /guestInvites/{key}/{collection}/{docId}/{remaining=**} {
+   allow get,list,delete: if inviteDeleteLocked(key);
+  }
+  function tripPath(t) { return /databases/$(database)/documents/trips/$(t); }
+  function liveTrip(t) { return !exists(deleteJobPath(t)) && exists(tripPath(t)) && get(tripPath(t)).data.get('archived',false) == false; }
+  function editableTrip(t) {
+   let d = get(tripPath(t)).data;
+   return d.get('archived',false)==false && d.status!='여행완료';
+  }
+  // Atomic restore: new root must be created in the same transaction. Never reopen an existing root implicitly.
+  function newEditableTrip(t) {
+   return !exists(tripPath(t)) && existsAfter(tripPath(t))
+    && getAfter(tripPath(t)).data.get('archived',false)==false && getAfter(tripPath(t)).data.status!='여행완료';
+  }
+  function validTripStatus(d,o) {
+   return o.status!='여행완료' || (d.status=='완료 대기중' && d.diff(o).affectedKeys().hasOnly(['status','routeWrite']));
+  }
+  function archiveFields(d) { return d.get('archived',false) is bool; }
+  function tripEpoch(d) { return d.get('shareEpoch',0); }
+  function validTripArchive(d,o) {
+   return ((o.get('archived',false)==false && d.get('archived',false)==true && tripEpoch(d)==tripEpoch(o)+1)
+      || (!(o.get('archived',false)==false && d.get('archived',false)==true) && tripEpoch(d)==tripEpoch(o)));
+  }
+  function tripAccess(t) {
+   return master() || (google() && exists(tripPath(t)) && groupMember(get(tripPath(t)).data.groupId));
+  }
+  function idOk(v) { return v is string && v.matches('^[-_a-zA-Z0-9]{1,128}$'); }
+  function textOk(v,n) { return v is string && v.size() <= n; }
+  function moneyOk(v) { return v is int && v >= 0 && v <= 1000000000000; }
+  function dateOk(v) { return v is string && v.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$'); }
+  function scheduleRevisionOk(d) { return !d.keys().hasAny(['scheduleRevision']) || (d.scheduleRevision is int && d.scheduleRevision>=0 && d.scheduleRevision<9007199254740991); }
+  function revisionEligible(d,o) {
+   return o.get('archived',false)==false && o.status!='여행완료' && d.diff(o).affectedKeys().hasOnly(['scheduleRevision','routeWrite']);
+  }
+  // tripShape independently verifies scheduleRevision type/range on every root update.
+  // Evaluate the costly changed-field check only for activation/increment, not ordinary route saves.
+  function revisionUpdate(d,o) {
+   let before=o.get('scheduleRevision',null);
+   let after=d.get('scheduleRevision',null);
+   return !o.keys().hasAny(['scheduleRevision']) ? (!d.keys().hasAny(['scheduleRevision']) || (after==0 && revisionEligible(d,o))) :
+    (after!=null && (after==before || (after==before+1 && revisionEligible(d,o))));
+  }
+  function scheduleWriteGuard(t) {
+   let before=get(tripPath(t)).data; let after=getAfter(tripPath(t)).data;
+   return before.get('archived',false)==false && before.status!='여행완료' && after.get('archived',false)==false && after.status!='여행완료' && ((!before.keys().hasAny(['scheduleRevision']) && !after.keys().hasAny(['scheduleRevision'])) || (before.keys().hasAny(['scheduleRevision']) && after.keys().hasAny(['scheduleRevision']) && after.scheduleRevision==before.scheduleRevision+1));
+  }
+  // A route index changes atomically with its children. No hard deletes or ID recycling.
+  function validRouteIndex(r) {
+   return r is map && r.keys().hasOnly(['revision','destinations','visits','cover','services','serviceSummaries','bookingSummaries','waypoints'])
+    && (!r.keys().hasAny(['cover']) || (r.cover is map && r.cover.keys().hasOnly(['scheduleId','slot']) && idOk(r.cover.scheduleId) && r.cover.slot in ['1','2','3','4','5']))
+    && r.revision is int && r.revision>=1 && r.revision<9007199254740991
+    && r.destinations is list && r.destinations.size()>=1 && r.destinations.size()<=128
+    && r.visits is list && r.visits.size()<=366
+    && (!r.keys().hasAny(['services']) || (r.services is list && r.services.size()<=300 && r.services.toSet().size()==r.services.size()))
+    && (!r.keys().hasAny(['serviceSummaries']) || (r.serviceSummaries is list && r.serviceSummaries.size()<=300 && r.serviceSummaries.toSet().size()==r.serviceSummaries.size() && r.get('services',[]).hasAll(r.serviceSummaries)))
+    && (!r.keys().hasAny(['bookingSummaries']) || (r.bookingSummaries is list && r.bookingSummaries.size()<=300 && r.bookingSummaries.toSet().size()==r.bookingSummaries.size() && r.get('services',[]).hasAll(r.bookingSummaries)))
+    && (!r.keys().hasAny(['waypoints']) || (r.waypoints is list && r.waypoints.size()<=200 && r.waypoints.toSet().size()==r.waypoints.size()))
+    && r.destinations.toSet().size()==r.destinations.size() && r.visits.toSet().size()==r.visits.size();
+  }
+  function validRouteRoot(d) {
+   return !d.keys().hasAny(['route','routeWrite']) ||
+    (d.keys().hasAll(['route','routeWrite','scheduleRevision']) && validRouteIndex(d.route)
+     && d.routeWrite is int && d.routeWrite>=1 && d.routeWrite<9007199254740991);
+  }
+  function routeUpdate(d,o) {
+   return !d.keys().hasAny(['route']) ? !o.keys().hasAny(['route']) :
+    (d.routeWrite==o.get('routeWrite',0)+1 &&
+     ((d.route==o.get('route',null) && !d.diff(o).affectedKeys().hasAny(['start','end','scope'])) ||
+      (o.status!='여행완료' && !o.get('archived',false) && d.status!='여행완료' && !d.get('archived',false)
+       && d.route.revision==o.get('route',{}).get('revision',0)+1
+       && d.route.destinations.hasAll(o.get('route',{}).get('destinations',[]))
+       && d.route.visits.hasAll(o.get('route',{}).get('visits',[]))
+       && d.route.get('services',[]).hasAll(o.get('route',{}).get('services',[]))
+       && (!o.get('route',{}).keys().hasAny(['serviceSummaries']) || d.route.keys().hasAny(['serviceSummaries']))
+       && (!o.get('route',{}).keys().hasAny(['waypoints']) || (d.route.keys().hasAny(['waypoints']) && d.route.waypoints.hasAll(o.route.waypoints)))
+       && (!o.get('route',{}).keys().hasAny(['bookingSummaries']) || d.route.keys().hasAny(['bookingSummaries'])))));
+  }
+  function destPath(t,k) { return /databases/$(database)/documents/trips/$(t)/destinations/$(k); }
+  function visitPath(t,k) { return /databases/$(database)/documents/trips/$(t)/visits/$(k); }
+  function indexedRoute(t) {
+   return existsAfter(tripPath(t)) ? getAfter(tripPath(t)).data.get('route',{}) : get(restorePath(t)).data.root.get('route',{});
+  }
+  function indexedLink(t,a,b) {
+   let r=indexedRoute(t);
+   return a in r.get('destinations',[]) && (b==null || b in r.get('visits',[]));
+  }
+  function linkOk(t,d) {
+   let a=d.get('destinationId',null);
+   let b=d.get('visitId',null);
+   return a==null ? b==null : (idOk(a) && existsAfter(destPath(t,a)) &&
+    (b==null || (idOk(b) && getAfter(visitPath(t,b)).data.destinationId==a)));
+  }
+  function scheduleLinkOk(t,d) {
+   let a=d.get('destinationId',null);
+   return linkOk(t,d) && (a==null || indexedLink(t,a,d.get('visitId',null)));
+  }
+  function arrivalOk(t,d) {
+   let a=d.get('arrival',null);
+   return a==null || (a is map && a.keys().hasOnly(['date','time','destinationId']) && dateOk(a.date)
+    && a.time.matches('^([01][0-9]|2[0-3]):[0-5][0-9]$') && idOk(a.destinationId)
+    && d.get('destinationId',null)!=null && d.time!='' && indexedLink(t,a.destinationId,null) && existsAfter(destPath(t,a.destinationId)));
+  }
+  function validPaymentRoute(t,d,prev) {
+   return linkOk(t,d) && (!exists(tripPath(t)) ? (restoreOpen(t) || !d.keys().hasAny(['destinationId','visitId','routeRevision','recordRevision'])) :
+    (get(tripPath(t)).data.keys().hasAny(['route']) ?
+     (d.routeRevision==get(tripPath(t)).data.route.revision && d.recordRevision is int &&
+      d.recordRevision==prev.get('recordRevision',0)+1) :
+     !d.keys().hasAny(['destinationId','visitId','routeRevision','recordRevision'])));
+  }
+  function presentationShape(d) {
+   let c=d.get('coverAsset','');
+   let n=d.get('notices',[]);
+   return c is string && (c=='' || c.matches('^(00[1-9]|0[1-9][0-9]|1[0-4][0-9]|150)$'))
+    && n is list && n.size()<=2
+    && (n.size()<1 || (textOk(n[0],300) && n[0].size()>0))
+    && (n.size()<2 || (textOk(n[1],300) && n[1].size()>0));
+  }
+  function tripShape(d) {
+   return d.keys().hasAll(['groupId','name','region','scope','area','country','start','end','people','status'])
+    && d.keys().hasOnly(['groupId','name','region','scope','area','country','start','end','people','status','archived','shareEpoch','scheduleRevision','route','routeWrite','freshEpoch','coverAsset','notices']) && validRouteRoot(d) && scheduleRevisionOk(d) && archiveFields(d) && tripEpoch(d) is int && tripEpoch(d)>=0
+    && idOk(d.groupId) && exists(/databases/$(database)/documents/groups/$(d.groupId))
+    && textOk(d.name,160) && d.name.size()>0 && textOk(d.region,160)
+    && d.scope in ['domestic','overseas','kr'] && textOk(d.area,80) && textOk(d.country,80)
+    && dateOk(d.start) && dateOk(d.end) && d.start<=d.end && d.people is int && d.people > 0 && d.people <= 1000
+    && d.status in ['계획중','여행중','완료 대기중','완료대기중','여행완료'];
+  }
+  function alternativeShape(a) {
+   return a is map && a.keys().hasAll(['name','phone','address','budget','memo','lat','lng']) && a.keys().hasOnly(['name','phone','address','budget','memo','lat','lng'])
+    && textOk(a.name,160) && a.name.size()>0 && textOk(a.phone,60) && textOk(a.address,300) && moneyOk(a.budget) && textOk(a.memo,2000)
+    && ((a.lat==null && a.lng==null) || (a.lat is number && a.lng is number && a.lat>=-90 && a.lat<=90 && a.lng>=-180 && a.lng<=180));
+  }
+  function alternativesShape(a) {
+   return a is list && a.size()<=3 && (a.size()<1 || alternativeShape(a[0])) && (a.size()<2 || alternativeShape(a[1])) && (a.size()<3 || alternativeShape(a[2]));
+  }
+  function scheduleShape(d) {
+   return d.keys().hasAll(['day','time','place','category','budgetCategory','budget','address','phone','lat','lng','memo','expenseMemo','done'])
+    && d.keys().hasOnly(['day','time','place','category','budgetCategory','budget','address','phone','lat','lng','memo','expenseMemo','done','archived','manualKm','manualMins','alternatives','guideStage','durationMinutes','bufferMinutes','timeFixed','kakaoPlaceUrl','destinationId','visitId','arrival']) && archiveFields(d)
+    && (d.get('kakaoPlaceUrl','')=='' || (textOk(d.kakaoPlaceUrl,256) && d.kakaoPlaceUrl.matches('^https://(kko[.]to/[A-Za-z0-9_-]{1,128}|place[.]map[.]kakao[.]com/[0-9]{1,24}|map[.]kakao[.]com/link/map/[0-9]{1,24})$')))
+    && (d.get('durationMinutes',null)==null || (d.durationMinutes is int && d.durationMinutes>=0 && d.durationMinutes<=1440))
+    && (d.get('bufferMinutes',null)==null || (d.bufferMinutes is int && d.bufferMinutes>=0 && d.bufferMinutes<=1440))
+    && d.get('timeFixed',false) is bool && (d.get('timeFixed',false)==false || d.time.matches('^([01][0-9]|2[0-3]):[0-5][0-9]$'))
+    && d.get('guideStage','') in ['','preOverseas','leaveOverseas','krDeparture','foreignArrival','overseasStay','foreignDeparture','krArrival','airportUnknown','preDomestic','leaveDomestic','road','checkin','checkout','domesticStay','returnHome']
+    && d.day is int && d.day >= 1 && d.day <= 366 && textOk(d.time,12)
+    && textOk(d.place,160) && d.place.size()>0 && textOk(d.category,80) && textOk(d.budgetCategory,80)
+    && moneyOk(d.budget) && textOk(d.address,300) && textOk(d.phone,60) && textOk(d.memo,2000) && textOk(d.expenseMemo,2000)
+    && ((d.lat == null && d.lng == null) || (d.lat is number && d.lng is number && d.lat >= -90 && d.lat <= 90 && d.lng >= -180 && d.lng <= 180))
+    && d.done is bool
+    && (d.get('manualKm',null)==null || (d.manualKm is number && d.manualKm>=0 && d.manualKm<=40075))
+    && (d.get('manualMins',null)==null || (d.manualMins is int && d.manualMins>=0 && d.manualMins<=10080))
+    && alternativesShape(d.get('alternatives',[]));
+  }
+  // TO-DEC-FX-001 B candidate; preserves canonical KRW and original foreign data.
+  function fxScale(code) { return code in ['JPY','VND'] ? 1 : 100; }
+  function fxConverted(p) { return 1.0 * p.foreignMinor * p.rateMicros / (1000000 * fxScale(p.currency)); }
+  function fxPaymentShape(p) {
+   return p is map && p.keys().hasAll(['currency','foreignMinor','method','rateMicros','source','rateDate','billedKrw'])
+    && p.keys().hasOnly(['currency','foreignMinor','method','rateMicros','source','rateDate','billedKrw'])
+    && p.currency in ['JPY','USD','EUR','CNY','TWD','HKD','MOP','THB','VND','PHP','SGD','MYR','IDR','GBP','AUD','NZD','CAD','CHF','INR','AED','SAR','TRY','MXN','BRL','CZK','HUF','PLN','SEK','NOK','DKK','ZAR'] && p.method in ['cash','toss','travelwallet','card','other']
+    && p.foreignMinor is int && p.foreignMinor>0 && p.foreignMinor<=1000000000000
+    && p.rateMicros is int && p.rateMicros>0 && p.rateMicros<=1000000000000
+    && p.source in ['auto','manual'] && ((p.rateDate=='' && p.source=='manual') || dateOk(p.rateDate))
+    && (p.billedKrw==null || moneyOk(p.billedKrw))
+    && fxConverted(p)<1000000000000.5;
+  }
+  function fxRoundingMatch(p,amount) {
+   let converted=fxConverted(p);
+   return amount>converted-0.5 && amount<=converted+0.5;
+  }
+  function fxShape(f,amount) {
+   return f is map && f.keys().hasAll(['payment','history']) && f.keys().hasOnly(['payment','history'])
+    && fxPaymentShape(f.payment) && f.history is list && f.history.size()<=8
+    && (f.payment.billedKrw!=null ? amount==f.payment.billedKrw : fxRoundingMatch(f.payment,amount));
+  }
+  function fxNew(d) { return !d.keys().hasAny(['fx']) || d.fx.history.size()==0; }
+  function fxChange(old,d) {
+   return !old.keys().hasAny(['fx']) ? fxNew(d) :
+    (d.keys().hasAny(['fx']) && (old.fx==d.fx ||
+      (old.fx.payment!=d.fx.payment && d.fx.history==old.fx.history.concat([old.fx.payment]))));
+  }
+  // Financial fields are validated on creation and on actual monetary changes.
+  // Unchanged fields inherit the validated persisted state; never skip authorization.
+  function expenseFxValid(d) { return !d.keys().hasAny(['fx']) || fxShape(d.fx,d.amount); }
+  function expenseFxUpdate(old,d) {
+   return !d.diff(old).affectedKeys().hasAny(['fx','amount']) || (fxChange(old,d) && expenseFxValid(d));
+  }
+  function expenseShape(d) {
+   return d.keys().hasAll(['stage','cat','place','amount','scheduleId','memo','authorMemberId'])
+    && d.keys().hasOnly(['stage','cat','place','amount','scheduleId','memo','authorMemberId','archived','spentDate','spentTime','address','phone','payer','lat','lng','fx','destinationId','visitId','routeRevision','recordRevision']) && archiveFields(d)
+    && textOk(d.stage,40) && textOk(d.cat,80) && textOk(d.place,160) && d.place.size()>0
+    && moneyOk(d.amount) && (d.scheduleId == '' || idOk(d.scheduleId))
+    && textOk(d.memo,2000) && idOk(d.authorMemberId)
+    && textOk(d.get('address',''),300) && textOk(d.get('phone',''),60) && textOk(d.get('payer',''),80)
+    && ((d.get('lat',null)==null && d.get('lng',null)==null) || (d.lat is number && d.lng is number && d.lat>=-90 && d.lat<=90 && d.lng>=-180 && d.lng<=180))
+    && (d.get('spentDate','')=='' || dateOk(d.spentDate))
+    && (d.get('spentTime','')=='' || (d.spentTime is string && d.spentTime.matches('^([01][0-9]|2[0-3]):[0-5][0-9]$')));
+  }
+  function schedulePath(t,s) { return /databases/$(database)/documents/trips/$(t)/schedules/$(s); }
+  function linked(t,d) { return d.scheduleId != '' && exists(schedulePath(t,d.scheduleId)); }
+  function ownAllowedExpense(t,d) {
+   return google() && editableTrip(t) && groupMember(get(tripPath(t)).data.groupId)
+    && d.get('archived',false)==false && d.authorMemberId == get(memberPath()).data.memberId
+    && linked(t,d) && get(schedulePath(t,d.scheduleId)).data.get('archived',false)==false && get(schedulePath(t,d.scheduleId)).data.budget >= 1
+    && d.cat == get(schedulePath(t,d.scheduleId)).data.budgetCategory;
+  }
+  function restorePath(t) { return /databases/$(database)/documents/restoreJobs/$(t); }
+  function restoreOpen(t) { return master() && !exists(tripPath(t)) && exists(restorePath(t)) && get(restorePath(t)).data.state=='open' && get(restorePath(t)).data.ownerUid==request.auth.uid; }
+  function restoreRoot(t,d) { return restoreOpen(t) && get(restorePath(t)).data.root==d && getAfter(restorePath(t)).data.state=='done'; }
+  match /restoreJobs/{target} {
+   allow delete: if generationActive() && (ga_legacy(target) && (deleteLocked(target)));
+   allow get,list: if master();
+   allow create: if generationActive() && (ga_legacy(target) && (master() && noDeleteJob(target) && idOk(target) && !exists(tripPath(target))
+    && request.resource.data.keys().hasAll(['ownerUid','hash','records','root','state']) && request.resource.data.keys().hasOnly(['ownerUid','hash','records','root','state'])
+    && request.resource.data.ownerUid==request.auth.uid && request.resource.data.hash.matches('^[a-f0-9]{64}$')
+    && request.resource.data.records is int && request.resource.data.records>=1 && request.resource.data.records<=2000 && request.resource.data.state=='open'
+    && tripShape(request.resource.data.root) && tripEpoch(request.resource.data.root)==0));
+   allow update: if generationActive() && (ga_legacy(target) && (master() && noDeleteJob(target) && resource.data.ownerUid==request.auth.uid && resource.data.state=='open'
+    && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['state']) && request.resource.data.state=='done'
+    && !exists(tripPath(target)) && existsAfter(tripPath(target)) && getAfter(tripPath(target)).data==resource.data.root));
+  }
+  match /trips/{tripId} {
+   allow get,list: if master() || (google() && groupMember(resource.data.groupId));
+   allow create: if generationActive() && (master() && idOk(tripId) && freshPair(tripId) && !request.resource.data.keys().hasAny(['coverAsset','notices']) && noDeleteJob(tripId) && !exists(restorePath(tripId)) && tripShape(request.resource.data) && tripEpoch(request.resource.data)==0 && request.resource.data.get('scheduleRevision',0)==0 && (!('route' in request.resource.data) || (request.resource.data.route.revision==1 && request.resource.data.routeWrite==1 && request.resource.data.route.keys().hasOnly(['revision','destinations','visits']))));
+   allow update: if generationActive() && (master() && ga_canonicalWrite(tripId) && noDeleteJob(tripId) && !get(ga_root(tripId)).data.closed && getAfter(ga_root(tripId)).data==get(ga_root(tripId)).data && (freshHeaderUpdate(tripId,request.resource.data,resource.data) || freshPresentationUpdate(request.resource.data,resource.data)));
+   function freshPresentationUpdate(d,o){return !o.get('archived',false) && o.status!='여행완료' && d.diff(o).affectedKeys().hasOnly(['coverAsset','notices','scheduleRevision']) && d.scheduleRevision==o.scheduleRevision+1 && presentationShape(d);}
+   function freshHeaderUpdate(t,d,o) {
+    let keys=d.diff(o).affectedKeys();
+    return tripShape(d) && d.freshEpoch==o.freshEpoch && d.scheduleRevision==o.scheduleRevision+1 && !o.get('archived',false)
+      && (keys.hasOnly(['status','scheduleRevision']) && ((o.status!='여행완료' && d.status=='여행완료') || (o.status=='여행완료' && d.status=='완료 대기중'))
+        || (o.status!='여행완료' && d.status==o.status && keys.hasOnly(['name','region','area','country','start','end','scope','people','scheduleRevision','route','routeWrite'])
+           && (keys.hasOnly(['name','region','area','country','end','scheduleRevision']) && d.end>=o.end || (get(ga_root(t)).data.rev==0 && !keys.hasAny(['start','scope','people']) && d.end>=o.end && (keys.hasAny(['route','routeWrite']) ? routeUpdate(d,o) && d.route.keys().hasOnly(['revision','destinations','visits']) && freshRouteIndex(t,d,o) : !keys.hasAny(['route','routeWrite']))))));
+   }
+   function freshRouteIndex(t,d,o) {
+    let a=o.get('route',{}).get('destinations',[]);
+    let b=o.get('route',{}).get('visits',[]);
+    let x=d.route.destinations;
+    let y=d.route.visits;
+    return (x.size()==a.size() || (x.size()==a.size()+1 && !(x[x.size()-1] in a) && existsAfter(/databases/$(database)/documents/trips/$(t)/destinations/$(x[x.size()-1]))))
+      && (y.size()==b.size() || (y.size()==b.size()+1 && !(y[y.size()-1] in b) && existsAfter(/databases/$(database)/documents/trips/$(t)/visits/$(y[y.size()-1]))));
+   }
+   function freshRouteEdit(t) { return ga_canonicalWrite(t) && get(ga_root(t)).data.rev==0 && routeEdit(t) && getAfter(tripPath(t)).data.status!='여행완료' && getAfter(tripPath(t)).data.scheduleRevision==get(tripPath(t)).data.scheduleRevision+1; }
+   function ownsTripIdentity(t,m) {
+    return (master() && m == 'master') || (google() && exists(tripPath(t)) && groupMember(get(tripPath(t)).data.groupId) && get(memberPath()).data.memberId == m);
+   }
+   // Group accounting candidate: independent config and strictly owner-only private records.
+   function accountingConfigShape(d,people) {
+    let p=d.policy;
+    return d.keys().hasAll(['schema','policy','participantIds','labels','treasurerId','locked'])
+      && d.keys().hasOnly(['schema','policy','participantIds','labels','treasurerId','locked'])
+      && d.schema==1 && p is map && p.keys().hasAll(['shared','fund','personalFund'])
+      && p.keys().hasOnly(['shared','fund','personalFund']) && p.shared==true && p.fund is bool && p.personalFund is bool
+      && (!p.personalFund || p.fund) && d.participantIds is list && d.participantIds.size()>=1
+      && d.participantIds.size()<=1000 && d.participantIds.size()==people
+      && d.participantIds.toSet().size()==d.participantIds.size()
+      && d.labels is map && d.labels.keys().toSet()==d.participantIds.toSet()
+      && d.locked is bool
+      && (p.fund ? (d.treasurerId=='master' || d.treasurerId in d.participantIds)
+        : (d.treasurerId=='' || d.treasurerId=='master' || d.treasurerId in d.participantIds));
+   }
+   match /accounting/settings {
+    allow get: if false;
+    allow delete: if generationActive() && (ga_legacy(tripId) && (noDeleteJob(tripId) && (master() && editableTrip(tripId) && resource.data.locked==false)));
+    // Restored settings are hidden until the new root is published.
+    allow create: if generationActive() && (ga_legacy(tripId) && (noDeleteJob(tripId) && (exists(tripPath(tripId)) ? (master() && editableTrip(tripId) && accountingConfigShape(request.resource.data,get(tripPath(tripId)).data.people) && request.resource.data.locked==false) : (restoreOpen(tripId) && accountingConfigShape(request.resource.data,get(restorePath(tripId)).data.root.people)))));
+    allow update: if generationActive() && (ga_legacy(tripId) && (noDeleteJob(tripId) && (master() && editableTrip(tripId) && resource.data.locked==false && accountingConfigShape(request.resource.data,get(tripPath(tripId)).data.people) && (request.resource.data.locked==false || request.resource.data.diff(resource.data).affectedKeys().hasOnly(['locked'])))));
+   }
+   function acClosurePath(t) { return /databases/$(database)/documents/trips/$(t)/accounting/closure; }
+   function acClosureHistoryPath(t,k) { return /databases/$(database)/documents/trips/$(t)/accountingClosureHistory/$(k); }
+   function acLedgerOpen(t) { return !exists(acClosurePath(t)) && !existsAfter(acClosurePath(t)); }
+   function acTripChange(t,old,d) {
+    let cfg=/databases/$(database)/documents/trips/$(t)/accounting/settings;
+    // Protect participant cardinality even before closure; existing legacy trips remain editable.
+    return (d.people==old.people || ((!exists(cfg) || get(cfg).data.locked==false) && (!existsAfter(cfg) || getAfter(cfg).data.locked==false)))
+      && ((!exists(acClosurePath(t)) && !existsAfter(acClosurePath(t))) || (d.people==old.people &&
+      (!existsAfter(acClosurePath(t)) || getAfter(acClosurePath(t)).data.state=='closed' || (d.status==old.status && d.get('archived',false)==old.get('archived',false)))));
+   }
+   function acConfig() { return get(/databases/$(database)/documents/trips/$(tripId)/accounting/settings).data; }
+   // Resolve verified identity once. No repeated master/group membership evaluation per write.
+   function acMemberActor() {
+    let m=get(memberPath()).data;
+    let t=get(tripPath(tripId)).data;
+    return (m.active==true && m.uid==request.auth.uid && t.groupId in assignedGroups(m)
+      && m.memberId is string && m.memberId.matches('^[a-f0-9]{48}$')) ? m.memberId : '';
+   }
+   function acActor() { return !google() ? '' : (master() ? 'master' : acMemberActor()); }
+   function acParticipant(c,m) { return idOk(m) && (m in c.participantIds || m==c.treasurerId); }
+   function acAccess(c,a) { return c.locked==true && a!='' && (a=='master' || acParticipant(c,a)); }
+   function acManager(c,a) { return a=='master' || a==c.treasurerId; }
+   function acCloseSnapshot(s,c) {
+    return s is map && s.keys().hasAll(['sourceHash','common','fundPersonal','fundBalance','participantCount','recordCount'])
+      && s.keys().hasOnly(['sourceHash','common','fundPersonal','fundBalance','participantCount','recordCount'])
+      && s.sourceHash is string && s.sourceHash.matches('^[a-f0-9]{64}$')
+      && moneyOk(s.common) && moneyOk(s.fundPersonal) && s.fundBalance==0
+      && s.participantCount==c.participantIds.size() && s.recordCount is int && s.recordCount>=0;
+   }
+   function restoredClosureShape(d,c) {
+    return c.locked==true && d.keys().hasAll(['state','token','recordedBy','startedAt','snapshot','closedAt'])
+      && d.keys().hasOnly(['state','token','recordedBy','startedAt','snapshot','closedAt'])
+      && d.state=='closed' && idOk(d.token) && acManager(c,d.recordedBy)
+      && d.startedAt is timestamp && d.closedAt is timestamp && d.startedAt<=d.closedAt
+      && acCloseSnapshot(d.snapshot,c);
+   }
+   match /accounting/closure {
+    allow get: if false;
+    function beginClose(d) {
+     let c=acConfig();let a=acActor();
+     return acAccess(c,a) && acManager(c,a) && editableTrip(tripId)
+       && d.keys().hasAll(['state','token','recordedBy','startedAt']) && d.keys().hasOnly(['state','token','recordedBy','startedAt'])
+       && d.state=='checking' && idOk(d.token) && !exists(acClosureHistoryPath(tripId,d.token)) && d.recordedBy==a && d.startedAt==request.time;
+    }
+    function finishClose(old,d) {
+     let c=acConfig();let a=acActor();
+     return acAccess(c,a) && acManager(c,a) && editableTrip(tripId)
+       && old.state=='checking' && old.recordedBy==a && d.state=='closed'
+       && d.diff(old).affectedKeys().hasOnly(['state','snapshot','closedAt'])
+       && d.closedAt==request.time && acCloseSnapshot(d.snapshot,c);
+    }
+    allow create: if generationActive() && (ga_legacy(tripId) && (noDeleteJob(tripId) && (exists(tripPath(tripId)) ? beginClose(request.resource.data) : (restoreOpen(tripId) && restoredClosureShape(request.resource.data,acConfig()) && !exists(acClosureHistoryPath(tripId,request.resource.data.token))))));
+    allow update: if generationActive() && (ga_legacy(tripId) && (noDeleteJob(tripId) && (finishClose(resource.data,request.resource.data))));
+    function reopenClosed(old) {
+     let h=acClosureHistoryPath(tripId,old.token);
+     let t=get(tripPath(tripId)).data;
+     let after=getAfter(tripPath(tripId)).data;
+     return master() && old.state=='closed' && t.get('archived',false)==false && after.get('archived',false)==false
+       && (t.status=='여행완료' ? after.status=='완료 대기중' : after.status==t.status)
+       && !exists(h) && existsAfter(h) && getAfter(h).data.closure==old;
+    }
+    allow delete: if generationActive() && (ga_legacy(tripId) && (noDeleteJob(tripId) && (resource.data.state=='checking' ? (master() || (acActor()!='' && acActor()==resource.data.recordedBy)) : reopenClosed(resource.data))));
+   }
+   match /accountingClosureHistory/{token} {
+    allow get,list: if false;
+    function reopenHistory(d) {
+     let c=get(acClosurePath(tripId)).data;
+     return master() && idOk(token) && c.state=='closed' && c.token==token
+       && !existsAfter(acClosurePath(tripId))
+       && d.keys().hasAll(['closure','reason','reopenedBy','reopenedAt']) && d.keys().hasOnly(['closure','reason','reopenedBy','reopenedAt'])
+       && d.closure==c && textOk(d.reason,160) && d.reason.matches('.*[^ ].*')
+       && d.reopenedBy=='master' && d.reopenedAt==request.time;
+    }
+    function restoreHistory(d) {
+     return restoreOpen(tripId) && idOk(token) && d.keys().hasAll(['closure','reason','reopenedBy','reopenedAt']) && d.keys().hasOnly(['closure','reason','reopenedBy','reopenedAt'])
+       && d.closure.token==token && restoredClosureShape(d.closure,acConfig()) && textOk(d.reason,160) && d.reason.matches('.*[^ ].*')
+       && d.reopenedBy=='master' && d.reopenedAt is timestamp && d.reopenedAt>=d.closure.closedAt && !exists(acClosurePath(tripId));
+    }
+    allow create: if generationActive() && (ga_legacy(tripId) && (noDeleteJob(tripId) && (exists(tripPath(tripId)) ? reopenHistory(request.resource.data) : restoreHistory(request.resource.data))));
+    // Immutable archived closure; no client update or delete.
+   }
+   function acExpenseShape(d,c,a,restoring) {
+    return d.keys().hasAll(['kind','payerId','beneficiaryId','date','amount','place','memo','recordedBy','approval','archived'])
+      && d.keys().hasOnly(['kind','payerId','beneficiaryId','date','amount','place','memo','recordedBy','approval','archived','fx'])
+      && d.recordedBy==a && d.archived==false && moneyOk(d.amount) && d.amount>0 && dateOk(d.date)
+      && textOk(d.place,160) && textOk(d.memo,1000)
+      && ((d.kind=='advance' && acParticipant(c,d.payerId) && d.beneficiaryId=='' && d.place.size()>0)
+        || (c.policy.fund && d.payerId==c.treasurerId && idOk(d.payerId)
+          && ((d.kind=='commonFund' && d.beneficiaryId=='' && d.place.size()>0)
+           || (d.kind=='personalFund' && c.policy.personalFund && acParticipant(c,d.beneficiaryId) && d.place=='' && d.memo==''))))
+      && (acManager(c,a) ? d.approval=='confirmed' : (d.kind=='advance' && d.payerId==a && acParticipant(c,a) && (restoring ? d.approval in ['pending','confirmed','rejected'] : d.approval=='pending')));
+   }
+   function acExpenseCreate(d) {
+    let c=acConfig();let a=acActor();
+    return acAccess(c,a) && editableTrip(tripId) && acLedgerOpen(tripId) && acExpenseShape(d,c,a,false) && fxNew(d) && expenseFxValid(d);
+   }
+   function acReview(old,d) {
+    let c=acConfig();let a=acActor();
+    return acAccess(c,a) && editableTrip(tripId) && acLedgerOpen(tripId) && acManager(c,a) && old.kind=='advance' && old.approval=='pending' && old.archived==false
+       && d.diff(old).affectedKeys().hasOnly(['approval']) && d.approval in ['confirmed','rejected'];
+   }
+   function acReviseFx(recordId,old,d) {
+    let c=acConfig();let a=acActor();
+    return acAccess(c,a) && editableTrip(tripId) && acLedgerOpen(tripId) && acManager(c,a) && old.approval=='confirmed' && old.archived==false
+      && !exists(/databases/$(database)/documents/trips/$(tripId)/accountingExpenseVoids/$(recordId))
+      && old.keys().hasAny(['fx']) && d.keys().hasAny(['fx'])
+      && d.diff(old).affectedKeys().hasOnly(['amount','fx']) && moneyOk(d.amount) && d.amount>0
+      && fxChange(old,d) && expenseFxValid(d);
+   }
+   function acTransferShape(d,c,a) {
+    return acManager(c,a)
+     && d.keys().hasAll(['kind','memberId','recipientId','date','amount','recordedBy','archived'])
+     && d.keys().hasOnly(['kind','memberId','recipientId','date','amount','recordedBy','archived'])
+     && acParticipant(c,d.memberId) && d.recordedBy==a && d.archived==false && dateOk(d.date) && moneyOk(d.amount) && d.amount>0
+     && ((c.policy.fund && d.kind in ['contribution','refund','reimbursement','personalRepayment'] && d.recipientId=='')
+       || (!c.policy.fund && d.kind=='direct' && acParticipant(c,d.recipientId) && d.recipientId!=d.memberId));
+   }
+   function acTransferCreate(d) { let c=acConfig();let a=acActor();return acAccess(c,a) && editableTrip(tripId) && acLedgerOpen(tripId) && acTransferShape(d,c,a); }
+   function acClassificationMeaning(c,d) {
+    return ((d.kind=='exclude' && d.payerId=='' && d.beneficiaryId=='')
+        || (d.kind=='advance' && acParticipant(c,d.payerId) && d.beneficiaryId=='')
+        || (c.policy.fund && d.payerId==c.treasurerId && idOk(d.payerId)
+          && ((d.kind=='commonFund' && d.beneficiaryId=='')
+            || (d.kind=='personalFund' && c.policy.personalFund && acParticipant(c,d.beneficiaryId)))));
+   }
+   function acClassificationCreate(sourceId,d) {
+    let c=acConfig();let a=acActor();
+    let source=get(/databases/$(database)/documents/trips/$(tripId)/expenses/$(sourceId)).data;
+    return acAccess(c,a) && editableTrip(tripId) && acLedgerOpen(tripId) && acManager(c,a)
+      && d.keys().hasAll(['sourceId','kind','payerId','beneficiaryId']) && d.keys().hasOnly(['sourceId','kind','payerId','beneficiaryId'])
+      && d.sourceId==sourceId && source.get('archived',false)==false && acClassificationMeaning(c,d);
+   }
+   function acClassificationCorrection(sourceId,old,d) {
+    let c=acConfig();let a=acActor();
+    let source=get(/databases/$(database)/documents/trips/$(tripId)/expenses/$(sourceId)).data;
+    let h=d.history;let last=h[h.size()-1];
+    return acAccess(c,a) && editableTrip(tripId) && acLedgerOpen(tripId) && acManager(c,a) && source.get('archived',false)==false
+      && d.keys().hasAll(['sourceId','kind','payerId','beneficiaryId','history']) && d.keys().hasOnly(['sourceId','kind','payerId','beneficiaryId','history'])
+      && d.sourceId==sourceId && d.sourceId==old.sourceId && acClassificationMeaning(c,d)
+      && (d.kind!=old.kind || d.payerId!=old.payerId || d.beneficiaryId!=old.beneficiaryId)
+      && h is list && h.size()<=8 && h.size()==old.get('history',[]).size()+1
+      && last.keys().hasAll(['kind','payerId','beneficiaryId','reason','recordedBy','date'])
+      && last.keys().hasOnly(['kind','payerId','beneficiaryId','reason','recordedBy','date'])
+      && last.kind==old.kind && last.payerId==old.payerId && last.beneficiaryId==old.beneficiaryId
+      && last.recordedBy==a && textOk(last.reason,160) && last.reason.size()>0 && dateOk(last.date)
+      && h==old.get('history',[]).concat([last]);
+   }
+   function acVoidCreate(sourceId,d,collectionName) {
+    let c=acConfig();let a=acActor();
+    let source=get(/databases/$(database)/documents/trips/$(tripId)/$(collectionName)/$(sourceId)).data;
+    return acAccess(c,a) && editableTrip(tripId) && acLedgerOpen(tripId) && acManager(c,a)
+      && d.keys().hasAll(['sourceId','reason','recordedBy','date']) && d.keys().hasOnly(['sourceId','reason','recordedBy','date'])
+      && d.sourceId==sourceId && d.recordedBy==a && textOk(d.reason,160) && d.reason.size()>0 && dateOk(d.date)
+      && source.archived==false && (collectionName=='accountingTransfers'||source.approval=='confirmed');
+   }
+   // New-trip restore paths are master/restore-job-only. Histories replay one prefix at a time.
+   function acRestoreExpense(d) {
+    let c=acConfig();
+    return restoreOpen(tripId) && c.locked==true && idOk(d.recordedBy) && acExpenseShape(d,c,d.recordedBy,true) && fxNew(d) && expenseFxValid(d);
+   }
+   function acRestoreFx(old,d) {
+    return restoreOpen(tripId) && old.approval=='confirmed' && old.archived==false
+      && old.keys().hasAny(['fx']) && d.keys().hasAny(['fx']) && d.diff(old).affectedKeys().hasOnly(['amount','fx'])
+      && moneyOk(d.amount) && d.amount>0 && fxChange(old,d) && expenseFxValid(d);
+   }
+   function acRestoreTransfer(d) {
+    let c=acConfig();return restoreOpen(tripId) && c.locked==true && idOk(d.recordedBy) && acTransferShape(d,c,d.recordedBy);
+   }
+   function acRestoreClassification(sourceId,d) {
+    let c=acConfig();
+    return restoreOpen(tripId) && c.locked==true && exists(/databases/$(database)/documents/trips/$(tripId)/expenses/$(sourceId))
+      && d.keys().hasAll(['sourceId','kind','payerId','beneficiaryId']) && d.keys().hasOnly(['sourceId','kind','payerId','beneficiaryId'])
+      && d.sourceId==sourceId && acClassificationMeaning(c,d);
+   }
+   function acRestoreClassificationAppend(sourceId,old,d) {
+    let c=acConfig();let h=d.history;let last=h[h.size()-1];
+    return restoreOpen(tripId) && c.locked==true && exists(/databases/$(database)/documents/trips/$(tripId)/expenses/$(sourceId))
+      && d.keys().hasAll(['sourceId','kind','payerId','beneficiaryId','history']) && d.keys().hasOnly(['sourceId','kind','payerId','beneficiaryId','history'])
+      && d.sourceId==sourceId && d.sourceId==old.sourceId && acClassificationMeaning(c,d)
+      && (d.kind!=old.kind || d.payerId!=old.payerId || d.beneficiaryId!=old.beneficiaryId)
+      && h is list && h.size()<=8 && h.size()==old.get('history',[]).size()+1
+      && last.keys().hasAll(['kind','payerId','beneficiaryId','reason','recordedBy','date'])
+      && last.keys().hasOnly(['kind','payerId','beneficiaryId','reason','recordedBy','date'])
+      && last.kind==old.kind && last.payerId==old.payerId && last.beneficiaryId==old.beneficiaryId
+      && acManager(c,last.recordedBy) && textOk(last.reason,160) && last.reason.size()>0 && dateOk(last.date)
+      && h==old.get('history',[]).concat([last]);
+   }
+   function acRestoreVoid(sourceId,d,collectionName) {
+    let c=acConfig();let source=get(/databases/$(database)/documents/trips/$(tripId)/$(collectionName)/$(sourceId)).data;
+    return restoreOpen(tripId) && c.locked==true && acManager(c,d.recordedBy)
+      && d.keys().hasAll(['sourceId','reason','recordedBy','date']) && d.keys().hasOnly(['sourceId','reason','recordedBy','date'])
+      && d.sourceId==sourceId && textOk(d.reason,160) && d.reason.size()>0 && dateOk(d.date)
+      && source.archived==false && (collectionName=='accountingTransfers'||source.approval=='confirmed');
+   }
+   match /accountingExpenseVoids/{sourceId} {
+    allow get,list: if false;
+    allow create: if generationActive() && (ga_legacy(tripId) && (noDeleteJob(tripId) && (google() && idOk(sourceId) && (exists(tripPath(tripId)) ? acVoidCreate(sourceId,request.resource.data,'accountingExpenses') : acRestoreVoid(sourceId,request.resource.data,'accountingExpenses')))));
+   }
+   match /accountingTransferVoids/{sourceId} {
+    allow get,list: if false;
+    allow create: if generationActive() && (ga_legacy(tripId) && (noDeleteJob(tripId) && (google() && idOk(sourceId) && (exists(tripPath(tripId)) ? acVoidCreate(sourceId,request.resource.data,'accountingTransfers') : acRestoreVoid(sourceId,request.resource.data,'accountingTransfers')))));
+   }
+   match /accountingClassifications/{sourceId} {
+    allow get,list: if false;
+    allow create: if generationActive() && (ga_legacy(tripId) && (noDeleteJob(tripId) && (google() && idOk(sourceId) && (exists(tripPath(tripId)) ? acClassificationCreate(sourceId,request.resource.data) : acRestoreClassification(sourceId,request.resource.data)))));
+    allow update: if generationActive() && (ga_legacy(tripId) && (noDeleteJob(tripId) && (google() && (exists(tripPath(tripId)) ? acClassificationCorrection(sourceId,resource.data,request.resource.data) : acRestoreClassificationAppend(sourceId,resource.data,request.resource.data)))));
+    // No hard deletion. Previous classification facts must remain in order.
+   }
+   match /accountingExpenses/{recordId} {
+    allow get,list: if false;
+    allow create: if generationActive() && (ga_legacy(tripId) && (noDeleteJob(tripId) && (google() && idOk(recordId) && (exists(tripPath(tripId)) ? acExpenseCreate(request.resource.data) : acRestoreExpense(request.resource.data)))));
+    allow update: if generationActive() && (ga_legacy(tripId) && (noDeleteJob(tripId) && (google() && (exists(tripPath(tripId)) ? (request.resource.data.diff(resource.data).affectedKeys().hasOnly(['approval']) ? acReview(resource.data,request.resource.data) : acReviseFx(recordId,resource.data,request.resource.data)) : acRestoreFx(resource.data,request.resource.data)))));
+   }
+   match /accountingTransfers/{recordId} {
+    allow get,list: if false;
+    allow create: if generationActive() && (ga_legacy(tripId) && (noDeleteJob(tripId) && (google() && idOk(recordId) && (exists(tripPath(tripId)) ? acTransferCreate(request.resource.data) : acRestoreTransfer(request.resource.data)))));
+   }
+   function privateExpenseShape(d) {
+    return d.keys().hasAll(['date','place','amount','memo','archived']) && d.keys().hasOnly(['date','place','amount','memo','archived','fx'])
+      && dateOk(d.date) && textOk(d.place,160) && d.place.size()>0 && moneyOk(d.amount)
+      && textOk(d.memo,1000) && d.archived is bool;
+   }
+   function privateWritable(m,i) {
+    return editableTrip(tripId) && ownsTripIdentity(tripId,m)
+      && (m!='master' || masterParticipates(tripId)) && idOk(i);
+   }
+   function privateStagePath(m,i) { return /databases/$(database)/documents/trips/$(tripId)/privateExpenseRestore/$(m)/items/$(i); }
+   function privateLivePath(m,i) { return /databases/$(database)/documents/trips/$(tripId)/privateExpenses/$(m)/items/$(i); }
+   function privateStageShape(d) {
+    return d.keys().hasAll(['hash','record']) && d.keys().hasOnly(['hash','record'])
+      && d.hash is string && d.hash.matches('^[a-f0-9]{64}$')
+      && privateExpenseShape(d.record) && d.record.keys().hasAny(['fx']) && expenseFxValid(d.record);
+   }
+   function privatePublish(m,i,d) {
+    let p=privateStagePath(m,i);
+    return exists(p) && get(p).data.record==d && !existsAfter(p);
+   }
+   match /privateExpenseRestore/{memberId}/items/{itemId} {
+    allow get,list: if false;
+    allow create: if generationActive() && (ga_legacy(tripId) && (noDeleteJob(tripId) && (privateWritable(memberId,itemId) && !exists(privateLivePath(memberId,itemId))
+      && privateStageShape(request.resource.data) && fxNew(request.resource.data.record))));
+    allow update: if generationActive() && (ga_legacy(tripId) && (noDeleteJob(tripId) && (privateWritable(memberId,itemId) && !exists(privateLivePath(memberId,itemId))
+      && privateStageShape(request.resource.data) && request.resource.data.hash==resource.data.hash
+      && request.resource.data.record.diff(resource.data.record).affectedKeys().hasOnly(['amount','fx'])
+      && fxChange(resource.data.record,request.resource.data.record))));
+    allow delete: if generationActive() && (ga_legacy(tripId) && (noDeleteJob(tripId) && (privateWritable(memberId,itemId) && !exists(privateLivePath(memberId,itemId))
+      && existsAfter(privateLivePath(memberId,itemId)) && getAfter(privateLivePath(memberId,itemId)).data==resource.data.record)));
+   }
+   match /privateExpenses/{memberId}/items/{itemId} {
+    allow get,list: if false;
+    function canWritePrivate() { return privateWritable(memberId,itemId) && privateExpenseShape(request.resource.data); }
+    allow create: if generationActive() && (ga_legacy(tripId) && (noDeleteJob(tripId) && (canWritePrivate() && (fxNew(request.resource.data) ? expenseFxValid(request.resource.data) : privatePublish(memberId,itemId,request.resource.data)))));
+    allow update: if generationActive() && (ga_legacy(tripId) && (noDeleteJob(tripId) && (canWritePrivate() && expenseFxUpdate(resource.data,request.resource.data))));
+   }
+   function noticeShape(d) {
+    return d.keys().hasAll(['title','body','date']) && d.keys().hasOnly(['title','body','date'])
+      && textOk(d.title,30) && d.title.size()>0 && textOk(d.body,300) && dateOk(d.date);
+   }
+   function checkShape(d) {
+    return d.keys().hasAll(['title','category','assignee','done']) && d.keys().hasOnly(['title','category','assignee','done','major','price','memo','ledgerExpenseId'])
+      && textOk(d.title,120) && d.title.size()>0 && textOk(d.category,80)
+      && (d.assignee == '' || idOk(d.assignee)) && d.done is bool
+      && d.get('major','') in ['','prep','food','buy','etc']
+      && moneyOk(d.get('price',0)) && textOk(d.get('memo',''),300)
+      && (d.get('ledgerExpenseId','')=='' || idOk(d.ledgerExpenseId));
+   }
+   function carShape(d) {
+    return d.keys().hasAll(['name','capacity','driver','riders']) && d.keys().hasOnly(['name','capacity','driver','riders','driverId','riderIds'])
+      && textOk(d.name,80) && d.name.size()>0 && d.capacity is int && d.capacity>=1 && d.capacity<=20
+      && textOk(d.driver,80) && d.riders is list && d.riders.size() <= d.capacity - 1
+      && ((!d.keys().hasAny(['driverId','riderIds'])) ||
+          (d.keys().hasAll(['driverId','riderIds']) && (d.driverId=='' || d.driverId=='master' || (d.driverId is string && d.driverId.matches('^[a-f0-9]{48}$')))
+           && d.riderIds is list && d.riderIds.size()==d.riders.size()
+           && d.riderIds.toSet().size()==d.riderIds.size() && !(d.driverId in d.riderIds)));
+   }
+   function guideNoteShape(d) {
+    return d.keys().hasAll(['memo','photos','rev']) && d.keys().hasOnly(['memo','photos','rev','published','checked']) && d.get('published',false) is bool && d.get('checked',false) is bool
+      && textOk(d.memo,2000) && d.rev is int && d.rev>=1 && d.rev<=2147483647
+      && d.photos is list && d.photos.size()<=3
+      && (d.photos.size()<1 || (d.photos[0].keys().hasOnly(['image','width','height']) && photoShape(d.photos[0])))
+      && (d.photos.size()<2 || (d.photos[1].keys().hasOnly(['image','width','height']) && photoShape(d.photos[1])))
+      && (d.photos.size()<3 || (d.photos[2].keys().hasOnly(['image','width','height']) && photoShape(d.photos[2])));
+   }
+   match /guideNotes/{noteId} {
+    allow get,list: if false;
+    allow create: if generationActive() && (ga_legacy(tripId) && (noDeleteJob(tripId) && ((master() || (tripRepresentative(tripId) && request.resource.data.get('published',false)==true)) && noteId.matches('^(preOverseas-(documents|flight|insurance|sim|exchange|transport|luggage|other)|leaveOverseas-(transport|valet|flight|luggage|other)|krDeparture-(dutyfree|lounge|sim|valet|exchange|flight|transport|other)|foreignArrival-(immigration|sim|exchange|transport|hotel|other)|overseasStay-(transport|food|shopping|hotel|safety|exchange|other)|foreignDeparture-(flight|dutyfree|taxrefund|transport|luggage|exchange|other)|krArrival-(customs|valet|transport|luggage|other)|airportUnknown-(flight|transport|lounge|luggage|other)|preDomestic-(hotel|transport|luggage|other)|leaveDomestic-(transport|luggage|home|other)|road-(transport|rest|fuel|other)|checkin-(hotel|parking|meal|other)|checkout-(hotel|parking|payment|luggage|other)|domesticStay-(transport|food|shopping|hotel|other)|returnHome-(transport|payment|home|luggage|other))$') && guideNoteShape(request.resource.data)
+      && ((editableTrip(tripId) && request.resource.data.rev==1) || restoreOpen(tripId)))));
+    allow update: if generationActive() && (ga_legacy(tripId) && (noDeleteJob(tripId) && ((master() || (tripRepresentative(tripId) && request.resource.data.get('published',false)==true)) && editableTrip(tripId) && (!resource.data.get('published',false) || request.resource.data.get('published',false)) && noteId.matches('^(preOverseas-(documents|flight|insurance|sim|exchange|transport|luggage|other)|leaveOverseas-(transport|valet|flight|luggage|other)|krDeparture-(dutyfree|lounge|sim|valet|exchange|flight|transport|other)|foreignArrival-(immigration|sim|exchange|transport|hotel|other)|overseasStay-(transport|food|shopping|hotel|safety|exchange|other)|foreignDeparture-(flight|dutyfree|taxrefund|transport|luggage|exchange|other)|krArrival-(customs|valet|transport|luggage|other)|airportUnknown-(flight|transport|lounge|luggage|other)|preDomestic-(hotel|transport|luggage|other)|leaveDomestic-(transport|luggage|home|other)|road-(transport|rest|fuel|other)|checkin-(hotel|parking|meal|other)|checkout-(hotel|parking|payment|luggage|other)|domesticStay-(transport|food|shopping|hotel|other)|returnHome-(transport|payment|home|luggage|other))$') && guideNoteShape(request.resource.data) && request.resource.data.rev==resource.data.rev+1)));
+   }
+   match /notices/{noticeId} {
+    allow get,list: if false;
+    // Five fixed slots keep the maximum at five even with concurrent writes.
+    allow create: if generationActive() && (ga_legacy(tripId) && (noDeleteJob(tripId) && (master() && (editableTrip(tripId) || newEditableTrip(tripId) || restoreOpen(tripId)) && noticeId in ['1','2','3','4','5'] && noticeShape(request.resource.data))));
+    allow update: if generationActive() && (ga_legacy(tripId) && (noDeleteJob(tripId) && (master() && editableTrip(tripId) && noticeId in ['1','2','3','4','5'] && noticeShape(request.resource.data))));
+    allow delete: if generationActive() && (ga_legacy(tripId) && (noDeleteJob(tripId) && (master() && editableTrip(tripId))));
+   }
+   function checkLedgerLink(d) {
+    return d.get('ledgerExpenseId','')=='' || existsAfter(/databases/$(database)/documents/trips/$(tripId)/expenses/$(d.ledgerExpenseId));
+   }
+   function checkLedgerUpdate(old,d) {
+    return old.get('ledgerExpenseId','')=='' ? checkLedgerLink(d) : d.get('ledgerExpenseId','')==old.ledgerExpenseId;
+   }
+   // Keep historical assignments and restore intact; reject new participation assignments.
+   function masterParticipatesAfter(t) {
+    let tr=getAfter(tripPath(t)).data;
+    return get(/databases/$(database)/documents/groups/$(tr.groupId)).data.get('masterParticipates',false)==true;
+   }
+   function masterCheckCreate(d) { return d.assignee!='master' || restoreOpen(tripId) || masterParticipatesAfter(tripId); }
+   function masterCheckUpdate(old,d) { return d.assignee!='master' || old.assignee=='master' || masterParticipates(tripId); }
+   function masterCarCreate(d) { return (d.get('driverId','')!='master' && !('master' in d.get('riderIds',[]))) || restoreOpen(tripId) || masterParticipatesAfter(tripId); }
+   function masterCarUpdate(old,d) {
+    return ((d.get('driverId','')!='master' || old.get('driverId','')=='master') &&
+       (!('master' in d.get('riderIds',[])) || 'master' in old.get('riderIds',[]))) || masterParticipates(tripId);
+   }
+   match /checklists/{itemId} {
+    allow get,list: if false;
+    allow create: if generationActive() && (ga_legacy(tripId) && (noDeleteJob(tripId) && (master() && (editableTrip(tripId) || newEditableTrip(tripId) || restoreOpen(tripId)) && idOk(itemId) && checkShape(request.resource.data) && checkLedgerLink(request.resource.data) && masterCheckCreate(request.resource.data))));
+    allow update: if generationActive() && (ga_legacy(tripId) && (noDeleteJob(tripId) && (checkShape(request.resource.data) && (
+      (master() && editableTrip(tripId) && checkLedgerUpdate(resource.data,request.resource.data) && masterCheckUpdate(resource.data,request.resource.data)) ||
+      (editableTrip(tripId) && tripAccess(tripId) && ownsTripIdentity(tripId,resource.data.assignee) && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['done']))))));
+    allow delete: if generationActive() && (ga_legacy(tripId) && (noDeleteJob(tripId) && (master() && editableTrip(tripId) && resource.data.get('ledgerExpenseId','')=='')));
+   }
+   match /personalChecks/{memberId}/items/{itemId} {
+    allow create: if generationActive() && (ga_legacy(tripId) && (noDeleteJob(tripId) && (restoreOpen(tripId) && memberId=='master' && idOk(itemId) && checkShape(request.resource.data) && request.resource.data.assignee=='master' && request.resource.data.get('ledgerExpenseId','')=='')));
+    allow get,list: if false;
+    allow create,update: if generationActive() && (ga_legacy(tripId) && (noDeleteJob(tripId) && (editableTrip(tripId) && tripAccess(tripId) && ownsTripIdentity(tripId,memberId) && (memberId!='master' || masterParticipates(tripId)) && idOk(itemId)
+      && checkShape(request.resource.data) && request.resource.data.assignee == memberId && request.resource.data.get('ledgerExpenseId','')=='')));
+    allow delete: if generationActive() && (ga_legacy(tripId) && (noDeleteJob(tripId) && (editableTrip(tripId) && tripAccess(tripId) && ownsTripIdentity(tripId,memberId) && (memberId!='master' || masterParticipates(tripId)))));
+   }
+   match /cars/{carId} {
+    allow get,list: if false;
+    allow create: if generationActive() && (ga_legacy(tripId) && (noDeleteJob(tripId) && (master() && (editableTrip(tripId) || newEditableTrip(tripId) || restoreOpen(tripId)) && idOk(carId) && carShape(request.resource.data) && masterCarCreate(request.resource.data))));
+    allow update: if generationActive() && (ga_legacy(tripId) && (noDeleteJob(tripId) && (master() && editableTrip(tripId) && idOk(carId) && carShape(request.resource.data) && masterCarUpdate(resource.data,request.resource.data))));
+    allow delete: if generationActive() && (ga_legacy(tripId) && (noDeleteJob(tripId) && (master() && editableTrip(tripId))));
+   }
+   function menuPath(s) { return /databases/$(database)/documents/trips/$(tripId)/menus/$(s); }
+   function itemPath(s,i) { return /databases/$(database)/documents/trips/$(tripId)/menus/$(s)/items/$(i); }
+   function foodSchedule(s) {
+    return editableTrip(tripId) && exists(schedulePath(tripId,s)) && get(schedulePath(tripId,s)).data.get('archived',false)==false && get(schedulePath(tripId,s)).data.budgetCategory in ['식당','카페/간식'];
+   }
+   function menuOpen(s) {
+    let t = get(tripPath(tripId)).data;
+    let schedule = get(schedulePath(tripId,s)).data;
+    let menu = get(menuPath(s)).data;
+    return t.get('archived',false)==false && t.status!='여행완료' && schedule.get('archived',false)==false && menu.open == true;
+   }
+   function memberOrderIdentity(m,name) {
+    let identity = get(memberPath()).data;
+    let trip = get(tripPath(tripId)).data;
+    return identity.active == true && identity.uid == request.auth.uid
+      && trip.groupId in assignedGroups(identity) && identity.memberId == m && identity.name == name;
+   }
+   function orderIdentity(m,name) {
+    return google() && ((m == 'master' && name == '마스터' && master() && masterParticipates(tripId))
+      || (m != 'master' && memberOrderIdentity(m,name))
+      // V38: explicit trusted-master proxy entry. Stable member IDs only; application verifies active trip group.
+      || (master() && m.matches('^[a-f0-9]{48}$') && textOk(name,80) && name.size()>0));
+   }
+   function menuItemShape(d) {
+    return d.keys().hasAll(['name','price','enabled']) && d.keys().hasOnly(['name','price','enabled'])
+      && textOk(d.name,100) && d.name.size()>0 && moneyOk(d.price) && d.enabled is bool;
+   }
+   function historyShape(d) { return d.keys().hasAll(['name','sourceActive','acceptedAt']) && d.keys().hasOnly(['name','sourceActive','acceptedAt']) && textOk(d.name,80) && d.name.size()>0 && d.sourceActive is bool && (d.acceptedAt==null || d.acceptedAt is timestamp); }
+   function historyOrderShape(d) { return d.keys().hasAll(['qty','name']) && d.keys().hasOnly(['qty','name']) && d.qty is int && d.qty>=0 && d.qty<=99 && textOk(d.name,80) && d.name.size()>0; }
+   match /guestHistory/{participant} { allow get,list: if false; allow create: if generationActive() && (ga_legacy(tripId) && (noDeleteJob(tripId) && (restoreOpen(tripId) && participant.matches('^[a-f0-9]{48}$') && historyShape(request.resource.data)))); }
+   match /menus/{scheduleId} {
+    allow get,list: if false;
+    allow create: if generationActive() && (ga_legacy(tripId) && (noDeleteJob(tripId) && (restoreOpen(tripId) && idOk(scheduleId) && exists(schedulePath(tripId,scheduleId)) && request.resource.data.keys().hasOnly(['open']) && request.resource.data.open is bool)));
+    allow create,update: if generationActive() && (ga_legacy(tripId) && (noDeleteJob(tripId) && (master() && idOk(scheduleId) && foodSchedule(scheduleId)
+      && request.resource.data.keys().hasOnly(['open']) && request.resource.data.open is bool)));
+    match /items/{itemId} {
+     allow get,list: if false;
+     allow create: if generationActive() && (ga_legacy(tripId) && (noDeleteJob(tripId) && (restoreOpen(tripId) && idOk(itemId) && exists(menuPath(scheduleId)) && menuItemShape(request.resource.data))));
+     allow create: if generationActive() && (ga_legacy(tripId) && (noDeleteJob(tripId) && (master() && idOk(itemId) && menuOpen(scheduleId) && foodSchedule(scheduleId) && menuItemShape(request.resource.data))));
+     allow update: if generationActive() && (ga_legacy(tripId) && (noDeleteJob(tripId) && (master() && menuOpen(scheduleId) && menuItemShape(request.resource.data)
+       && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['enabled']))));
+     match /guestOrders/{participant} {
+      allow get,list: if false;
+      allow create: if generationActive() && (ga_legacy(tripId) && (noDeleteJob(tripId) && (restoreOpen(tripId) && participant.matches('^[a-f0-9]{48}$') && exists(itemPath(scheduleId,itemId)) && exists(/databases/$(database)/documents/trips/$(tripId)/guestHistory/$(participant)) && historyOrderShape(request.resource.data) && request.resource.data.name==get(/databases/$(database)/documents/trips/$(tripId)/guestHistory/$(participant)).data.name)));
+     }
+     match /orders/{memberId} {
+      allow create: if generationActive() && (ga_legacy(tripId) && (noDeleteJob(tripId) && (restoreOpen(tripId) && (memberId=='master' || memberId.matches('^[a-f0-9]{48}$')) && exists(itemPath(scheduleId,itemId)) && historyOrderShape(request.resource.data))));
+      allow get,list: if false;
+      allow create,update: if generationActive() && (ga_legacy(tripId) && (noDeleteJob(tripId) && (request.resource.data.keys().hasAll(['qty','name']) && request.resource.data.keys().hasOnly(['qty','name'])
+       && request.resource.data.qty is int && request.resource.data.qty >= 0 && request.resource.data.qty <= 99
+       && orderIdentity(memberId,request.resource.data.name) && menuOpen(scheduleId)
+       && get(itemPath(scheduleId,itemId)).data.enabled == true)));
+     }
+    }
+   }
+   function restoredPhotoShape(d) { return photoShape(d) || (d.keys().hasAll(['image','width','height','savedAt']) && d.keys().hasOnly(['image','width','height','savedAt']) && d.savedAt is timestamp && photoShape({'image':d.image,'width':d.width,'height':d.height})); }
+   function photoShape(d) {
+    return d.keys().hasAll(['image','width','height']) && d.keys().hasOnly(['image','width','height','savedAt']) && (!d.keys().hasAny(['savedAt']) || d.savedAt==request.time)
+     && d.image is string && d.image.size() <= 140000
+     && d.image.matches('^data:image/(webp|jpeg);base64,[A-Za-z0-9+/=]+$')
+     && d.width is int && d.width >= 1 && d.width <= 1600
+     && d.height is int && d.height >= 1 && d.height <= 1600;
+   }
+   function expensePath(e) { return /databases/$(database)/documents/trips/$(tripId)/expenses/$(e); }
+   function receiptAccess(e) {
+    return exists(expensePath(e)) && (master() || (tripAccess(tripId) && ownsTripIdentity(tripId,get(expensePath(e)).data.authorMemberId)));
+   }
+   function receiptWrite(e) {
+    let expense = get(expensePath(e)).data;
+    return expense.get('archived',false)==false
+      && ((master() && editableTrip(tripId)) || ownAllowedExpense(tripId,expense));
+   }
+   // Immutable master-only operation receipts. Rules enforce revision pairing, not client-side itinerary math.
+   match /covers/{slot} {
+    allow get,list: if false;
+    allow create: if generationActive() && (ga_legacy(tripId) && (noDeleteJob(tripId) && (slot=='primary' && restoreOpen(tripId) && restoredPhotoShape(request.resource.data) && request.resource.data.width<=800 && request.resource.data.height<=800)));
+    allow create,update: if generationActive() && (ga_legacy(tripId) && (noDeleteJob(tripId) && (slot=='primary' && master() && editableTrip(tripId) && photoShape(request.resource.data) && request.resource.data.width<=800 && request.resource.data.height<=800)));
+    allow delete: if generationActive() && (ga_legacy(tripId) && (noDeleteJob(tripId) && (slot=='primary' && master() && editableTrip(tripId))));
+   }
+   match /itineraryChanges/{operationId} {
+    allow get,list: if false;
+    // Restored receipts are historical evidence only, never active undo/replay operations.
+    allow create: if generationActive() && (ga_legacy(tripId) && (noDeleteJob(tripId) && (restoreOpen(tripId) && idOk(operationId) && request.resource.data.keys().hasAll(['kind','day','fromRevision','toRevision','requestJson','planJson','originalId','restoredFrom']) && request.resource.data.keys().hasOnly(['kind','day','fromRevision','toRevision','requestJson','planJson','originalId','restoredFrom']) && idOk(request.resource.data.restoredFrom) && request.resource.data.kind in ['apply','undo'] && request.resource.data.day is int && request.resource.data.day>=1 && request.resource.data.day<=366 && request.resource.data.fromRevision is int && request.resource.data.fromRevision>=0 && request.resource.data.toRevision==request.resource.data.fromRevision+1 && textOk(request.resource.data.requestJson,400000) && textOk(request.resource.data.planJson,400000) && (request.resource.data.kind=='apply'?request.resource.data.originalId=='':idOk(request.resource.data.originalId)))));
+    allow create: if generationActive() && (ga_legacy(tripId) && (noDeleteJob(tripId) && (master() && idOk(operationId) && scheduleWriteGuard(tripId)
+     && request.resource.data.keys().hasAll(['kind','day','fromRevision','toRevision','requestJson','planJson','originalId'])
+     && request.resource.data.keys().hasOnly(['kind','day','fromRevision','toRevision','requestJson','planJson','originalId'])
+     && request.resource.data.day is int && request.resource.data.day>=1 && request.resource.data.day<=366
+     && request.resource.data.fromRevision is int && request.resource.data.fromRevision==get(tripPath(tripId)).data.scheduleRevision
+     && request.resource.data.toRevision is int && request.resource.data.toRevision==getAfter(tripPath(tripId)).data.scheduleRevision
+     && request.resource.data.toRevision==request.resource.data.fromRevision+1
+     && textOk(request.resource.data.requestJson,400000) && textOk(request.resource.data.planJson,400000)
+     && ((request.resource.data.kind=='apply' && request.resource.data.originalId=='') || (request.resource.data.kind=='undo' && idOk(request.resource.data.originalId) && request.resource.data.originalId!=operationId
+       && get(/databases/$(database)/documents/trips/$(tripId)/itineraryChanges/$(request.resource.data.originalId)).data.kind=='apply'
+       && !get(/databases/$(database)/documents/trips/$(tripId)/itineraryChanges/$(request.resource.data.originalId)).data.keys().hasAny(['restoredFrom'])
+       && get(/databases/$(database)/documents/trips/$(tripId)/itineraryChanges/$(request.resource.data.originalId)).data.toRevision==request.resource.data.fromRevision)))));
+   }
+   function routeParent(t) {
+    return existsAfter(tripPath(t)) ? getAfter(tripPath(t)).data : get(restorePath(t)).data.root;
+   }
+   function routeEdit(t) {
+    return exists(tripPath(t)) ?
+     (editableTrip(t) && getAfter(tripPath(t)).data.route.revision==get(tripPath(t)).data.get('route',{}).get('revision',0)+1) :
+     (newEditableTrip(t) || restoreOpen(t));
+   }
+   function destShape(t,k,d) {
+    let p=routeParent(t);
+    return idOk(k) && k in p.route.destinations
+     && d.keys().hasOnly(['countryCode','region','city','zone','currency','archived'])
+     && d.countryCode is string && d.countryCode.matches('^(AD|AE|AF|AG|AI|AL|AM|AO|AQ|AR|AS|AT|AU|AW|AX|AZ|BA|BB|BD|BE|BF|BG|BH|BI|BJ|BL|BM|BN|BO|BQ|BR|BS|BT|BV|BW|BY|BZ|CA|CC|CD|CF|CG|CH|CI|CK|CL|CM|CN|CO|CR|CU|CV|CW|CX|CY|CZ|DE|DJ|DK|DM|DO|DZ|EC|EE|EG|EH|ER|ES|ET|FI|FJ|FK|FM|FO|FR|GA|GB|GD|GE|GF|GG|GH|GI|GL|GM|GN|GP|GQ|GR|GS|GT|GU|GW|GY|HK|HM|HN|HR|HT|HU|ID|IE|IL|IM|IN|IO|IQ|IR|IS|IT|JE|JM|JO|JP|KE|KG|KH|KI|KM|KN|KP|KR|KW|KY|KZ|LA|LB|LC|LI|LK|LR|LS|LT|LU|LV|LY|MA|MC|MD|ME|MF|MG|MH|MK|ML|MM|MN|MO|MP|MQ|MR|MS|MT|MU|MV|MW|MX|MY|MZ|NA|NC|NE|NF|NG|NI|NL|NO|NP|NR|NU|NZ|OM|PA|PE|PF|PG|PH|PK|PL|PM|PN|PR|PS|PT|PW|PY|QA|RE|RO|RS|RU|RW|SA|SB|SC|SD|SE|SG|SH|SI|SJ|SK|SL|SM|SN|SO|SR|SS|ST|SV|SX|SY|SZ|TC|TD|TF|TG|TH|TJ|TK|TL|TM|TN|TO|TR|TT|TV|TW|TZ|UA|UG|UM|US|UY|UZ|VA|VC|VE|VG|VI|VN|VU|WF|WS|YE|YT|ZA|ZM|ZW)$') && (p.scope=='overseas'||d.countryCode=='KR')
+     && textOk(d.region,160) && textOk(d.city,160) && d.archived is bool
+     && (d.zone==null || (textOk(d.zone,80) && d.zone.matches('^(UTC|[A-Za-z_]+/[A-Za-z0-9_+/-]+)$')))
+     && (d.currency==null || (d.currency is string && d.currency in ['KRW','JPY','USD','EUR','CNY','TWD','HKD','MOP','THB','VND','PHP','SGD','MYR','IDR','GBP','AUD','NZD','CAD','CHF','INR','AED','SAR','TRY','MXN','BRL','CZK','HUF','PLN','SEK','NOK','DKK','ZAR']));
+   }
+   function visitShape(t,k,d) {
+    let p=routeParent(t);
+    return idOk(k) && k in p.route.visits && d.keys().hasOnly(['destinationId','start','end','state','archived','segmentType','dateLocked'])
+     && d.archived is bool && idOk(d.destinationId) && d.destinationId in p.route.destinations
+     && (d.archived ? existsAfter(destPath(t,d.destinationId)) : getAfter(destPath(t,d.destinationId)).data.archived==false)
+     && d.state in ['confirmed','planned','undecided']
+     && (!d.keys().hasAny(['segmentType']) || d.segmentType in ['stay','move','mixed'])
+     && (!d.keys().hasAny(['dateLocked']) || d.dateLocked is bool)
+     && (!(d.get('dateLocked',d.state=='confirmed')) || (d.start!=null && d.end!=null))
+     && (d.start==null||(dateOk(d.start)&&d.start>=p.start&&d.start<=p.end))
+     && (d.end==null||(dateOk(d.end)&&d.end>=p.start&&d.end<=p.end))
+     && (d.start==null || d.end==null || d.start<=d.end);
+   }
+   match /destinations/{key} {
+    allow get,list: if liveTrip(tripId) && tripAccess(tripId) && freshEpoch(get(tripPath(tripId)).data);
+    allow create: if generationActive() && ((freshPair(tripId) || freshRouteEdit(tripId)) && (noDeleteJob(tripId) && (master() && routeEdit(tripId) && destShape(tripId,key,request.resource.data))));
+    allow update: if generationActive() && (freshRouteEdit(tripId) && (noDeleteJob(tripId) && (master() && exists(tripPath(tripId)) && routeEdit(tripId)
+     && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['archived','zone','currency'])
+     && destShape(tripId,key,request.resource.data))));
+   }
+   match /visits/{key} {
+    allow get,list: if liveTrip(tripId) && tripAccess(tripId) && freshEpoch(get(tripPath(tripId)).data);
+    allow create: if generationActive() && ((freshPair(tripId) || freshRouteEdit(tripId)) && (noDeleteJob(tripId) && (master() && routeEdit(tripId) && visitShape(tripId,key,request.resource.data))));
+    allow update: if generationActive() && (freshRouteEdit(tripId) && (noDeleteJob(tripId) && (master() && exists(tripPath(tripId)) && routeEdit(tripId)
+     && request.resource.data.destinationId==resource.data.destinationId
+     && (!resource.data.keys().hasAny(['segmentType']) || request.resource.data.keys().hasAny(['segmentType']))
+     && (!resource.data.keys().hasAny(['dateLocked']) || request.resource.data.keys().hasAny(['dateLocked']))
+     && (!(resource.data.keys().hasAny(['segmentType','dateLocked']) || request.resource.data.keys().hasAny(['segmentType','dateLocked'])) || request.resource.data.state==resource.data.state)
+     && (resource.data.get('dateLocked',false)==false || (request.resource.data.start==resource.data.start && request.resource.data.end==resource.data.end))
+     && visitShape(tripId,key,request.resource.data))));
+   }
+   function waypointPath(t,k) { return /databases/$(database)/documents/trips/$(t)/segmentWaypoints/$(k); }
+   function waypointShape(t,k,d) {
+    let p=routeParent(t);
+    let v=getAfter(visitPath(t,d.segmentId)).data;
+    return idOk(k) && k in p.route.get('waypoints',[]) && d.keys().hasOnly(['segmentId','name','kind','address','lat','lng','date','time','durationMinutes','scheduleId','archived'])
+     && idOk(d.segmentId) && d.segmentId in p.route.visits && d.archived is bool && (d.archived || !v.archived)
+     && textOk(d.name,160) && d.name.size()>0 && d.kind in ['pass','visit'] && textOk(d.address,300)
+     && ((d.lat==null && d.lng==null) || (d.lat is number && d.lng is number && d.lat>=-90 && d.lat<=90 && d.lng>=-180 && d.lng<=180))
+     && (d.date==null || (dateOk(d.date) && d.date>=p.start && d.date<=p.end && (d.archived || ((v.start==null || d.date>=v.start) && (v.end==null || d.date<=v.end)))))
+     && (d.time==null || (d.date!=null && summaryTime(d.time)))
+     && (d.durationMinutes==null || (d.durationMinutes is int && d.durationMinutes>=0 && d.durationMinutes<=1440))
+     && (d.scheduleId==null || (idOk(d.scheduleId) && existsAfter(schedulePath(t,d.scheduleId))));
+   }
+   match /segmentWaypoints/{key} {
+    allow get,list: if false;
+    allow create: if generationActive() && (ga_legacy(tripId) && (noDeleteJob(tripId) && (master() && routeEdit(tripId) && waypointShape(tripId,key,request.resource.data))));
+    allow update: if generationActive() && (ga_legacy(tripId) && (noDeleteJob(tripId) && (master() && exists(tripPath(tripId)) && routeEdit(tripId) && request.resource.data.segmentId==resource.data.segmentId && waypointShape(tripId,key,request.resource.data))));
+   }
+   match /segmentWaypointNotes/{key} {
+    allow get,list: if false;
+    allow create,update: if generationActive() && (ga_legacy(tripId) && (noDeleteJob(tripId) && (master() && routeEdit(tripId) && key in routeParent(tripId).route.get('waypoints',[]) && existsAfter(waypointPath(tripId,key))
+     && request.resource.data.keys().hasOnly(['memo']) && textOk(request.resource.data.memo,2000))));
+   }
+   // Private master-owned planning data. Never exposed by tripAccess or guest sharing.
+   function serviceShape(t,k,d) {
+    let p=routeParent(t);
+    return idOk(k) && k in p.route.get('services',[])
+     && d.keys().hasOnly(['segmentId','kind','archived','payload'])
+     && idOk(d.segmentId) && d.segmentId in p.route.visits
+     && d.kind in ['transport','stay','reservation'] && d.archived is bool
+     && d.payload is string && d.payload.size()<=24000
+     && (!p.route.keys().hasAny(['serviceSummaries']) || ((k in p.route.serviceSummaries)==(!d.archived && d.kind!='reservation')))
+     && (!(k in p.route.get('bookingSummaries',[])) || (!d.archived && d.kind in ['stay','reservation']));
+   }
+   match /segmentServices/{key} {
+    allow get,list: if false;
+    allow create: if generationActive() && (ga_legacy(tripId) && (noDeleteJob(tripId) && (master() && routeEdit(tripId) && serviceShape(tripId,key,request.resource.data))));
+    allow update: if generationActive() && (ga_legacy(tripId) && (noDeleteJob(tripId) && (master() && exists(tripPath(tripId)) && routeEdit(tripId)
+     && request.resource.data.segmentId==resource.data.segmentId && request.resource.data.kind==resource.data.kind
+     && serviceShape(tripId,key,request.resource.data))));
+   }
+   function servicePath(t,k) { return /databases/$(database)/documents/trips/$(t)/segmentServices/$(k); }
+   // Master-only reference; document ID equals the existing expense ID. No second amount.
+   match /segmentExpenseLinks/{expenseId} {
+    function refValid(d) {
+     return idOk(expenseId) && d.keys().hasOnly(['serviceId','segmentId']) && idOk(d.serviceId) && idOk(d.segmentId)
+      && getAfter(servicePath(tripId,d.serviceId)).data.segmentId==d.segmentId
+      && existsAfter(/databases/$(database)/documents/trips/$(tripId)/expenses/$(expenseId));
+    }
+    allow get,list: if false;
+    allow create: if generationActive() && (ga_legacy(tripId) && (noDeleteJob(tripId) && (master() && refValid(request.resource.data)
+     && (restoreOpen(tripId) || (editableTrip(tripId) && acLedgerOpen(tripId)
+      && get(tripPath(tripId)).data.route.keys().hasAny(['bookingSummaries']) && request.resource.data.serviceId in get(tripPath(tripId)).data.route.services
+      && getAfter(servicePath(tripId,request.resource.data.serviceId)).data.archived==false
+      && getAfter(/databases/$(database)/documents/trips/$(tripId)/expenses/$(expenseId)).data.get('archived',false)==false
+      && getAfter(/databases/$(database)/documents/trips/$(tripId)/expenses/$(expenseId)).data.get('visitId',null) in [null,request.resource.data.segmentId])))));
+    allow delete: if generationActive() && (ga_legacy(tripId) && (noDeleteJob(tripId) && (master() && editableTrip(tripId) && acLedgerOpen(tripId))));
+   }
+   function summaryEndpoint(e,p) {
+    return e is map && e.keys().hasOnly(['destinationId','date','time'])
+     && (e.destinationId==null || (idOk(e.destinationId) && e.destinationId in p.route.destinations))
+     && (e.date==null || (dateOk(e.date) && e.date>=p.start && e.date<=p.end))
+     && (e.time==null || (e.time is string && e.time.matches('^([01][0-9]|2[0-3]):[0-5][0-9]$')));
+   }
+   function summaryTime(v) { return v==null || (v is string && v.matches('^([01][0-9]|2[0-3]):[0-5][0-9]$')); }
+   function summaryShape(t,k,d) {
+    let p=routeParent(t);
+    let source=getAfter(servicePath(t,k)).data;
+    return idOk(k) && k in p.route.get('serviceSummaries',[]) && d.segmentId in p.route.visits
+     && source.archived==false && source.segmentId==d.segmentId && source.kind==d.kind
+     && ((d.kind=='transport' && d.keys().hasOnly(['segmentId','kind','type','departure','arrival'])
+      && d.type in ['car','air','train','bus','ship','walk','camper','other'] && summaryEndpoint(d.departure,p) && summaryEndpoint(d.arrival,p))
+     || (d.kind=='stay' && d.keys().hasOnly(['segmentId','kind','type','name','checkin','checkout','checkinTime','checkoutTime'])
+      && d.type in ['hotel','rental','transport','other'] && textOk(d.name,200)
+      && dateOk(d.checkin) && dateOk(d.checkout) && d.checkin>=p.start && d.checkout<=p.end && d.checkin<=d.checkout
+      && summaryTime(d.checkinTime) && summaryTime(d.checkoutTime)));
+   }
+   match /segmentServiceSummaries/{key} {
+    allow get,list: if false;
+    allow create,update: if generationActive() && (ga_legacy(tripId) && (noDeleteJob(tripId) && (master() && routeEdit(tripId) && summaryShape(tripId,key,request.resource.data))));
+    allow delete: if generationActive() && (ga_legacy(tripId) && (noDeleteJob(tripId) && (master() && exists(tripPath(tripId)) && routeEdit(tripId)
+     && !(key in routeParent(tripId).route.get('serviceSummaries',[]))
+     && getAfter(servicePath(tripId,key)).data.archived==true)));
+   }
+   // Online-only member booking projection. Private source payload remains master-only.
+   function bookingSummaryShape(t,k,d) {
+    let p=routeParent(t);
+    let source=getAfter(servicePath(t,k)).data;
+    return idOk(k) && k in p.route.get('bookingSummaries',[]) && d.segmentId in p.route.visits
+     && source.archived==false && source.segmentId==d.segmentId && source.kind==d.kind
+     && d.keys().hasOnly(['segmentId','kind','type','reference','amount','currency'])
+     && ((d.kind=='reservation' && d.type in ['transport','stay','rental','attraction','restaurant','other'])
+      || (d.kind=='stay' && d.type in ['hotel','rental','transport','other'] && d.reference==''))
+     && textOk(d.reference,200) && (d.reference!='' || d.amount!=null)
+     && ((d.amount==null && d.currency==null) || ((d.amount is int || d.amount is float) && d.amount>=0 && d.amount-d.amount==0
+      && d.currency in ['KRW','JPY','USD','EUR','CNY','TWD','HKD','MOP','THB','VND','PHP','SGD','MYR','IDR','GBP','AUD','NZD','CAD','CHF','INR','AED','SAR','TRY','MXN','BRL','CZK','HUF','PLN','SEK','NOK','DKK','ZAR']));
+   }
+   match /segmentBookingSummaries/{key} {
+    allow get,list: if false;
+    allow create,update: if generationActive() && (ga_legacy(tripId) && (noDeleteJob(tripId) && (master() && routeEdit(tripId) && bookingSummaryShape(tripId,key,request.resource.data))));
+    allow delete: if generationActive() && (ga_legacy(tripId) && (noDeleteJob(tripId) && (master() && exists(tripPath(tripId)) && routeEdit(tripId)
+     && !(key in routeParent(tripId).route.get('bookingSummaries',[]))
+     && getAfter(servicePath(tripId,key)).data.kind==resource.data.kind)));
+   }
+   match /schedules/{scheduleId} {
+    allow get,list: if false;
+    allow create: if generationActive() && (ga_legacy(tripId) && (noDeleteJob(tripId) && (master() && (scheduleWriteGuard(tripId) || newEditableTrip(tripId) || restoreOpen(tripId)) && idOk(scheduleId) && scheduleLinkOk(tripId,request.resource.data) && arrivalOk(tripId,request.resource.data) && scheduleShape(request.resource.data))));
+    allow update: if generationActive() && (ga_legacy(tripId) && (noDeleteJob(tripId) && (master() && scheduleWriteGuard(tripId) && idOk(scheduleId) && scheduleLinkOk(tripId,request.resource.data) && arrivalOk(tripId,request.resource.data) && scheduleShape(request.resource.data) && (!(resource.data.get('done',false) || resource.data.get('timeFixed',false)) ||
+      !request.resource.data.diff(resource.data).affectedKeys().hasAny(['destinationId','visitId','arrival','archived','day','time']))
+     && (resource.data.get('timeFixed',false)==false || (request.resource.data.day==resource.data.day && request.resource.data.time==resource.data.time)))));
+    match /photos/{slot} {
+     allow get,list: if false;
+     allow create: if generationActive() && (ga_legacy(tripId) && (noDeleteJob(tripId) && (restoreOpen(tripId) && exists(schedulePath(tripId,scheduleId)) && slot in ['1','2','3','4','5'] && restoredPhotoShape(request.resource.data) && request.resource.data.width<=800 && request.resource.data.height<=800)));
+     allow create,update: if generationActive() && (ga_legacy(tripId) && (noDeleteJob(tripId) && (master() && editableTrip(tripId) && exists(schedulePath(tripId,scheduleId)) && slot in ['1','2','3','4','5'] && photoShape(request.resource.data) && request.resource.data.width <= 800 && request.resource.data.height <= 800)));
+     allow delete: if generationActive() && (ga_legacy(tripId) && (noDeleteJob(tripId) && (master() && editableTrip(tripId) && exists(schedulePath(tripId,scheduleId)))));
+    }
+   }
+   match /expenses/{expenseId} {
+    function memberExpenseLink(t,d) {
+     let sc=get(schedulePath(t,d.scheduleId)).data;
+     return d.get('archived',false)==false && d.scheduleId!='' && sc.get('archived',false)==false && sc.budget>=1 && d.cat==sc.budgetCategory;
+    }
+    function expenseMember(t,d) {
+     let m=get(memberPath()).data;
+     return m.active==true && m.uid==request.auth.uid && get(tripPath(t)).data.groupId in assignedGroups(m) && d.authorMemberId==m.memberId;
+    }
+    function canCreateLiveExpense(t,d) {
+     return google() && editableTrip(t) && fxNew(d) && (
+       (exists(/databases/$(database)/documents/system/master) &&
+        get(/databases/$(database)/documents/system/master).data.uid == request.auth.uid)
+       ? (d.get('archived',false)==false && (d.scheduleId=='' || linked(t,d)))
+       : (expenseMember(t,d) && memberExpenseLink(t,d)));
+    }
+    function canCreateNewExpense(t,d) {
+     return master() && (newEditableTrip(t)||restoreOpen(t)) &&
+       (d.scheduleId=='' || existsAfter(schedulePath(t,d.scheduleId))) && fxNew(d);
+    }
+    function canUpdateExpense(t,old,d) {
+     return editableTrip(t) && d.authorMemberId==old.authorMemberId &&
+       (master() ? (d.scheduleId=='' || linked(t,d)) :
+        (google() && expenseMember(t,d) && d.scheduleId==old.scheduleId && old.get('archived',false)==false && old.cat==d.cat && memberExpenseLink(t,d)));
+    }
+    allow get,list: if false;
+    // Explicit staged branch avoids trying live access when the restore root is not yet present.
+    function stagedExpenseCreate(t,d) {
+     return linkOk(t,d) && fxNew(d) && (d.scheduleId=='' || existsAfter(schedulePath(t,d.scheduleId)));
+    }
+    allow create: if generationActive() && (ga_legacy(tripId) && (!existsAfter(/databases/$(database)/documents/tripDeletionJobs/$(tripId)) && (idOk(expenseId) && acLedgerOpen(tripId)
+     && (exists(tripPath(tripId))
+       ? (validPaymentRoute(tripId,request.resource.data,{}) && canCreateLiveExpense(tripId,request.resource.data))
+       : (restoreOpen(tripId) ? stagedExpenseCreate(tripId,request.resource.data)
+         : (validPaymentRoute(tripId,request.resource.data,{}) && canCreateNewExpense(tripId,request.resource.data))))
+     && expenseShape(request.resource.data) && expenseFxValid(request.resource.data))));
+    // Mutually exclusive live/staged paths avoid evaluating live-trip rules
+    // against a nonexistent root, and avoid comparing historical maps twice.
+    function restoreFxAppend(old,d) {
+     return restoreOpen(tripId) && old.keys().hasAny(['fx'])
+       && d.keys().hasAll(['fx','amount'])
+       && d.diff(old).affectedKeys().hasOnly(['fx','amount'])
+       && d.fx.payment!=old.fx.payment
+       && d.fx.history==old.fx.history.concat([old.fx.payment])
+       && moneyOk(d.amount) && fxShape(d.fx,d.amount);
+    }
+    allow update: if generationActive() && (ga_legacy(tripId) && (!existsAfter(/databases/$(database)/documents/tripDeletionJobs/$(tripId)) && (exists(tripPath(tripId))
+      ? (acLedgerOpen(tripId) && validPaymentRoute(tripId,request.resource.data,resource.data) && canUpdateExpense(tripId,resource.data,request.resource.data) && expenseShape(request.resource.data) && expenseFxUpdate(resource.data,request.resource.data))
+      : restoreFxAppend(resource.data,request.resource.data))));
+    match /receipts/{slot} {
+     allow get,list: if false;
+     allow create: if generationActive() && (ga_legacy(tripId) && (!existsAfter(/databases/$(database)/documents/tripDeletionJobs/$(tripId)) && (restoreOpen(tripId) && exists(expensePath(expenseId)) && slot in ['1','2','3'] && restoredPhotoShape(request.resource.data))));
+     allow create,update: if generationActive() && (ga_legacy(tripId) && (!existsAfter(/databases/$(database)/documents/tripDeletionJobs/$(tripId)) && (receiptWrite(expenseId) && slot in ['1','2','3'] && photoShape(request.resource.data))));
+     allow delete: if generationActive() && (ga_legacy(tripId) && (!existsAfter(/databases/$(database)/documents/tripDeletionJobs/$(tripId)) && (receiptWrite(expenseId))));
+    }
+    // No hard deletion in this development candidate.
+   }
+  }
+
+  // G2-003: isolated namespace, no activation in the production adapter.
+  match /planVNextTrips/{t} {
+ function vn_master(t){return master();}
+ function vn_member(t){return liveTrip(t) && tripAccess(t);}
+ function vn_id(x){return x is string && x.matches('^[A-Za-z0-9_-]{1,80}$');}
+ function vn_keys(d,k){return d is map && d.keys().toSet()==k.toSet();}
+ function vn_root(t){return get(/databases/$(database)/documents/planVNextTrips/$(t)).data;}
+ function vn_nextRoot(t){return getAfter(/databases/$(database)/documents/planVNextTrips/$(t)).data;}
+ function vn_op(t,o){return getAfter(/databases/$(database)/documents/planVNextTrips/$(t)/ops/$(o)).data;}
+ function vn_item(t,i){return getAfter(/databases/$(database)/documents/planVNextTrips/$(t)/items/$(i)).data;}
+ function vn_moves(t){let a=vn_nextRoot(t);let b=vn_root(t);return b.schema=='tripoh-plan-v2' && a.schema==b.schema && !b.closed && a.closed==b.closed && a.rev==b.rev+1 && a.op!=b.op;}
+ function vn_listKeys(l,n){return l is list && l.size()<=n && l.toSet().size()==l.size();}
+ function vn_touched(t,i,r,o){let x=vn_item(t,i);return vn_id(i) && x.rev==r && x.op==o;}
+ function vn_first(t,c,r,o){let ids=c.ids;return (ids.size()<=0 || vn_touched(t,ids[0],r,o)) && (ids.size()<=1 || vn_touched(t,ids[1],r,o)) && (ids.size()<=2 || vn_touched(t,ids[2],r,o)) && (ids.size()<=3 || vn_touched(t,ids[3],r,o)) && (ids.size()<=4 || vn_touched(t,ids[4],r,o)) && (ids.size()<=5 || vn_touched(t,ids[5],r,o)) && (ids.size()<=6 || vn_touched(t,ids[6],r,o)) && (ids.size()<=7 || vn_touched(t,ids[7],r,o));}
+ function vn_rest(t,c,r,o){let ids=c.ids;return (ids.size()<=8 || vn_touched(t,ids[8],r,o)) && (ids.size()<=9 || vn_touched(t,ids[9],r,o)) && (ids.size()<=10 || vn_touched(t,ids[10],r,o)) && (ids.size()<=11 || vn_touched(t,ids[11],r,o)) && (ids.size()<=12 || vn_touched(t,ids[12],r,o)) && (ids.size()<=13 || vn_touched(t,ids[13],r,o)) && (ids.size()<=14 || vn_touched(t,ids[14],r,o)) && (ids.size()<=15 || vn_touched(t,ids[15],r,o));}
+ function vn_validEdits(c){let v=c.edits.values();return c.edits is map && c.edits.keys().hasOnly(c.ids) && v.size()<=8 && (v.size()==0 || ((v.size()>0?v[0]:0)+(v.size()>1?v[1]:0)+(v.size()>2?v[2]:0)+(v.size()>3?v[3]:0)+(v.size()>4?v[4]:0)+(v.size()>5?v[5]:0)+(v.size()>6?v[6]:0)+(v.size()>7?v[7]:0))<=8);}
+ function vn_editCount(old,n){return n.kind=='single' ? (n.row.diff(old.row).affectedKeys().hasAny(['day','time','manualKm','manualMins'])?1:0) : n.kind=='page' ? n.events.times.diff(old.events.times).changedKeys().size() : n.kind=='service' ? ((old.start==n.start?0:1)+(old.end==n.end?0:1)) : 0;}
+ function vn_validOp(c){return vn_keys(c,['actor','expected','rev','ids','items','edits','mode','original','before']) && c.actor==request.auth.uid && c.expected is int && c.rev==c.expected+1 && vn_listKeys(c.ids,16) && c.ids.size()>0 && vn_keys(c.items,c.ids) && vn_validEdits(c) && (c.mode=='write' && c.original=='' && c.before=={} || (c.mode=='patch' || c.mode=='undo') && c.ids.size()<=8 && vn_keys(c.before,c.ids) && (c.mode=='patch' && c.original=='' || c.mode=='undo' && vn_id(c.original)));}
+ function vn_matches(t,i,d,delta,creating){let a=vn_nextRoot(t);let b=vn_root(t);let c=vn_op(t,a.op);return a.rev==b.rev+1 && a.op!=b.op && (!creating || c.mode=='write') && d.rev==a.rev && d.op==a.op && c.rev==a.rev && c.actor==request.auth.uid && i in c.ids && c.items[i]==d && c.edits.get(i,0)==delta;}
+ function vn_slotList(l,k){return vn_listKeys(l,8) && l.toSet().hasOnly(k);}
+ function vn_pageShape(d){let e=d.events;let m=e.times;let k=m.keys();let rr=e.retired;let active=k.toSet().difference(rr.toSet());return vn_keys(d,['kind','serviceId','rev','op','lo','hi','active','events']) && vn_id(d.serviceId) && d.lo is timestamp && d.hi is timestamp && d.lo<d.hi && d.active is bool && vn_keys(e,['times','retired','locked','completed']) && k.size()>0 && k.hasOnly(['p1','p2','p3','p4','p5','p6','p7','p8']) && !m.values().hasAny([null]) && vn_slotList(rr,k) && vn_slotList(e.locked,active) && vn_slotList(e.completed,active) && d.active==(active.size()>0) && (!k.hasAny(['p1','p2']) || (m.p1 is timestamp && m.p2 is timestamp && m.p1<m.p2 && (rr.hasAll(['p1','p2']) || (!rr.hasAny(['p1','p2']) && d.lo<=m.p1 && m.p2<=d.hi)))) && (!k.hasAny(['p3','p4']) || (m.p3 is timestamp && m.p4 is timestamp && m.p3<m.p4 && (rr.hasAll(['p3','p4']) || (!rr.hasAny(['p3','p4']) && d.lo<=m.p3 && m.p4<=d.hi)))) && (!k.hasAny(['p5','p6']) || (m.p5 is timestamp && m.p6 is timestamp && m.p5<m.p6 && (rr.hasAll(['p5','p6']) || (!rr.hasAny(['p5','p6']) && d.lo<=m.p5 && m.p6<=d.hi)))) && (!k.hasAny(['p7','p8']) || (m.p7 is timestamp && m.p8 is timestamp && m.p7<m.p8 && (rr.hasAll(['p7','p8']) || (!rr.hasAny(['p7','p8']) && d.lo<=m.p7 && m.p8<=d.hi))));}
+ function vn_preserve(old,n){let e=old.events;let f=n.events;let frozen=e.retired.toSet().union(e.locked.toSet()).union(e.completed.toSet());return old.kind==n.kind && old.serviceId==n.serviceId && old.active && f.times.keys().hasAll(e.times.keys()) && f.retired.toSet().hasAll(e.retired) && f.locked.toSet().hasAll(e.locked) && f.completed.toSet().hasAll(e.completed) && !f.times.diff(e.times).affectedKeys().hasAny(frozen);}
+ function vn_pageInService(t,i,d){let s=vn_item(t,d.serviceId);return s.kind=='service' && (d.active==(i in s.pages)) && (!d.active || s.bounds[i]==[d.lo,d.hi] && s.start<=d.lo && d.hi<=s.end);}
+ function vn_pageChange(t,i,old,n){return vn_preserve(old,n) && (old.lo==n.lo && old.hi==n.hi && old.active==n.active || vn_item(t,n.serviceId).op==n.op);}
+ function vn_pageListed(c,old,s,i,d){return i in c ? (c[i].kind=='page' && c[i].serviceId==s && c[i].active) : (i in old && old[i]==d.bounds[i]);}
+ function vn_pageOrder(d,a,b){return d.bounds[a][1]<d.bounds[b][0];}
+ function vn_activePages(c,old,s,d){let ids=d.pages;return (ids.size()<=0 || (vn_pageListed(c,old,s,ids[0],d))) && (ids.size()<=1 || (vn_pageListed(c,old,s,ids[1],d) && vn_pageOrder(d,ids[0],ids[1]))) && (ids.size()<=2 || (vn_pageListed(c,old,s,ids[2],d) && vn_pageOrder(d,ids[1],ids[2]))) && (ids.size()<=3 || (vn_pageListed(c,old,s,ids[3],d) && vn_pageOrder(d,ids[2],ids[3]))) && (ids.size()<=4 || (vn_pageListed(c,old,s,ids[4],d) && vn_pageOrder(d,ids[3],ids[4]))) && (ids.size()<=5 || (vn_pageListed(c,old,s,ids[5],d) && vn_pageOrder(d,ids[4],ids[5]))) && (ids.size()<=6 || (vn_pageListed(c,old,s,ids[6],d) && vn_pageOrder(d,ids[5],ids[6]))) && (ids.size()<=7 || (vn_pageListed(c,old,s,ids[7],d) && vn_pageOrder(d,ids[6],ids[7])));}
+ function vn_removedPage(c,s,i){return i in c && c[i].kind=='page' && c[i].serviceId==s && !c[i].active;}
+ function vn_retiredPages(c,s,d){let ids=d.removed;return (ids.size()<=0 || vn_removedPage(c,s,ids[0])) && (ids.size()<=1 || vn_removedPage(c,s,ids[1])) && (ids.size()<=2 || vn_removedPage(c,s,ids[2])) && (ids.size()<=3 || vn_removedPage(c,s,ids[3])) && (ids.size()<=4 || vn_removedPage(c,s,ids[4])) && (ids.size()<=5 || vn_removedPage(c,s,ids[5])) && (ids.size()<=6 || vn_removedPage(c,s,ids[6])) && (ids.size()<=7 || vn_removedPage(c,s,ids[7]));}
+ function vn_serviceShape(t,i,d,old){let c=vn_op(t,d.op).items;return vn_keys(d,['kind','rev','op','start','end','startFixed','endFixed','pages','removed','bounds']) && d.start is timestamp && d.end is timestamp && d.start<d.end && d.startFixed is bool && d.endFixed is bool && vn_listKeys(d.pages,8) && vn_listKeys(d.removed,8) && !d.pages.hasAny(d.removed) && d.pages.size()+d.removed.size()<=8 && vn_keys(d.bounds,d.pages) && (d.pages.size()==0 || (d.start<=d.bounds[d.pages[0]][0] && d.bounds[d.pages[d.pages.size()-1]][1]<=d.end)) && vn_activePages(c,old,i,d) && vn_retiredPages(c,i,d);}
+ function vn_serviceChange(old,n){return old.kind=='service' && (!old.startFixed || n.startFixed && old.start==n.start) && (!old.endFixed || n.endFixed && old.end==n.end) && old.pages.toSet().difference(n.pages.toSet())==n.removed.toSet();}
+ function freshVisitDate(t,r,date){let v=get(visitPath(t,r.visitId)).data;return v.destinationId==r.destinationId && !v.archived && (v.start==null || vd_calendar(v.start)<=date) && (v.end==null || date<=vd_calendar(v.end));}
+ function freshScheduleLink(t,r){let tr=get(tripPath(t)).data;let date=vd_calendar(tr.start)+duration.value(r.day-1,'d');return date<=vd_calendar(tr.end) && (r.get('destinationId',null)==null || (r.destinationId in tr.route.destinations && !get(destPath(t,r.destinationId)).data.archived)) && (r.get('visitId',null)==null || (r.get('destinationId',null)!=null && r.visitId in tr.route.visits && freshVisitDate(t,r,date)));}
+ function vn_singleShape(d){return vn_keys(d,['kind','rev','op','row']) && d.row is map && !d.row.keys().hasAny(['durationMinutes','bufferMinutes']) && scheduleShape(d.row) && !d.row.get('archived',false) && (d.row.time=='' || d.row.time.matches('^([01][0-9]|2[0-3]):[0-5][0-9]$'));}
+ function vn_singleChange(old,n){let a=old.row;let b=n.row;return old.kind=='single' && (!a.get('timeFixed',false) || b.get('timeFixed',false)) && (!a.done || b.done) && (!(a.get('timeFixed',false)||a.done) || !b.diff(a).affectedKeys().hasAny(['day','time','manualKm','manualMins','visitId','destinationId','arrival']));}
+ function vn_activeRef(t,d){let p=vn_item(t,d.target);return (p.kind=='page' && p.active && d.slot in p.events.times && !(d.slot in p.events.retired)) || (p.kind=='single' && d.slot=='time');}
+ function vn_amount(x){return x is int && x>=0 && x<=1000000000;}
+ function vn_cover(x){return x is string && x.matches('^(00[1-9]|0[1-9][0-9]|1[0-4][0-9]|150)$');}
+ function vn_summary(d,i){return {'kind':'summary','rev':d.rev,'op':d.op,'booking':i,'target':d.target,'slot':d.slot,'amount':d.amount,'number':d.number};}
+ function vn_linkShape(t,i,d){return vn_id(d.target) && d.slot is string && vn_activeRef(t,d) && (d.kind=='expense' && vn_keys(d,['kind','rev','op','target','slot','amount']) && vn_amount(d.amount) || d.kind=='photo' && vn_keys(d,['kind','rev','op','target','slot','asset']) && vn_cover(d.asset) || d.kind=='booking' && vn_keys(d,['kind','rev','op','target','slot','amount','number','memo']) && vn_amount(d.amount) && d.number is string && d.number.size()<=80 && d.memo is string && d.memo.size()<=300 && vn_item(t,'q_'+i)==vn_summary(d,i));}
+ function vn_summaryShape(t,i,d){let b=vn_item(t,d.booking);return vn_id(d.booking) && i=='q_'+d.booking && b.kind=='booking' && d==vn_summary(b,d.booking);}
+ function vd_time(v){return v==null || (v is string && v.matches('^([01][0-9]|2[0-3]):[0-5][0-9]$'));}
+ function vd_date(t,v){let tr=get(tripPath(t)).data;return dateOk(v) && tr.start<=v && v<=tr.end;}
+ function vd_money(r){return (r.currency==null || r.currency in ['KRW','JPY','USD','EUR','CNY','TWD','HKD','MOP','THB','VND','PHP','SGD','MYR','IDR','GBP','AUD','NZD','CAD','CHF','INR','AED','SAR','TRY','MXN','BRL','CZK','HUF','PLN','SEK','NOK','DKK','ZAR']) && (r.amount==null || (r.amount is number && r.amount>=0 && r.amount<=1000000000000 && r.currency!=null));}
+ function vd_visit(t,r){let tr=get(tripPath(t)).data;return vn_id(r.segmentId) && r.segmentId in tr.route.visits && get(visitPath(t,r.segmentId)).data.archived==false;}
+ function vd_endpoint(t,e){return vn_keys(e,['destinationId','date','time']) && (e.destinationId==null || (vn_id(e.destinationId) && e.destinationId in get(tripPath(t)).data.route.destinations && get(destPath(t,e.destinationId)).data.archived==false)) && (e.date==null || vd_date(t,e.date)) && vd_time(e.time);}
+ function vd_bookingLink(t,r){let v=vn_item(t,'d_'+r.reservationId).data;return v.kind=='reservation' && v.segmentId==r.segmentId && (v.type==r.kind || v.type=='rental' && (r.kind=='stay' && r.type=='rental' || r.kind=='transport' && r.type in ['car','camper']));}
+ function vd_calendar(v){let p=v.split('-');return timestamp.date(int(p[0]),int(p[1]),int(p[2]));}
+ function vd_linkedSpan(r){return vd_calendar(r.checkout)-vd_calendar(r.checkin)<=duration.value(14,'d');}
+ function vd_stayPlan(p){return vn_keys(p,['morning','evening','locked','completed']) && p.morning is string && p.evening is string && p.morning.matches('^([01][0-9]|2[0-3]):[0-5][0-9]$') && p.evening.matches('^([01][0-9]|2[0-3]):[0-5][0-9]$') && p.morning<p.evening && p.locked is string && p.completed is string && p.locked.matches('^[01]{28}$') && p.completed.matches('^[01]{28}$');}
+ function vd_stayGuard(a,b){let p=a.get('stayPlan',null);let q=b.get('stayPlan',null);return p==null || (q!=null && (!p.locked.matches('.*1.*') || q.locked.matches(p.locked.replace('0','[01]'))) && (!p.completed.matches('.*1.*') || q.completed.matches(p.completed.replace('0','[01]'))) && (!p.locked.matches('.*1.*') && !p.completed.matches('.*1.*') || (!b.diff(a).affectedKeys().hasAny(['name','checkin','checkout','checkinTime','checkoutTime']) && p.morning==q.morning && p.evening==q.evening)));}
+ function vd_stay(t,r){let v=get(visitPath(t,r.segmentId)).data;let keys=['id','segmentId','kind','archived','type','name','checkin','checkout','people','rooms','amount','currency','address','phone','room','breakfast','parking','reservationId','mapUrl','memo','checkinTime','checkoutTime','includedInTransport'];return r.keys().hasOnly(keys.concat(['stayPlan'])) && (('stayPlan' in r) ? r.size()==keys.size()+1 && vd_stayPlan(r.stayPlan)  : r.size()==keys.size()) && r.type in ['hotel','rental','transport','other'] && textOk(r.name,153) && r.name.size()>0 && vd_date(t,r.checkin) && vd_date(t,r.checkout) && r.checkin<=r.checkout && (v.start==null || v.start<=r.checkin) && (v.end==null || r.checkout<=v.end) && vd_time(r.checkinTime) && vd_time(r.checkoutTime) && (r.checkin!=r.checkout || r.checkinTime==null || r.checkoutTime==null || r.checkinTime<=r.checkoutTime) && r.people is int && r.people>0 && r.rooms is int && r.rooms>0 && vd_money(r) && r.includedInTransport is bool && (r.reservationId==null || vn_id(r.reservationId) && vd_bookingLink(t,r));}
+ function vd_transport(t,r){return vn_keys(r,['id','segmentId','kind','archived','type','departure','arrival','operator','serviceNumber','reservationId','memo','details']) && r.type in ['car','air','train','bus','ship','walk','camper','other'] && vd_endpoint(t,r.departure) && vd_endpoint(t,r.arrival) && (r.reservationId==null || vn_id(r.reservationId) && vd_bookingLink(t,r)) && r.details is map && r.details.keys().hasOnly(['vehicle','flight','rail','bus','ship','walking','camper','other','carUse','carModel','carPickup','carReturn','carParking','airFrom','airTo','airFromTerminal','airToTerminal','airGate','airCabin','airSeat','railFrom','railTo','railPlatform','railCar','railSeat','busFrom','busTo','busPlatform','busSeat','shipFrom','shipTo','shipName','shipCabin','walkRoute','walkKm','camperUse','camperModel','camperPickup','camperReturn','camperSite','otherMode','otherFrom','otherTo','otherRoute']);}
+ function vd_reservation(r){return vn_keys(r,['id','segmentId','kind','archived','type','state','payment','amount','currency','vendor','reference','cancelDate','cancelTime','url','memo','cancelZone']) && r.type in ['transport','stay','rental','attraction','restaurant','other'] && r.state in ['unbooked','booked','canceled'] && r.payment in ['unpaid','partial','paid','refunded'] && vd_money(r) && textOk(r.reference,200) && (r.cancelDate==null || dateOk(r.cancelDate)) && vd_time(r.cancelTime);}
+ function vd_waypoint(t,r){let v=get(visitPath(t,r.segmentId)).data;return vn_keys(r,['id','segmentId','kind','waypointKind','archived','name','address','lat','lng','date','time','scheduleId','memo']) && r.waypointKind in ['pass','visit'] && textOk(r.name,160) && r.name.size()>0 && textOk(r.address,300) && ((r.lat==null && r.lng==null) || (r.lat is number && r.lng is number && r.lat>=-90 && r.lat<=90 && r.lng>=-180 && r.lng<=180)) && (r.date==null || (vd_date(t,r.date) && (v.start==null || v.start<=r.date) && (v.end==null || r.date<=v.end))) && vd_time(r.time) && (r.time==null || r.date!=null) && (r.scheduleId==null || (vn_id(r.scheduleId) && vn_item(t,r.scheduleId).kind=='single' && vn_item(t,r.scheduleId).row.visitId==r.segmentId));}
+ function vd_serviceProjection(r){return r.kind=='stay' ? ('stayPlan' in r ? {'id':r.id,'segmentId':r.segmentId,'kind':r.kind,'type':r.type,'name':r.name,'checkin':r.checkin,'checkout':r.checkout,'checkinTime':r.checkinTime,'checkoutTime':r.checkoutTime,'stayPlan':r.stayPlan} : {'id':r.id,'segmentId':r.segmentId,'kind':r.kind,'type':r.type,'name':r.name,'checkin':r.checkin,'checkout':r.checkout,'checkinTime':r.checkinTime,'checkoutTime':r.checkoutTime}) : r.kind=='transport' ? {'id':r.id,'segmentId':r.segmentId,'kind':r.kind,'type':r.type,'departure':r.departure,'arrival':r.arrival} : null;}
+ function vd_bookingProjection(r){let ref=r.kind=='reservation'?r.reference:'';return r.kind in ['reservation','stay'] && (ref!='' || r.amount!=null) ? {'id':r.id,'segmentId':r.segmentId,'kind':r.kind,'type':r.type,'reference':ref,'amount':r.amount,'currency':r.amount==null?null:r.currency} : null;}
+ function vd_waypointProjection(r){return r.kind=='waypoint' ? {'id':r.id,'segmentId':r.segmentId,'kind':r.kind,'waypointKind':r.waypointKind,'archived':r.archived,'name':r.name,'address':r.address,'lat':r.lat,'lng':r.lng,'date':r.date,'time':r.time,'scheduleId':r.scheduleId} : null;}
+ function vd_projection(d,i){let r=d.data;return {'kind':r.kind=='reservation' && r.reference=='' && r.amount==null?'domainHidden':'domainPublic','source':i,'rev':d.rev,'op':d.op,'data':{'service':vd_serviceProjection(r),'booking':vd_bookingProjection(r),'waypoint':vd_waypointProjection(r)}};}
+ function vd_private(t,i,d){let r=d.data;return vn_keys(d,['kind','rev','op','data']) && vn_id(r.id) && i=='d_'+r.id && r.archived==false && textOk(r.memo,2000) && vd_visit(t,r) && (r.kind=='stay' && vd_stay(t,r) || r.kind=='transport' && vd_transport(t,r) || r.kind=='reservation' && vd_reservation(r) || r.kind=='waypoint' && vd_waypoint(t,r)) && vn_item(t,'u_'+i)==vd_projection(d,i);}
+ function vd_wayCalendar(t,w){return w.scheduleId==null || w.date==null || vd_calendar(w.date)==vd_calendar(get(tripPath(t)).data.start)+duration.value(vn_item(t,w.scheduleId).row.day-1,'d');}
+ function vd_wayGuard(t,a,b){let w=a.waypoint;return w==null || w.scheduleId==null || vd_wayUnchanged(t,w,b.waypoint);}
+ function vd_wayUnchanged(t,a,b){let r=get(/databases/$(database)/documents/planVNextTrips/$(t)/items/$(a.scheduleId)).data.row;return (!r.get('timeFixed',false) && !r.done) || !b.diff(a).affectedKeys().hasAny(['date','time','scheduleId','name']);}
+ function vd_public(t,i,d){let v=vn_item(t,d.source);return vn_id(d.source) && i=='u_'+d.source && v.kind=='domain' && d==vd_projection(v,d.source) && (v.data.kind!='stay' || vd_linkedSpan(v.data)) && (v.data.kind!='waypoint' || vd_wayCalendar(t,v.data));}
+ function vd_stayUpdate(t,i,old,d){let a=old.data;let b=d.data;let v=get(visitPath(t,b.segmentId)).data;return vn_keys(d,['kind','rev','op','data']) && i=='d_'+b.id && vd_visit(t,b) && b.diff(a).affectedKeys().hasOnly(['name','checkin','checkout','checkinTime','checkoutTime','stayPlan','memo']) && textOk(b.name,153) && b.name.size()>0 && textOk(b.memo,2000) && vd_date(t,b.checkin) && vd_date(t,b.checkout) && b.checkin<=b.checkout && (v.start==null || v.start<=b.checkin) && (v.end==null || b.checkout<=v.end) && vd_time(b.checkinTime) && vd_time(b.checkoutTime) && (b.checkin!=b.checkout || b.checkinTime==null || b.checkoutTime==null || b.checkinTime<=b.checkoutTime) && (!('stayPlan' in b) || vd_stayPlan(b.stayPlan) ) && vd_stayGuard(a,b) && vn_item(t,'u_'+i)==vd_projection(d,i);}
+ function vd_transportUpdate(t,i,old,d){let a=old.data;let b=d.data;let diff=b.diff(a).affectedKeys();return vn_keys(d,['kind','rev','op','data']) && i=='d_'+b.id && vd_visit(t,b) && diff.hasOnly(['operator','serviceNumber','memo','departure','arrival']) && textOk(b.operator,200) && textOk(b.serviceNumber,100) && textOk(b.memo,2000) && (!diff.hasAny(['departure']) || vd_endpoint(t,b.departure)) && (!diff.hasAny(['arrival']) || vd_endpoint(t,b.arrival)) && vn_item(t,'u_'+i)==vd_projection(d,i);}
+ function vd_update(t,i,old,d){return (old.kind=='domain' && d.kind=='domain' && old.data.kind==d.data.kind && old.data.segmentId==d.data.segmentId && (d.data.kind!='reservation' || old.data.type==d.data.type) && (d.data.kind=='stay' && d.data.diff(old.data).affectedKeys().hasOnly(['name','checkin','checkout','checkinTime','checkoutTime','stayPlan','memo']) ? vd_stayUpdate(t,i,old,d) : d.data.kind=='transport' && d.data.diff(old.data).affectedKeys().hasOnly(['operator','serviceNumber','memo','departure','arrival']) ? vd_transportUpdate(t,i,old,d) : (d.data.kind!='stay' || vd_stayGuard(old.data,d.data)) && vd_private(t,i,d)) || d.kind in ['domainPublic','domainHidden'] && old.kind in ['domainPublic','domainHidden'] && old.source==d.source && vd_public(t,i,d) && vd_wayGuard(t,old.data,d.data));}
+ function vx_memberId(t){let m=get(memberPath()).data;return google() && m.active==true && m.uid==request.auth.uid && get(tripPath(t)).data.groupId in assignedGroups(m) ? m.memberId : '';}
+ function vx_memberOp(t,o){let m=vx_memberId(t);return m!='' && o.matches('^m_'+m+'_[-_A-Za-z0-9]+$');}
+ function vx_memberCommand(t,o,c){let m=vx_memberId(t);let d=c.items[c.ids[0]];return m!='' && o.matches('^m_'+m+'_[-_A-Za-z0-9]+$') && c.ids.size()==1 && c.mode=='write' && (d.kind=='cost' && d.get('authorId','')==m || d.kind=='check' && d.get('assignee','')==m);}
+ function vx_memberCost(t,i,d){let m=vx_memberId(t);let s=vn_item(t,d.scheduleId);return m!='' && d.get('authorId','')==m && d.payerId==m && i.matches('^x_'+m+'_[-_A-Za-z0-9]+$') && s.kind=='single' && s.row.budget>=1 && vd_calendar(d.date)==vd_calendar(get(tripPath(t)).data.start)+duration.value(s.row.day-1,'d') && d.approval=='pending' && !d.voided && d.reason=='';}
+
+ function vx_memberRoot(t,a,b){let c=vn_op(t,a.op);let i=c.ids[0];return vx_memberCommand(t,a.op,c) && vn_keys(a,['schema','rev','op','closed']) && a.schema=='tripoh-plan-v2' && a.schema==b.schema && !b.closed && a.closed==b.closed && a.rev==b.rev+1 && vn_id(a.op) && a.op!=b.op && c.actor==request.auth.uid && c.expected==b.rev && c.rev==a.rev && liveTrip(t) && editableTrip(t) && getAfter(tripPath(t)).data==get(tripPath(t)).data && vn_touched(t,i,a.rev,a.op);}
+ function vx_memberReceipt(t,o,c){let a=vn_nextRoot(t);let b=vn_root(t);return vx_memberCommand(t,o,c) && vn_keys(c,['actor','expected','rev','ids','items','edits','mode','original','before']) && c.actor==request.auth.uid && c.expected is int && c.rev is int && c.ids is list && c.expected==b.rev && c.rev==a.rev && c.rev==b.rev+1 && a.op==o && a.op!=b.op && !b.closed && a.closed==b.closed && b.schema=='tripoh-plan-v2' && a.schema==b.schema && vn_id(o) && vn_keys(c.items,c.ids) && c.edits=={} && c.original=='' && c.before=={};}
+ function vx_memberBaseCost(t,i,d){return d.kind=='cost' && vx_memberCost(t,i,d) && vn_keys(d,['kind','rev','op','amount','fx','payerId','date','title','approval','voided','reason','authorId','scheduleId']) && moneyOk(d.amount) && vd_date(t,d.date) && textOk(d.title,160) && d.title.size()>0 && (d.fx==null||fxShape(d.fx,d.amount)) && vx_open(t);}
+ function vx_memberNewCost(t,i,d){return vx_memberBaseCost(t,i,d) && (d.fx==null||d.fx.history.size()==0);}
+ function vx_memberUpdate(t,i,a,b){return a.kind==b.kind && (b.kind=='cost' ? vx_memberBaseCost(t,i,b) && a.authorId==b.authorId && a.approval=='pending' && !a.voided && b.diff(a).affectedKeys().hasOnly(['rev','op','amount','fx','title','date']) && (a.fx==null?b.fx==null||b.fx.history.size()==0:b.fx!=null&&fxChange(a,b)) : b.kind=='check' && a.get('assignee','')==vx_memberId(t) && a.get('assignee','')!='' && b.done is bool && b.diff(a).affectedKeys().hasOnly(['rev','op','done']));}
+ function vx_rosterPath(t){return /databases/$(database)/documents/planVNextTrips/$(t)/finance/roster;}
+ function vx_roster(t){return get(vx_rosterPath(t)).data;}
+ function vx_proof(t,i){return get(/databases/$(database)/documents/planVNextTrips/$(t)/closureProofs/$(i)).data;}
+ function vx_provenClose(t,d){let p=vx_proof(t,d.proofId);let r=vx_roster(t);let tr=get(tripPath(t)).data;return r.get('authorityVersion',0)!=1 && d.proofId==d.op && p.tripId==t && p.opId==d.op && p.ready==true && p.sourceRevision==vn_root(t).rev && p.rosterRevision==r.revision && p.groupId==tr.groupId && p.people==tr.people && d.snapshot==p.snapshot && d.snapshot.paid==true && d.snapshot.fundBalance==0 && d.reason=='';}
+ function vx_closureShape(t,i,d){return i=='a_close' && vn_keys(d,['kind','rev','op','closed','sourceRevision','snapshot','proofId','reason']) && d.closed is bool && d.sourceRevision==vn_root(t).rev && vn_op(t,d.op).ids.size()==1 && !exists(vx_legacyClosure(t)) && (d.closed?vx_provenClose(t,d):textOk(d.reason,160)&&d.reason.matches('.*[^ ].*'));}
+ function vx_legacyMap(t,i,d){let e=vn_item(t,d.sourceId);return i=='z_'+d.sourceId && vn_keys(d,['kind','rev','op','sourceId','payerId','date','title','approval']) && e.kind=='expense' && vn_id(d.payerId) && vd_date(t,d.date) && textOk(d.title,160) && d.title.size()>0 && d.approval=='confirmed';}
+ function vx_effectiveCost(t,e){return vn_item(t,e);}
+ function vx_guest(t,key){return guestReadable(key) && get(guestInvitePath(key)).data.tripId==t;}
+ function vx_guestMenu(t,i,d){let m=vn_item(t,i);return vn_keys(d,['name','price','enabled']) && m.kind=='menuItem' && d=={'name':m.name,'price':m.price,'enabled':m.enabled};}
+ function vx_guestEnabled(t,key,i){let p=/databases/$(database)/documents/planVNextTrips/$(t)/guestMenus/$(key)/items/$(i);let v=get(p).data;return v.enabled && vx_guestMenu(t,i,v);}
+ function vx_kind(k){return k in ['cost','costLink','classification','transfer','accountConfig','accountClosure','menuItem','check','record','legacyMap'];}
+ function vx_closePath(t){return /databases/$(database)/documents/planVNextTrips/$(t)/items/a_close;}
+ function vx_legacyClosure(t){return /databases/$(database)/documents/trips/$(t)/accounting/closure;}
+ function vx_open(t){let p=vx_closePath(t);return (!exists(p)||!get(p).data.closed) && (!existsAfter(p)||!getAfter(p).data.closed);}
+ function vx_ref(t,target,slot){
+  let p=vn_item(t,target);
+  return vn_id(target) && slot is string && (p.kind=='single' && slot=='time' || p.kind=='page' && p.active && slot in p.events.times && !(slot in p.events.retired) || p.kind=='service' && slot in ['start','end'] || p.kind=='domainPublic' && vx_publicRef(p.data,slot));
+ }
+ function vx_publicRef(d,slot){let s=d['service'];return d.waypoint!=null && slot=='waypoint' || d.booking!=null && slot=='reservation' || s!=null && (s.kind=='transport' && slot in ['departure','arrival'] || s.kind=='stay' && (slot in ['checkin','checkout'] || ('stayPlan' in s && slot.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}:(morning|evening)$') && s.checkin<slot.split(':')[0] && slot.split(':')[0]<s.checkout && vd_calendar(slot.split(':')[0])>vd_calendar(s.checkin) && vd_calendar(slot.split(':')[0])<vd_calendar(s.checkout))));}
+ function vx_expense(t,e){return vn_id(e) && vx_effectiveCost(t,e).kind in ['cost','legacyMap'];}
+ function vx_cost(t,i,d){return i.matches('^x_.*') && (vn_keys(d,['kind','rev','op','amount','fx','payerId','date','title','approval','voided','reason']) || vn_keys(d,['kind','rev','op','amount','fx','payerId','date','title','approval','voided','reason','authorId','scheduleId']) && d.authorId==d.payerId && vn_id(d.authorId) && vn_item(t,d.scheduleId).kind=='single') && moneyOk(d.amount) && vn_id(d.payerId) && vd_date(t,d.date) && textOk(d.title,160) && d.title.size()>0 && d.approval in ['pending','confirmed','rejected'] && d.voided is bool && textOk(d.reason,300) && (!d.voided || d.reason.size()>0) && (d.fx==null || fxShape(d.fx,d.amount));}
+ function vx_config(t,i,d){return i=='a_config' && vn_keys(d,['kind','rev','op','participants','treasurerId']) && vn_listKeys(d.participants,40) && d.participants.size()>0 && (d.treasurerId==''||vn_id(d.treasurerId)) && (exists(vx_rosterPath(t)) && d.participants.toSet()==vx_roster(t).participants.toSet() && d.treasurerId==vx_roster(t).treasurerId);}
+ function vx_class(t,i,d){let c=vn_item(t,'a_config');let e=vx_effectiveCost(t,d.expenseId);return i=='c_'+d.expenseId && vn_keys(d,['kind','rev','op','expenseId','category','beneficiaryId']) && e.kind in ['cost','legacyMap'] && c.kind=='accountConfig' && d.category in ['commonFund','advance','personalFund','exclude'] && (d.category=='exclude' && d.beneficiaryId=='' || d.category=='advance' && (e.payerId in c.participants || e.payerId==c.treasurerId) && d.beneficiaryId=='' || d.category in ['commonFund','personalFund'] && c.treasurerId!='' && e.payerId==c.treasurerId && (d.category=='commonFund' && d.beneficiaryId=='' || d.category=='personalFund' && d.beneficiaryId in c.participants));}
+ function vx_transfer(t,i,d){let c=vn_item(t,'a_config');return i.matches('^t_.*') && vn_keys(d,['kind','rev','op','transferKind','amount','memberId','recipientId','voided','reason']) && c.kind=='accountConfig' && moneyOk(d.amount) && d.transferKind in ['contribution','refund','reimbursement','personalRepayment','direct'] && (d.memberId in c.participants || d.memberId==c.treasurerId && c.treasurerId!='') && (d.transferKind=='direct' ? d.recipientId!=d.memberId && (d.recipientId in c.participants || d.recipientId==c.treasurerId && c.treasurerId!='') : d.recipientId=='') && d.voided is bool && textOk(d.reason,300) && (!d.voided||d.reason.size()>0);}
+ function vx_shape(t,i,d){
+  return d.kind=='cost' ? vx_cost(t,i,d) :
+   d.kind=='costLink' ? vn_keys(d,['kind','rev','op','expenseId','target','slot']) && i.matches('^l_.*') && vx_expense(t,d.expenseId) && vx_ref(t,d.target,d.slot) :
+   d.kind=='classification' ? vx_class(t,i,d) :
+   d.kind=='accountConfig' ? vx_config(t,i,d) :
+   d.kind=='transfer' ? vx_transfer(t,i,d) :
+   d.kind=='accountClosure' ? vx_closureShape(t,i,d) :
+   d.kind=='legacyMap' ? false :
+   d.kind=='menuItem' ? i.matches('^m_.*') && vn_keys(d,['kind','rev','op','target','slot','name','price','enabled','expenseId']) && vx_ref(t,d.target,d.slot) && textOk(d.name,100) && d.name.size()>0 && moneyOk(d.price) && d.enabled is bool && (d.expenseId==''||vx_expense(t,d.expenseId)) :
+   d.kind=='check' ? i.matches('^k_.*') && (vn_keys(d,['kind','rev','op','title','done','expenseId'])||vn_keys(d,['kind','rev','op','title','done','expenseId','assignee']) && vn_id(d.assignee)) && textOk(d.title,160) && d.title.size()>0 && d.done is bool && (d.expenseId==''||vx_expense(t,d.expenseId)) :
+   d.kind=='record' && i.matches('^r_.*') && vn_keys(d,['kind','rev','op','text','asset','expenseId','target','slot']) && textOk(d.text,2000) && (d.asset==''||vn_cover(d.asset)) && (d.expenseId==''||vx_expense(t,d.expenseId)) && (d.target==''&&d.slot==''||vx_ref(t,d.target,d.slot));
+ }
+ function vx_financial(k){return k in ['cost','classification','transfer','accountConfig','costLink','legacyMap'];}
+ function vx_create(t,i,d){return vn_master(t)?vx_shape(t,i,d) && (!vx_financial(d.kind)||vx_open(t)) && (d.kind!='cost'||d.fx==null||d.fx.history.size()==0) && (d.kind!='accountClosure'||d.closed) : vx_memberNewCost(t,i,d);}
+ function vx_update(t,i,a,b){return vn_master(t)?a.kind==b.kind && vx_shape(t,i,b) && (!vx_financial(b.kind)||vx_open(t)) &&
+  (b.kind=='cost' ? !a.voided && a.payerId==b.payerId && a.get('authorId','')==b.get('authorId','') && a.get('scheduleId','')==b.get('scheduleId','') && (a.fx==null ? b.fx==null||b.fx.history.size()==0 : b.fx!=null && fxChange(a,b)) :
+   b.kind=='accountClosure' ? a.closed!=b.closed && (b.closed || a.snapshot==b.snapshot && a.proofId==b.proofId) :
+   b.kind=='menuItem' ? a.name==b.name && a.price==b.price && a.target==b.target && a.slot==b.slot && (a.expenseId==''||a.expenseId==b.expenseId) && (!a.enabled ? !b.enabled : true) :
+   b.kind=='check' ? a.expenseId==''||a.expenseId==b.expenseId :
+   b.kind=='transfer' ? !a.voided && b.diff(a).affectedKeys().hasOnly(['rev','op','voided','reason']) :
+   b.kind=='accountConfig' ? a.participants==b.participants && a.treasurerId==b.treasurerId :
+   b.kind=='classification' ? a.expenseId==b.expenseId :
+   b.kind in ['costLink','legacyMap'] ? false : true) : vx_memberUpdate(t,i,a,b);
+ }
+ function vx_personal(d){return d.kind=='check' ? vn_keys(d,['kind','title','done','revision']) && textOk(d.title,160) && d.done is bool : d.kind=='record' ? vn_keys(d,['kind','text','asset','revision']) && textOk(d.text,2000) && (d.asset==''||vn_cover(d.asset)) : d.kind=='cost' && vn_keys(d,['kind','title','amount','fx','date','revision']) && textOk(d.title,160) && moneyOk(d.amount) && dateOk(d.date) && (d.fx==null||fxShape(d.fx,d.amount));}
+ function vx_owner(t,u){return vn_member(t) && google() && request.auth.uid==u;}
+ function vx_orderOwner(t,m){return m=='master' ? master() && masterParticipates(t) : (master() && exists(vx_rosterPath(t)) && m in vx_roster(t).participants) || (google() && groupMember(get(tripPath(t)).data.groupId) && get(memberPath()).data.memberId==m);}
+ function vx_order(t,i,d){let menu=vn_item(t,i);return vn_keys(d,['qty']) && d.qty is int && d.qty>=0 && d.qty<=99 && menu.kind=='menuItem' && menu.enabled && vx_ref(t,menu.target,menu.slot);}
+ function vn_createOk(t,i,d){return d.kind in ['domain','domainPublic','domainHidden'] ? (d.kind=='domain'?vd_private(t,i,d):vd_public(t,i,d)) : ((d.kind=='service' && i.matches('^s_.*') && d.removed.size()==0 && vn_serviceShape(t,i,d,{})) || (d.kind=='page' && i.matches('^p_.*') && d.active && vn_pageShape(d) && vn_pageInService(t,i,d) && vn_item(t,d.serviceId).op==d.op) || (d.kind=='single' && i.matches('^n_.*') && vn_singleShape(d) && freshScheduleLink(t,d.row)) || (d.kind=='expense' && i.matches('^e_.*') && (!exists(vx_closePath(t))||!get(vx_closePath(t)).data.closed) || d.kind=='booking' && i.matches('^b_.*') || d.kind=='photo' && i.matches('^f_.*')) && vn_linkShape(t,i,d) || (d.kind=='summary' && vn_summaryShape(t,i,d))) || (vx_kind(d.kind) && vx_create(t,i,d));}
+ function vn_updateOk(t,i,d){let old=resource.data;return d.kind in ['domain','domainPublic','domainHidden'] ? vd_update(t,i,old,d) : ((d.kind=='service' && vn_serviceShape(t,i,d,old.bounds) && vn_serviceChange(old,d)) || (d.kind=='page' && vn_pageShape(d) && vn_pageInService(t,i,d) && vn_pageChange(t,i,old,d)) || (d.kind=='single' && vn_singleShape(d) && vn_singleChange(old,d) && (!d.row.diff(old.row).affectedKeys().hasAny(['day','visitId','destinationId']) || freshScheduleLink(t,d.row)))) || (vx_kind(d.kind) && vx_update(t,i,old,d));}
+ function vn_editMode(t,i,d,old){let c=vn_op(t,d.op); return c.mode=='write' || (d.kind=='single' && old.kind=='single' && c.before[i]==old.row && d.row.diff(old.row).affectedKeys().hasOnly(['time','manualKm','manualMins']) && d.row!=old.row && (c.mode=='patch' || (c.mode=='undo' && vn_undoRow(t,c,i,d))));}
+ function vn_undoRow(t,c,i,d){let o=get(/databases/$(database)/documents/planVNextTrips/$(t)/ops/$(c.original)).data;return o.mode=='patch' && o.actor==c.actor && o.rev==c.expected && o.ids.toSet()==c.ids.toSet() && o.before[i]==d.row && o.items[i].row==c.before[i];}
+ function vn_createMode(t,d){return vn_op(t,d.op).mode=='write';}
+
+  allow read: if ga_canonicalRead(t) && (vn_member(t));
+  allow get: if resource==null && (master() || tripAccess(t));
+  allow create: if generationActive() && (master() && idOk(t) && freshPair(t) && freshRoot(request.resource.data) && tripShape(getAfter(tripPath(t)).data));
+  allow update: if generationActive() && (ga_canonicalWrite(t) && (vn_master(t) && vn_keys(request.resource.data,['schema','rev','op','closed']) && request.resource.data.schema=='tripoh-plan-v2' && request.resource.data.schema==resource.data.schema && liveTrip(t) && editableTrip(t) && noDeleteJob(t) && getAfter(tripPath(t)).data==get(tripPath(t)).data && !resource.data.closed && request.resource.data.closed==resource.data.closed && request.resource.data.rev==resource.data.rev+1 && vn_id(request.resource.data.op) && request.resource.data.op!=resource.data.op && vn_op(t,request.resource.data.op).rev==request.resource.data.rev && vn_first(t,vn_op(t,request.resource.data.op),request.resource.data.rev,request.resource.data.op)));
+  allow update: if generationActive() && (ga_canonicalWrite(t) && (!master() && vx_memberRoot(t,request.resource.data,resource.data)));
+  match /ops/{o}{
+   allow get: if ga_canonicalRead(t) && (liveTrip(t) && (vn_master(t)||vx_memberOp(t,o) && (!exists(/databases/$(database)/documents/planVNextTrips/$(t)/ops/$(o))||resource.data.actor==request.auth.uid)));
+   allow list: if ga_canonicalRead(t) && (vn_master(t) && liveTrip(t));
+   allow create: if generationActive() && (ga_canonicalWrite(t) && (vn_master(t) && vn_id(o) && vn_validOp(request.resource.data) && vn_moves(t) && vn_nextRoot(t).op==o && request.resource.data.expected==vn_root(t).rev && request.resource.data.rev==vn_nextRoot(t).rev && vn_rest(t,request.resource.data,request.resource.data.rev,o)));
+   allow create: if generationActive() && (ga_canonicalWrite(t) && (!master() && vx_memberReceipt(t,o,request.resource.data)));
+  }
+  // Trusted provisioning/proof documents: no browser write permission.
+  match /media/{i} {
+   allow read: if ga_canonicalRead(t) && vn_member(t);
+   allow create,update: if generationActive() && (ga_canonicalWrite(t) && master() && liveTrip(t) && editableTrip(t) && noDeleteJob(t) && !vn_root(t).closed && i.matches('^[a-f0-9]{48}$')
+    && vn_keys(request.resource.data,['image','width','height','caption'])
+    && request.resource.data.image is string && request.resource.data.image.size()<=140000 && request.resource.data.image.matches('^data:image/(webp|jpeg);base64,[A-Za-z0-9+/=]+$')
+    && request.resource.data.width is int && request.resource.data.width>=1 && request.resource.data.width<=800
+    && request.resource.data.height is int && request.resource.data.height>=1 && request.resource.data.height<=800 && textOk(request.resource.data.caption,160));
+   allow delete: if generationActive() && (ga_canonicalWrite(t) && master() && liveTrip(t) && editableTrip(t) && noDeleteJob(t) && !vn_root(t).closed);
+  }
+
+  function sr_path(t){return /databases/$(database)/documents/planVNextTrips/$(t)/finance/rosterMembers;}
+  function sr_eligible(t,i,email){
+   let h=get(tripPath(t)).data;
+   let m=i=='master'?{}:get(/databases/$(database)/documents/members/$(email)).data;
+   return i=='master' ? email=='-' && get(/databases/$(database)/documents/groups/$(h.groupId)).data.get('masterParticipates',false)==true
+    : email is string && email.size()<=254 && m.memberId==i && m.active==true && m.uid is string && m.uid.size()>0 && h.groupId in assignedGroups(m);
+  }
+  function sr_valid(t,d,m){
+   let ids=d.participants;
+   return d.keys().toSet()==['tripId','groupId','participants','treasurerId','revision','authorityVersion','masterUid'].toSet()
+    && d.tripId==t && d.groupId==get(tripPath(t)).data.groupId && d.masterUid==request.auth.uid && d.revision==1 && d.authorityVersion==2
+    && ids is list && ids.size()>=1 && ids.size()<=4 && ids.size()==get(tripPath(t)).data.people && ids.toSet().size()==ids.size()
+    && (d.treasurerId=='' || d.treasurerId in ids)
+    && m.keys().toSet()==['emails'].toSet() && m.emails.keys().toSet()==ids.toSet()
+    && sr_eligible(t,ids[0],m.emails[ids[0]])
+    && (ids.size()<2 || sr_eligible(t,ids[1],m.emails[ids[1]]))
+    && (ids.size()<3 || sr_eligible(t,ids[2],m.emails[ids[2]]))
+    && (ids.size()<4 || sr_eligible(t,ids[3],m.emails[ids[3]]));
+  }
+
+  match /finance/roster {
+   allow get: if ga_canonicalRead(t) && vn_member(t);
+   allow create: if generationActive() && (master() && editableTrip(t) && noDeleteJob(t) && !vn_root(t).closed
+    && !exists(vn_itemPathForRoster(t)) && !exists(sr_path(t)) && sr_valid(t,request.resource.data,getAfter(sr_path(t)).data));
+  }
+  function vn_itemPathForRoster(t){return /databases/$(database)/documents/planVNextTrips/$(t)/items/a_config;}
+  match /finance/rosterMembers {
+   allow get: if master() && liveTrip(t);
+   allow create: if generationActive() && (master() && !exists(vx_rosterPath(t)) && existsAfter(vx_rosterPath(t))
+     && request.resource.data.keys().toSet()==['emails'].toSet()
+     && getAfter(vx_rosterPath(t)).data.masterUid==request.auth.uid
+     && getAfter(vx_rosterPath(t)).data.authorityVersion==2);
+  }
+
+  match /closureProofs/{o} { allow get: if ga_canonicalRead(t) && (vn_master(t) && liveTrip(t)); }
+  // Restored guest history has no live bearer tokens and is master read-only.
+  match /restoredGuestHistory/{i} { allow get,list: if ga_canonicalRead(t) && (vn_master(t) && liveTrip(t)); }
+  match /guestMenus/{key}/items/{i}{
+   allow get,list: if ga_canonicalRead(t) && (vn_master(t)&&liveTrip(t)||vx_guest(t,key));
+   allow create,update: if generationActive() && (vn_master(t) && editableTrip(t) && getAfter(tripPath(t)).data==get(tripPath(t)).data && noDeleteJob(t)
+    && get(guestInvitePath(key)).data.tripId==t && vn_root(t).schema=='tripoh-plan-v2'
+    && guestBinding(get(guestInvitePath(key)).data,get(tripPath(t)).data) && vx_guestMenu(t,i,request.resource.data));
+  }
+  match /guestOrders/{key}/items/{i}{
+   allow get,list: if ga_canonicalRead(t) && (vn_master(t)&&liveTrip(t)||vx_guest(t,key));
+   allow create,update: if generationActive() && (request.auth==null && vx_guest(t,key) && get(guestInvitePath(key)).data.get('acceptedAt',null)!=null
+    && get(tripPath(t)).data.status!='여행완료' && vn_root(t).schema=='tripoh-plan-v2' && !vn_root(t).closed
+    && vx_guestEnabled(t,key,i) && vx_order(t,i,request.resource.data));
+  }
+  match /personal/{u}/items/{i}{
+   allow read: if ga_canonicalRead(t) && (vx_owner(t,u));
+   allow create: if generationActive() && (ga_canonicalWrite(t) && (vx_owner(t,u) && liveTrip(t) && editableTrip(t) && getAfter(tripPath(t)).data==get(tripPath(t)).data && !vn_root(t).closed && noDeleteJob(t) && vn_id(i) && vx_personal(request.resource.data) && (request.resource.data.kind!='cost'||vd_date(t,request.resource.data.date)) && request.resource.data.revision==1 && (request.resource.data.kind!='cost'||request.resource.data.fx==null||request.resource.data.fx.history.size()==0)));
+   allow update: if generationActive() && (ga_canonicalWrite(t) && (vx_owner(t,u) && editableTrip(t) && getAfter(tripPath(t)).data==get(tripPath(t)).data && !vn_root(t).closed && noDeleteJob(t) && vx_personal(request.resource.data) && (request.resource.data.kind!='cost'||vd_date(t,request.resource.data.date)) && request.resource.data.kind==resource.data.kind && request.resource.data.revision==resource.data.revision+1 && (request.resource.data.kind!='cost'||(resource.data.fx==null ? request.resource.data.fx==null||request.resource.data.fx.history.size()==0 : request.resource.data.fx!=null && fxChange(resource.data,request.resource.data)))));
+  }
+  match /orders/{i}/people/{m}{
+   allow read: if ga_canonicalRead(t) && (vn_member(t));
+   allow create,update: if generationActive() && (freshEpoch(get(tripPath(t)).data) && editableTrip(t) && noDeleteJob(t)
+    && vn_root(t).schema=='tripoh-plan-v2' && !vn_root(t).closed && vx_orderOwner(t,m)
+    && getAfter(tripPath(t)).data==get(tripPath(t)).data && vx_order(t,i,request.resource.data));
+  }
+  match /items/{i}{
+   allow get: if ga_canonicalRead(t) && (resource==null && vn_member(t) && vx_memberId(t)!='' && i.matches('^x_'+vx_memberId(t)+'_[-_A-Za-z0-9]+$'));
+   allow read: if ga_canonicalRead(t) && (vn_member(t) && (vn_master(t) || resource.data.kind in ['service','page','single','expense','photo','summary','domainPublic','cost','costLink','classification','transfer','accountConfig','accountClosure','menuItem','check','record','legacyMap']));
+   allow create: if generationActive() && (freshEpoch(get(tripPath(t)).data) && (google() && vn_id(i) && vn_matches(t,i,request.resource.data,0,true) && vn_createOk(t,i,request.resource.data)));
+   allow update: if generationActive() && (freshEpoch(get(tripPath(t)).data) && (google() && vn_matches(t,i,request.resource.data,vn_editCount(resource.data,request.resource.data),false) && vn_updateOk(t,i,request.resource.data) && vn_editMode(t,i,request.resource.data,resource.data)));
+  }
+ 
+  }
+  // Default deny for all other paths.
+  match /{document=**} { allow read, write: if false; }
+ }
+}
+

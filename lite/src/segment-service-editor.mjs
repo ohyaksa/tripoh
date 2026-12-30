@@ -1,4 +1,5 @@
 import {TRANSPORT_TYPES,STAY_TYPES,RESERVATION_TYPES,RESERVATION_STATES,PAYMENT_STATES,transportElapsed,stayPeriod,TRANSPORT_DETAIL_FIELDS} from './segment-services.mjs';
+import {EMPTY_SLOT_MASK} from './plan-vnext-stay.mjs';
 import {label,currencies} from './route-plan.mjs';
 const labels={
  transport:'교통',stay:'숙박',reservation:'예약',car:'자동차',air:'항공기',train:'기차',bus:'버스',ship:'선박',walk:'도보',camper:'캠핑카',other:'기타·미정',hotel:'호텔·리조트·모텔',rental:'렌트·펜션·에어비앤비',attraction:'관광·입장권',restaurant:'식당',
@@ -20,16 +21,16 @@ function field(p,title,r,k,type='text'){
 const boolean=(p,title,r,k)=>select(p,title,r[k]==null?'':String(r[k]),[['','미정'],['true','예'],['false','아니요']],v=>{r[k]=v===''?null:v==='true';});
 const detailKey={car:'vehicle',air:'flight',train:'rail',bus:'bus',ship:'ship',walk:'walking',camper:'camper',other:'other'};
 const detailLabel={car:'차량 정보',air:'항공편 상세',train:'열차·좌석',bus:'버스 상세',ship:'선박·객실',walk:'도보 경로',camper:'캠핑카 정보',other:'이동 상세'};
-export function mountSegmentServices(parent,{visit,plan,records,originalIds}){
+export function mountSegmentServices(parent,{visit,plan,records,originalIds,isolated=false,domainFilter=null}){
  const panel=add(parent,'details');panel.className='segment-services';
  const own=()=>records.filter(r=>r.segmentId===visit.id);
  add(panel,'summary','교통·숙박·예약 ('+own().filter(r=>!r.archived).length+')');
- add(panel,'small','마스터 관리 · 예약금액은 실제 가계부에 자동 추가되지 않습니다. 전체 여행 저장 시 함께 저장됩니다.');
+ add(panel,'small',isolated?'격리 신규 DB · 예약금액은 가계부에 자동 추가되지 않습니다.':'마스터 관리 · 예약금액은 실제 가계부에 자동 추가되지 않습니다. 전체 여행 저장 시 함께 저장됩니다.');
  const list=add(panel,'div');let activeId=null;
  const render=()=>{
   list.replaceChildren();panel.firstChild.textContent='교통·숙박·예약 ('+own().filter(r=>!r.archived).length+')';
   const ds=[['','여행지 선택'],...plan.destinations.map(d=>[d.id,label(d)+(d.archived?' · 보관':'')])];
-  for(const r of own()){
+  for(const r of own().filter(r=>!domainFilter||r.kind===domainFilter)){
    const item=add(list,'details');const heading=add(item,'summary',labels[r.kind]+' · '+labels[r.type]+(r.archived?' · 보관':''));item.open=activeId===r.id;heading.onclick=()=>{if(item.open){activeId=null;return;}activeId=r.id;for(const other of list.children)if(other!==item)other.open=false;};
    if(r.archived||visit.archived){
     if(!visit.archived)btn(item,'복구',()=>{r.archived=false;render();});
@@ -56,6 +57,10 @@ export function mountSegmentServices(parent,{visit,plan,records,originalIds}){
    }else if(r.kind==='stay'){
     field(item,'숙소 이름',r,'name');
     for(const [key,title] of [['checkin','체크인'],['checkout','체크아웃']]){field(item,title+' 날짜',r,key,'date');field(item,title+' 시각',r,key+'Time','time');}
+    if(isolated){
+     if(!r.stayPlan)btn(item,'중간 숙박 일정 연결 (최대 14박)',()=>{r.stayPlan={morning:'09:00',evening:'20:00',locked:EMPTY_SLOT_MASK,completed:EMPTY_SLOT_MASK};render();});
+     if(r.stayPlan){field(item,'숙소 출발 시각',r.stayPlan,'morning','time');field(item,'숙소 복귀 시각',r.stayPlan,'evening','time');}
+    }
     field(item,'인원',r,'people','number');field(item,'객실 수',r,'rooms','number');
     for(const [k,title] of [['address','주소'],['phone','전화'],['room','객실 정보'],['mapUrl','지도 URL']])field(item,title,r,k);
     boolean(item,'조식',r,'breakfast');boolean(item,'주차',r,'parking');
@@ -79,10 +84,10 @@ export function mountSegmentServices(parent,{visit,plan,records,originalIds}){
     }catch{summary.textContent='날짜·시간대 입력 확인';}};
     item.addEventListener('input',refresh);item.addEventListener('change',refresh);refresh();
    }
-   btn(item,originalIds.has(r.id)?'보관':'입력 취소',()=>{if(!confirm(originalIds.has(r.id)?'서비스를 보관할까요?':'신규 입력을 취소할까요?'))return;if(originalIds.has(r.id))r.archived=true;else records.splice(records.indexOf(r),1);render();});
+   if(!isolated||!originalIds.has(r.id))btn(item,originalIds.has(r.id)?'보관':'입력 취소',()=>{if(!confirm(originalIds.has(r.id)?'서비스를 보관할까요?':'신규 입력을 취소할까요?'))return;if(originalIds.has(r.id))r.archived=true;else records.splice(records.indexOf(r),1);render();});
   }
  };
- if(!visit.archived)for(const kind of ['transport','stay','reservation'])btn(panel,labels[kind]+' 추가',()=>{
+ if(!visit.archived)for(const kind of ['transport','stay','reservation'].filter(k=>!domainFilter||k===domainFilter))btn(panel,labels[kind]+' 추가',()=>{
   const common={id:crypto.randomUUID(),segmentId:visit.id,kind,archived:false,memo:''},dest=plan.destinations.find(d=>d.id===visit.destinationId);
   const endpoint=()=>({destinationId:visit.destinationId,date:visit.start??'',time:''});
   records.push(kind==='transport'?{...common,type:'car',departure:endpoint(),arrival:{...endpoint(),date:visit.end??visit.start??''},details:{},operator:'',serviceNumber:'',reservationId:null}:kind==='stay'?{...common,type:'hotel',name:'',checkin:visit.start??'',checkout:visit.end??'',people:1,rooms:1,amount:null,currency:dest?.currency??'',includedInTransport:false}: {...common,type:'transport',state:'unbooked',payment:'unpaid',amount:null,currency:dest?.currency??''});

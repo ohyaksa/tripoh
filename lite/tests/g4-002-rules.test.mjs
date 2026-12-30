@@ -1,0 +1,23 @@
+import {test,after} from 'node:test';
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import {initializeTestEnvironment,assertFails} from '@firebase/rules-unit-testing';
+import * as db from 'firebase/firestore';
+import {renderProductionRules} from '../tools/g4-stage-production.mjs';
+const projectId='demo-tripoh-g2-003';
+if(process.env.FIRESTORE_EMULATOR_HOST!=='127.0.0.1:8787')throw Error('loopback only');
+const pin={origin:'https://ai-tripoh.github.io',scope:'/lite/',databaseId:'(default)',generation:'g4-'+'a'.repeat(32),firebase:{projectId:'tripoh-g4-fixture',authDomain:'tripoh-g4-fixture.firebaseapp.com',apiKey:'AIza'+'x'.repeat(35),appId:'1:123456:web:abcdef'}};
+const g={projectId:pin.firebase.projectId,databaseId:'(default)',generation:pin.generation,schema:'tripoh-plan-v2'},group='1'.repeat(48);
+const env=await initializeTestEnvironment({projectId,firestore:{host:'127.0.0.1',port:8787,rules:renderProductionRules(readFileSync('firestore.g3fresh-g3011r.rules','utf8'),pin)}});
+after(()=>env.cleanup());const ref=(f,...p)=>db.doc(f,...p),admin=fn=>env.withSecurityRulesDisabled(c=>fn(c.firestore()));
+test('T06 generated Rules compile on actual loopback server; old Google UID/master/member unchanged; wrong marker and anonymous/forged role blocked',async()=>{
+ await env.clearFirestore();
+ await admin(async f=>{await db.setDoc(ref(f,'system','master'),{uid:'existing-master'});await db.setDoc(ref(f,'system','freshGeneration'),g);await db.setDoc(ref(f,'groups',group),{name:'existing group'});await db.setDoc(ref(f,'members','member@example.test'),{name:'member',email:'member@example.test',groupId:group,memberId:'2'.repeat(48),active:true,uid:'existing-member'});});
+ const claims=email=>({email,email_verified:true,firebase:{sign_in_provider:'google.com'}});
+ const master=env.authenticatedContext('existing-master',claims('master@example.test')).firestore(),member=env.authenticatedContext('existing-member',claims('member@example.test')).firestore(),wrong=env.authenticatedContext('wrong',claims('member@example.test')).firestore(),anon=env.unauthenticatedContext().firestore();
+ assert.equal((await db.getDocFromServer(ref(master,'system','master'))).data().uid,'existing-master');
+ assert.equal((await db.getDocFromServer(ref(member,'groups',group))).data().name,'existing group');
+ await assertFails(db.getDocFromServer(ref(wrong,'groups',group)));await assertFails(db.getDocFromServer(ref(anon,'groups',group)));await assertFails(db.setDoc(ref(member,'system','master'),{uid:'existing-member'}));
+ await assertFails(db.setDoc(ref(master,'system','freshGeneration'),g));await db.setDoc(ref(master,'groups','3'.repeat(48)),{name:'new group'});
+ await admin(f=>db.setDoc(ref(f,'system','freshGeneration'),{...g,generation:'g3-010-fresh'}));await assertFails(db.getDocFromServer(ref(master,'system','master')));await assertFails(db.getDocFromServer(ref(member,'groups',group)));await assertFails(db.setDoc(ref(master,'groups','4'.repeat(48)),{name:'forbidden'}));
+});

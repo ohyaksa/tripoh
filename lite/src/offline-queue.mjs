@@ -2,7 +2,7 @@
 // Trusted UI must verify the active member scope, role and offline lease before entry.
 // Scope is a local partition, not proof of authentication.
 import {snapshotScopeKey} from './offline-policy.mjs';
-import {expenseData} from './travel-store.mjs';
+import {expenseData} from './travel-expense-data.mjs';
 import {guideNoteData,validGuideKey} from './guide-notes.mjs';
 const DB='tripoh-outbox-v1',STORE='operations';
 const validId=v=>typeof v==='string'&&/^[A-Za-z0-9_-]{1,128}$/.test(v);

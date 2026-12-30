@@ -1,0 +1,94 @@
+import {before,after,test} from 'node:test';
+import assert from 'node:assert/strict';
+import {readFileSync,mkdtempSync,rmSync,statSync} from 'node:fs';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
+import {initializeTestEnvironment,assertFails} from '@firebase/rules-unit-testing';
+import * as db from 'firebase/firestore';
+import * as auth from 'firebase/auth';
+import * as app from 'firebase/app';
+import {connectFreshIsolatedPlan} from '../src/plan-fresh-entry.mjs';
+import {createFreshSdkControl} from '../src/fresh-sdk-control.mjs';
+import {createFreshLinks} from '../src/plan-fresh-links.mjs';
+import {createFreshBackupOperator} from '../src/fresh-backup-operator-local.mjs';
+import {bootstrapEmptyFreshLocal} from '../src/fresh-bootstrap-local.mjs';
+const projectId='demo-tripoh-g2-003',group='1'.repeat(48),memberId='3'.repeat(48),marker={projectId,databaseId:'(default)',generation:'g3-010-fresh',schema:'tripoh-plan-v2'};
+if(process.env.FIRESTORE_EMULATOR_HOST!=='127.0.0.1:8787'||process.env.FIREBASE_AUTH_EMULATOR_HOST!=='127.0.0.1:9099')throw Error('loopback emulators only');
+let env,master,member,anon,masterToken,memberToken,uid,bUid,dir;
+const apps=[];
+const ref=(f,...p)=>db.doc(f,...p),admin=fn=>env.withSecurityRulesDisabled(c=>fn(c.firestore()));
+const trip={groupId:group,name:'fixture',region:'서울',scope:'domestic',area:'서울',country:'KR',start:'2027-01-01',end:'2027-01-12',people:2,status:'계획중'};
+const sched={day:3,time:'09:00',place:'일정',category:'관광',budgetCategory:'기타',budget:0,memo:'SECRET'};
+const img={image:'data:image/jpeg;base64,/9j/2Q==',width:1,height:1,caption:'selected'};
+const sign=async(name)=>{const a=app.initializeApp({projectId,apiKey:'fake-api-key'},'g3013-'+name);apps.push(a);const au=auth.getAuth(a);auth.connectAuthEmulator(au,'http://127.0.0.1:9099',{disableWarnings:true});const {user}=await auth.signInWithCredential(au,auth.GoogleAuthProvider.credential(JSON.stringify({sub:'g3013-'+name,email:name+'@example.test',email_verified:true,name})));const f=db.getFirestore(a);db.connectFirestoreEmulator(f,'127.0.0.1',8787);return {f,user,token:await user.getIdToken()};};
+let serial=0;
+function store(f,role='master'){const session=async()=>({uid:role==='master'?uid:bUid,role,email:role+'@example.test',memberId,groupId:group});const control=createFreshSdkControl({db,f,session});return connectFreshIsolatedPlan({db,f,session,randomId:()=> 'g3011_'+(++serial),control});}
+const create=async()=>{const s=store(master.f);const t=await s.createTrip(trip);return {s,t,a:s.planVNext,e:(await s.getTripAccess(t)).freshEpoch};};
+const read=(f,...p)=>db.getDocFromServer(ref(f,...p));
+before(async()=>{env=await initializeTestEnvironment({projectId,firestore:{host:'127.0.0.1',port:8787,rules:readFileSync('firestore.g3fresh-g3011r.rules','utf8')}});await env.clearFirestore();
+ master=await sign('master');member=await sign('member');uid=master.user.uid;bUid=member.user.uid;masterToken=master.token;memberToken=member.token;
+ const f=env.unauthenticatedContext().firestore();anon={f,links:createFreshLinks({db,f,session:async()=>({role:'guest'})})};dir=mkdtempSync(join(tmpdir(),'g3011-fixture-'));});
+after(async()=>{for(const a of apps)await app.deleteApp(a);await env?.cleanup();if(dir)rmSync(dir,{recursive:true,force:true});});
+
+const boot=()=>({token:masterToken,expectedUid:uid,expectedEmail:'master@example.test',confirmation:'INITIALIZE_EMPTY_DEMO_ONLY'});
+test('F01 empty trusted bootstrap, no first-user self appointment, reject nonempty database and repeat',async()=>{
+ await assertFails(db.setDoc(ref(master.f,'system','master'),{uid}));
+ await assertFails(db.setDoc(ref(master.f,'system','freshGeneration'),marker));
+ await assert.rejects(()=>bootstrapEmptyFreshLocal({...boot(),token:memberToken}));
+ await admin(f=>db.setDoc(ref(f,'legacyFixture','old'),{value:'KEEP'}));
+ await assert.rejects(()=>bootstrapEmptyFreshLocal(boot()),/빈 DB/);
+ await admin(async f=>{assert.equal((await read(f,'legacyFixture','old')).data().value,'KEEP');await db.deleteDoc(ref(f,'legacyFixture','old'));});
+ assert.equal((await bootstrapEmptyFreshLocal(boot())).initialized,true);
+ await assert.rejects(()=>bootstrapEmptyFreshLocal(boot()),/빈 DB/);
+ assert.deepEqual((await read(master.f,'system','freshGeneration')).data(),marker);
+ assert.equal((await read(master.f,'system','master')).data().uid,uid);
+ await assertFails(read(member.f,'system','master'));
+ assert.equal((await store(master.f).listTrips()).length,0);
+ await db.setDoc(ref(master.f,'groups',group),{name:'new group',masterParticipates:true});
+ await db.setDoc(ref(master.f,'members','member@example.test'),{email:'member@example.test',name:'member',uid:null,groupId:group,memberId,active:true});
+ await db.updateDoc(ref(member.f,'members','member@example.test'),{uid:bUid});
+});
+test('F02 actual share selected photo lifecycle: modified/deleted source denies public copy; unrelated photo never exposed',async()=>{
+ const {s,t,a,e}=await create();
+ await a.saveSchedule(t,{expectedRevision:0,opId:'one',scheduleId:'n_one',input:sched});
+ const selected=await a.saveTripPhoto(t,img),other=await a.saveTripPhoto(t,{...img,caption:'PRIVATE'});
+ const k=await a.publishFreshShare({tripId:t,epoch:e,revision:1,photoIds:[selected],confirmation:'PUBLISH_SELECTED_SHARE'});
+ assert.equal((await anon.links.readSharedTrip(k)).schedules.length,1);
+ assert.equal((await anon.links.readSharedPhoto(k,selected)).caption,'selected');
+ await assert.rejects(()=>anon.links.readSharedPhoto(k,other));
+ await a.saveTripPhoto(t,{...img,caption:'changed'},selected);await assert.rejects(()=>anon.links.readSharedPhoto(k,selected));
+ const k2=await a.publishFreshShare({tripId:t,epoch:e,revision:1,photoIds:[selected],confirmation:'PUBLISH_SELECTED_SHARE'});
+ assert.equal((await anon.links.readSharedPhoto(k2,selected)).caption,'changed');
+ await a.deleteTripPhoto(t,selected);await assert.rejects(()=>anon.links.readSharedPhoto(k2,selected));
+ assert.equal((await a.readTripPhotos(t)).length,1);
+ assert.equal((await anon.links.readSharedTrip(k2)).schedules.length,1);
+});
+test('F03 missing or mismatched generation prevents direct master/member/public/guest reads and writes',async()=>{
+ const {s,t,a,e}=await create();
+ await a.saveSchedule(t,{expectedRevision:0,opId:'two',scheduleId:'n_one',input:sched});
+ const k=await a.publishFreshShare({tripId:t,epoch:e,revision:1,photoIds:[],confirmation:'PUBLISH_SELECTED_SHARE'});
+ const inv=await a.createGuestInvite(t,k,'visitor');
+ assert.equal((await anon.links.readGuestInvite(inv)).name,'visitor');
+ assert.equal((await read(member.f,'members','member@example.test')).exists(),true);
+ for(const v of [null,{...marker,generation:'old-generation'}]){
+  await admin(f=>v?db.setDoc(ref(f,'system','freshGeneration'),v):db.deleteDoc(ref(f,'system','freshGeneration')));
+  await assertFails(read(master.f,'trips',t));await assertFails(read(master.f,'groups',group));await assertFails(read(member.f,'members','member@example.test'));await assertFails(read(member.f,'planVNextTrips',t));
+  await assert.rejects(()=>anon.links.readSharedTrip(k));await assert.rejects(()=>anon.links.readGuestInvite(inv));await assert.rejects(()=>anon.links.acceptGuestInvite(inv));
+  await assertFails(db.setDoc(ref(master.f,'groups','9'.repeat(48)),{name:'denied'}));
+ }
+ await admin(f=>db.setDoc(ref(f,'system','freshGeneration'),marker));
+ assert.equal((await anon.links.readGuestInvite(inv)).name,'visitor');
+});
+test('F04 backup future program only: wrong signing key and nonfresh test source rejected, valid backup restored locked',async()=>{
+ const {s,t,a,e}=await create();const pass='fixture-password-123',keyFile=join(dir,'a.key'),otherKey=join(dir,'b.key');await a.saveTripPhoto(t,img);
+ const op=createFreshBackupOperator({idToken:async()=>masterToken,keyFile}),wrong=createFreshBackupOperator({idToken:async()=>masterToken,keyFile:otherKey});
+ const arg={sourceTripId:t,pass,confirmation:'EXPORT_TRUSTED_BACKUP'};
+ const envp=await op.exportSnapshot(arg);
+ await assert.rejects(()=>wrong.restoreSnapshot({...arg,envelope:envp,confirmation:'RESTORE_NEW_LOCKED_TRIP'}),/서명/);
+ await admin(async f=>{await db.updateDoc(ref(f,'trips',t),{freshEpoch:db.deleteField()});});
+ await assert.rejects(()=>op.exportSnapshot(arg));
+ await admin(f=>db.updateDoc(ref(f,'trips',t),{freshEpoch:e}));
+ const r=await op.restoreSnapshot({...arg,envelope:envp,confirmation:'RESTORE_NEW_LOCKED_TRIP'});
+ assert.ok(r.locked);assert.notEqual(r.tripId,t);assert.equal((await a.readTripPhotos(r.tripId)).length,1);
+ await assert.rejects(()=>op.restoreSnapshot({...arg,envelope:envp,confirmation:'RESTORE_NEW_LOCKED_TRIP'}),/이미 복원/);
+});

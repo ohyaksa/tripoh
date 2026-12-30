@@ -1,0 +1,23 @@
+import {before,after,test} from 'node:test';
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import {initializeTestEnvironment,assertFails} from '@firebase/rules-unit-testing';
+import * as db from 'firebase/firestore';
+import {connectIsolatedFresh} from '../src/firebase-adapter.mjs';
+if(process.env.FIRESTORE_EMULATOR_HOST!=='127.0.0.1:8787')throw Error('emulator only');
+const projectId='demo-tripoh-g2-003',g='1'.repeat(48),mid='3'.repeat(48);
+let env,f,m,store,member;
+const ref=(f,...a)=>db.doc(f,...a),base={groupId:g,name:'presentation',region:'서울',scope:'domestic',area:'서울',country:'KR',start:'2027-01-01',end:'2027-01-05',people:2,status:'계획중'};
+before(async()=>{env=await initializeTestEnvironment({projectId,firestore:{host:'127.0.0.1',port:8787,rules:readFileSync('firestore.g3fresh.rules','utf8')}});await env.clearFirestore();await env.withSecurityRulesDisabled(async c=>{const a=c.firestore();await db.setDoc(ref(a,'system','master'),{uid:'master'});await db.setDoc(ref(a,'groups',g),{name:'fixture'});await db.setDoc(ref(a,'members','member@example.test'),{uid:'member',email:'member@example.test',groupId:g,memberId:mid,active:true,name:'member'});});
+const make=(uid,role)=>{const u={uid,role,email:uid+'@example.test',groupId:g,memberId:mid};return [env.authenticatedContext(uid,{email:u.email,email_verified:true,firebase:{sign_in_provider:'google.com'}}).firestore(),u];};const [a,u]=make('master','master'),[b,v]=make('member','member');f=a;m=b;store=await connectIsolatedFresh({db,f,session:async()=>u,randomId:()=> 'presentation'});member=await connectIsolatedFresh({db,f:m,session:async()=>v,randomId:()=> 'forbidden'});await store.createTrip(base);});
+after(()=>env?.cleanup());
+const expected=async()=>{const h=await store.getTripAccess('presentation'),s=await store.planVNext.readWorkspace('presentation');return {freshEpoch:h.freshEpoch,scheduleRevision:h.scheduleRevision,revision:s.revision};};
+test('R01 direct Rules master presentation without trusted RPC: member write, invalid cover and 3 notices denied',async()=>{const e=await expected();await assertFails(db.updateDoc(ref(m,'trips','presentation'),{coverAsset:'005',scheduleRevision:1}));for(const v of [{coverAsset:'151'},{coverAsset:'https://example.test/x'},{notices:['a','b','c']},{notices:[1]}])await assertFails(db.updateDoc(ref(f,'trips','presentation'),{...v,scheduleRevision:1}));await store.updatePresentation('presentation',{coverAsset:'005',notices:['첫 공지','둘째 공지']},e);const h=await member.getTripAccess('presentation');assert.equal(h.coverAsset,'005');assert.deepEqual(h.notices,['첫 공지','둘째 공지']);assert.equal((await store.planVNext.readPlan('presentation')).revision,0);await assert.rejects(()=>store.updatePresentation('presentation',{coverAsset:'006',notices:[]},e));});
+test('R02 presentation persists across header edit, complete blocks direct writes, reopen preserves data',async()=>{await store.updateTrip('presentation',{...base,name:'edit'},await expected());assert.equal((await store.getTripAccess('presentation')).coverAsset,'005');await store.setCompleted('presentation',true,await expected());let e=await expected();await assertFails(db.updateDoc(ref(f,'trips','presentation'),{coverAsset:'006',scheduleRevision:e.scheduleRevision+1}));await assert.rejects(()=>store.updatePresentation('presentation',{coverAsset:'006',notices:[]},e));await store.setCompleted('presentation',false,e);assert.deepEqual((await store.getTripAccess('presentation')).notices,['첫 공지','둘째 공지']);});
+test('R03 personal owner copy uses new trip only, denies duplicate and other owners',async()=>{
+ const target=await connectIsolatedFresh({db,f,session:async()=>({uid:'master',role:'master'}),randomId:()=> 'own_target'});await target.createTrip({...base,name:'copy target'});
+ const t='presentation',v={kind:'record',text:'개인 소유 원본',asset:''};await member.planVNext.savePersonalExtra(t,'mine',v,0);
+ const req={sourceTripId:t,targetTripId:'own_target',itemId:'mine',expectedRevision:1,confirmation:'COPY_OWN_PERSONAL_ITEM'};
+ await assert.rejects(()=>store.planVNext.copyOwnPersonalExtra(req));await assert.rejects(()=>member.planVNext.copyOwnPersonalExtra({...req,expectedRevision:2}));
+ assert.ok((await member.planVNext.copyOwnPersonalExtra(req)).copied);await assert.rejects(()=>member.planVNext.copyOwnPersonalExtra(req));assert.equal((await member.planVNext.readPersonalExtras(t))[0].text,v.text);assert.equal((await member.planVNext.readPersonalExtras('own_target'))[0].text,v.text);assert.equal((await store.planVNext.readPersonalExtras('own_target')).length,0);
+});

@@ -44,6 +44,7 @@ export function snapshotPlan(trip={}){
 }
 export function chooseCover(plan,{photo=null,assets=catalog,continents=continentKeys,trip=null,travelMode=null}={}){
  if(photo?.id&&/^data:image\/(webp|jpeg|png);base64,[A-Za-z0-9+/=]+$/.test(photo.src))return {items:[photo],extra:0};
+ const chosen=typeof trip?.coverAsset==='string'&&assets.find(a=>a.id==='cover-'+trip.coverAsset&&valid(a));if(chosen)return {items:[chosen],extra:0};
  const active=orderedDestinations(plan),fallback=!active.length&&trip?legacyDestination(trip):null;
  if(fallback)active.push(fallback);
  const countries=new Map();for(const d of active)if(!countries.has(d.countryCode))countries.set(d.countryCode,d);
