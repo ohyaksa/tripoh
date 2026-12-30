@@ -25,6 +25,17 @@ export function guardTrustedCommits(t,beforeCommit){
  checkedTransport(t);if(typeof beforeCommit!=='function')err();
  const out=Object.freeze({...t,async call(path,body,optional=false){checkedRestPath(path);if(path==='/documents:commit')await beforeCommit();return t.call(path,body,optional);}});brand.add(out);return out;
 }
+// Narrow capability: no mutation endpoint, even when ADC has owner rights.
+export function guardTrustedReadOnly(t){
+ checkedTransport(t);
+ const out=Object.freeze({...t,async call(path,body,optional=false){
+  checkedRestPath(path);
+  if(path.endsWith(':listCollectionIds')){
+   if(!body||typeof body!=='object'||Array.isArray(body)||!Number.isInteger(body.pageSize)||body.pageSize<1||body.pageSize>100||Object.keys(body).some(k=>!['pageSize','pageToken'].includes(k))||('pageToken' in body&&(typeof body.pageToken!=='string'||body.pageToken.length>8192)))err();
+  }else if(body!==undefined||path.split('?')[0].includes(':'))err();
+  return t.call(path,body,optional);
+ }});brand.add(out);return out;
+}
 function wireRequest(request,hostname,port,path,body,optional,credential){
  return new Promise((resolve,reject)=>{
   const payload=body===undefined?undefined:JSON.stringify(body);

@@ -2,7 +2,7 @@
 // unarmed in checkpoint; no HTTP server, deploy, or whole database reset.
 import {productionPin} from '../src/g4-production-pin.mjs';
 import {markerFor,markerMatches,validateProductionPin} from '../src/g4-target.mjs';
-import {createProductionTrustedTransport,checkedTransport,guardTrustedCommits} from '../src/plan-trusted-transport.mjs';
+import {createProductionTrustedTransport,checkedTransport,guardTrustedCommits,guardTrustedReadOnly} from '../src/plan-trusted-transport.mjs';
 import {createTrustedIdentityPreflight} from './g4-trusted-identity.mjs';
 import {createTrustedClosureAdapter} from '../src/plan-vnext-closure-local.mjs';
 import {createTrustedDeletionAuthority} from '../src/plan-fresh-authority-local.mjs';
@@ -28,21 +28,25 @@ export function createTrustedHostOperator({transport,verify,keyFile,deleteOption
 }
 // No SDK loaded until the approved pin is compiled into the trusted host and
 // explicit activation is supplied. Uses ADC; no key JSON or owner bearer.
-export async function openProductionTrustedHost({confirmation,expectedMasterUid,expectedMasterEmail,idToken,keyFile}){
+async function openHost({confirmation,expectedMasterUid,expectedMasterEmail,idToken,keyFile},readOnly){
  const pin=validateProductionPin(productionPin),marker=markerFor(pin);
  if(confirmation!=='REVIEWED_PIN_TRUSTED_HOST_ONLY'||typeof idToken!=='function'||!id(expectedMasterUid)||typeof expectedMasterEmail!=='string'||!expectedMasterEmail.includes('@')||process.env.FIRESTORE_EMULATOR_HOST||process.env.FIREBASE_AUTH_EMULATOR_HOST)fail();
  const [{initializeApp,applicationDefault,deleteApp},{getAuth}]=await Promise.all([import('firebase-admin/app'),import('firebase-admin/auth')]);
  const credential=applicationDefault(),app=initializeApp({projectId:marker.projectId,credential},'tripoh-owner-'+marker.generation);
  try{
- const transport=createProductionTrustedTransport({pin,credential,confirmation}),adminAuth=getAuth(app);
+ const raw=createProductionTrustedTransport({pin,credential,confirmation}),transport=readOnly?guardTrustedReadOnly(raw):raw,adminAuth=getAuth(app);
  // Only exact REST read of master and generation; same pinned transport as ops.
  const firestore={projectId:marker.projectId,databaseId:'(default)',doc(path){
   if(!['system/master','system/freshGeneration'].includes(path))fail();
   return {async get(){const d=await transport.call('/documents/'+path,undefined,true);return {exists:!!d,data:()=>Object.fromEntries(Object.entries(d?.fields??{}).map(([k,v])=>[k,v.stringValue]))};}};
  }};
  const identity=createTrustedIdentityPreflight({pin,adminAuth,firestore,expectedMasterUid,expectedMasterEmail});
- const operator=createTrustedHostOperator({transport,verify:async()=>identity.verify(await idToken()),keyFile});
  const verifyExistingMaster=async()=>identity.verifyExistingMaster(await idToken()),bootstrap=createFirstRunBootstrap({transport,verifyExistingMaster});
+ if(readOnly)return Object.freeze({verifyExistingMaster,inspectReset:()=>bootstrap.inspectReset(),close:()=>deleteApp(app)});
+ const operator=createTrustedHostOperator({transport,verify:async()=>identity.verify(await idToken()),keyFile});
  return Object.freeze({operator,verifyExistingMaster,bootstrap,close:()=>deleteApp(app)});
  }catch(e){await deleteApp(app);throw e;}
 }
+
+export const openProductionTrustedHost=options=>openHost(options,false);
+export const openProductionReadOnlyHost=options=>openHost(options,true);
