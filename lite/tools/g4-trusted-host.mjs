@@ -7,7 +7,7 @@ import {createTrustedIdentityPreflight} from './g4-trusted-identity.mjs';
 import {createTrustedClosureAdapter} from '../src/plan-vnext-closure-local.mjs';
 import {createTrustedDeletionAuthority} from '../src/plan-fresh-authority-local.mjs';
 import {createTrustedRestoreAuthority} from '../src/plan-vnext-restore-local.mjs';
-import {createPreservingBootstrap} from './g4-bootstrap-preserve.mjs';
+import {createFirstRunBootstrap} from './g4-first-run.mjs';
 import {serializeFreshAdminRequest} from '../src/fresh-admin-request.mjs';
 const fail=()=>{throw Error('신뢰 관리자·운영 대상·요청 확인');};
 const id=x=>typeof x==='string'&&/^[-_a-zA-Z0-9]{1,80}$/.test(x);
@@ -42,7 +42,7 @@ export async function openProductionTrustedHost({confirmation,expectedMasterUid,
  }};
  const identity=createTrustedIdentityPreflight({pin,adminAuth,firestore,expectedMasterUid,expectedMasterEmail});
  const operator=createTrustedHostOperator({transport,verify:async()=>identity.verify(await idToken()),keyFile});
- const verifyExistingMaster=async()=>identity.verifyExistingMaster(await idToken()),bootstrap=createPreservingBootstrap({transport,verifyExistingMaster});
+ const verifyExistingMaster=async()=>identity.verifyExistingMaster(await idToken()),bootstrap=createFirstRunBootstrap({transport,verifyExistingMaster});
  return Object.freeze({operator,verifyExistingMaster,bootstrap,close:()=>deleteApp(app)});
  }catch(e){await deleteApp(app);throw e;}
 }

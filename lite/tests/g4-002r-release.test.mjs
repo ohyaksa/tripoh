@@ -20,7 +20,7 @@ test('R03-1 actual offline web/host split, 150 photos and exact manifests, unarm
  const arg={sourceDir:process.cwd(),outDir:out,pin,photoManifest};
  const r=await stageExactRelease(arg);assert.equal(r.photos,150);assert.ok(r.stagedOnly);const manifest=JSON.parse(await readFile(join(out,'manifest-sha256.json'),'utf8'));for(const v of manifest)assert.equal(sha(await readFile(join(out,v.path))),v.sha256);
  const web=manifest.filter(x=>x.path.startsWith('web/'));assert.equal(web.filter(x=>/\/covers\/\d+\.webp$/.test(x.path)).length,150);assert.ok(!web.some(x=>/tools\/|trusted-transport|operator-local|fresh-bootstrap|restore-local|auth-local|migration-local/.test(x.path)));
- assert.ok(manifest.some(x=>x.path==='private-host/tools/g4-owner-cli.mjs'));assert.equal(await readFile(join(out,'web/lite/src/g4-production-pin.mjs'),'utf8'),await readFile(join(out,'private-host/src/g4-production-pin.mjs'),'utf8'));
+ assert.ok(manifest.some(x=>x.path==='private-host/tools/g4-owner-cli.mjs'));assert.ok(manifest.some(x=>x.path==='private-host/tools/g4-first-run.mjs'));assert.ok(!manifest.some(x=>x.path==='private-host/tools/g4-bootstrap-preserve.mjs'));assert.equal(await readFile(join(out,'web/lite/src/g4-production-pin.mjs'),'utf8'),await readFile(join(out,'private-host/src/g4-production-pin.mjs'),'utf8'));
  await assert.rejects(()=>stageExactRelease(arg));const bad=structuredClone(photoManifest);bad.entries[0].sha256='0'.repeat(64);await assert.rejects(()=>stageExactRelease({...arg,outDir:join(dir,'bad'),photoManifest:bad}));assert.equal(await stat(join(dir,'bad')).then(()=>true,()=>false),false);
  }finally{await rm(dir,{recursive:true,force:true});}
 });

@@ -1,0 +1,100 @@
+import {before,after,beforeEach,test} from 'node:test';
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import {initializeTestEnvironment,assertFails} from '@firebase/rules-unit-testing';
+import * as db from 'firebase/firestore';
+import * as auth from 'firebase/auth';
+import * as app from 'firebase/app';
+import {createFirstRunBootstrap,classifyFirstRunPath} from '../tools/g4-first-run.mjs';
+import {createLoopbackTrustedTransport,guardTrustedCommits} from '../src/plan-trusted-transport.mjs';
+import {verifyLocalMasterIdToken,verifyLocalGoogleIdToken} from '../src/plan-fresh-auth-local.mjs';
+import {DEMO_MARKER as marker} from '../src/g4-target.mjs';
+const projectId=marker.projectId;
+if(process.env.FIRESTORE_EMULATOR_HOST!=='127.0.0.1:8787'||process.env.FIREBASE_AUTH_EMULATOR_HOST!=='127.0.0.1:9099')throw Error('loopback only');
+const t=createLoopbackTrustedTransport(),apps=[];
+let env,owner,member,uid,memberUid,ownerToken,memberToken;
+const ref=(f,p)=>db.doc(f,p),admin=fn=>env.withSecurityRulesDisabled(c=>fn(c.firestore()));
+const read=(f,p)=>db.getDocFromServer(ref(f,p));
+const adminRead=async p=>{let result;await admin(async f=>{result=await read(f,p);});return result;};
+const write=(p,v)=>admin(f=>db.setDoc(ref(f,p),v));
+const rm=p=>admin(f=>db.deleteDoc(ref(f,p)));
+const sign=async name=>{
+ const a=app.initializeApp({projectId,apiKey:'fake-api-key'},'g4-003r-'+name);apps.push(a);
+ const au=auth.getAuth(a);auth.connectAuthEmulator(au,'http://127.0.0.1:9099',{disableWarnings:true});
+ const {user}=await auth.signInWithCredential(au,auth.GoogleAuthProvider.credential(JSON.stringify({sub:'g4-003r-'+name,email:name+'@example.test',email_verified:true,name})));
+ const f=db.getFirestore(a);db.connectFirestoreEmulator(f,'127.0.0.1',8787);return {f,user,token:await user.getIdToken()};
+};
+const b=(token=ownerToken,transport=t)=>createFirstRunBootstrap({transport,verifyExistingMaster:async()=>({...await verifyLocalMasterIdToken(token),target:marker})});
+const group='5'.repeat(48),memberPath='members/member@example.test';
+const fixturePaths=['trips/old','trips/old/schedules/s1','trips/orphan/schedules/hidden','sharedTrips/old/guestMenus/m1','guestInvites/old','shareRegistry/old','tripDeletionJobs/old',memberPath,'groups/'+group,'members/plus+fixture@example.test'];
+const authorityData={email:'member@example.test',name:'TEST',uid:null,groupId:group,memberId:'6'.repeat(48),active:true};
+async function fixtures(){for(const p of fixturePaths)await write(p,{fixture:true});await write(memberPath,authorityData);return fixturePaths;}
+const req=d=>({confirmation:'SEED_FIRST_GENERATION_VERIFIED_MASTER_ONLY',maintenanceConfirmed:true,expectedDigest:d});
+before(async()=>{
+ env=await initializeTestEnvironment({projectId,firestore:{host:'127.0.0.1',port:8787,rules:readFileSync('firestore.g3fresh-g3011r.rules','utf8')}});
+ owner=await sign('owner');member=await sign('member');uid=owner.user.uid;memberUid=member.user.uid;ownerToken=owner.token;memberToken=member.token;
+});
+beforeEach(async()=>{await env.clearFirestore();await write('system/master',{uid,legacyTestField:'discard'});});
+after(async()=>{for(const a of apps)await app.deleteApp(a);await env?.cleanup();});
+test('R01 read-only recursive exact inventory: travel, guest, orphan parents, deletion jobs, member and group tests; paths only',async()=>{
+ await fixtures();const a=await b().inspectReset();
+ assert.deepEqual(a.counts,{travel:7,authority:3,master:1,missingParents:2});assert.equal(a.resetCandidates,10);assert.equal(a.rows.length,13);assert.equal(a.masterReplaced,1);assert.equal(a.readOnly,true);
+ assert.ok(a.rows.some(x=>x.path==='tripDeletionJobs/old'&&x.kind==='travel-test-reset'));
+ assert.ok(a.rows.some(x=>x.path==='trips/orphan'&&!x.exists));
+ assert.ok(a.rows.some(x=>x.path==='members/plus+fixture@example.test'&&x.kind==='authority-test-reset'));
+ assert.ok(!JSON.stringify(a).includes('legacyTestField'));assert.ok(!JSON.stringify(a).includes('fixture":true'));
+ assert.equal(a.inventoryDigest,(await b().inspectReset()).inventoryDigest);
+ for(const p of fixturePaths)assert.equal((await adminRead(p)).exists(),true);
+ assert.equal((await adminRead('system/master')).data().legacyTestField,'discard');
+ assert.equal(classifyFirstRunPath('tripDeletionJobs/old'),'travel-test-reset');
+ assert.equal(classifyFirstRunPath('system/master'),'master-anchor-reseed');
+ assert.equal(classifyFirstRunPath('publicPhotos/cover'),'unknown-stop');
+});
+test('R02 fails closed for unknown roots, unknown system docs, master children, forged member and unarmed data',async()=>{
+ await assert.rejects(()=>b(memberToken).inspectReset());await assert.rejects(()=>b('fake').inspectReset());
+ await write('publicPhotos/preserved',{fixture:true});await assert.rejects(()=>b().inspectReset(),/미분류 루트/);await rm('publicPhotos/preserved');
+ await write('system/freshGeneration',{generation:'old'});await assert.rejects(()=>b().inspectReset(),/미분류 문서/);await rm('system/freshGeneration');
+ await write('system/master/child/orphan',{fixture:true});await assert.rejects(()=>b().inspectReset(),/미분류 하위/);await rm('system/master/child/orphan');
+ await rm('system/master');await assert.rejects(()=>b().inspectReset());
+ await assertFails(db.setDoc(ref(member.f,'system/master'),{uid:memberUid}));
+ assert.equal((await adminRead('system/master')).exists(),false);
+});
+test('R03 reset must be separately completed; exact digest, maintenance and revalidation required; no data deletion by inspector',async()=>{
+ await fixtures();const old=await b().inspectReset();await assert.rejects(()=>b().inspect(),/잔존/);
+ await assert.rejects(()=>b().seed(req(old.inventoryDigest)),/잔존/);
+ for(const p of fixturePaths)await rm(p); // synthetic loopback-only test fixture reset, not operator utility
+ const a=await b().inspect();assert.deepEqual(a.counts,{travel:0,authority:0,master:1,missingParents:0});
+ await assert.rejects(()=>b().seed({...req(a.inventoryDigest),maintenanceConfirmed:false}));
+ await assert.rejects(()=>b().seed({...req(a.inventoryDigest),confirmation:'SEED_GENERATION_PRESERVE_EXISTING_AUTHORITY'}));
+ await assert.rejects(()=>b().seed(req('0'.repeat(64))));
+ await write('system/master',{uid,legacyTestField:'modified'});await assert.rejects(()=>b().seed(req(a.inventoryDigest)),/인벤토리 불일치/);
+ assert.equal((await adminRead('system/freshGeneration')).exists(),false);
+ assert.deepEqual((await adminRead('system/master')).data(),{uid,legacyTestField:'modified'});
+});
+test('R04 transaction failure preserves master atomically; trusted owner reseeds once, old Google users remain but empty app authority',async()=>{
+ const a=await b().inspect();
+ const blocked=guardTrustedCommits(t,async()=>{throw Error('fixture commit denied');});
+ await assert.rejects(()=>b(ownerToken,blocked).seed(req(a.inventoryDigest)),/fixture commit denied/);
+ assert.deepEqual((await adminRead('system/master')).data(),{uid,legacyTestField:'discard'});
+ assert.equal((await adminRead('system/freshGeneration')).exists(),false);
+ const seed=await b().seed(req(a.inventoryDigest));
+ assert.deepEqual(seed,{initialized:true,masterReseeded:true,members:0,groups:0,travel:0,existingGoogleIdentityPreserved:true});
+ assert.deepEqual((await adminRead('system/master')).data(),{uid});
+ assert.deepEqual((await adminRead('system/freshGeneration')).data(),marker);
+ assert.equal((await verifyLocalGoogleIdToken(memberToken)).uid,memberUid);
+ assert.equal((await verifyLocalMasterIdToken(ownerToken)).uid,uid);
+ await assert.rejects(()=>b().seed(req(a.inventoryDigest)));await assert.rejects(()=>b(memberToken).inspectReset());
+ assert.equal((await adminRead(memberPath)).exists(),false);
+ await assertFails(read(member.f,'groups/'+group));
+ await assertFails(db.setDoc(ref(member.f,'system/master'),{uid:memberUid}));
+ await assertFails(db.setDoc(ref(member.f,'groups/'+group),{name:'forged'}));
+ await db.setDoc(ref(owner.f,'groups/'+group),{name:'first real group'});
+ assert.equal((await read(owner.f,'groups/'+group)).data().name,'first real group');
+});
+test('R05 multi-page read-only enumeration includes every record, not only the first 100',async()=>{
+ await admin(async f=>{const batch=db.writeBatch(f);for(let i=0;i<101;i++)batch.set(ref(f,'tripDeletionJobs/page-'+String(i).padStart(3,'0')),{fixture:true});await batch.commit();});
+ const a=await b().inspectReset();
+ assert.equal(a.counts.travel,101);assert.equal(a.rows.length,102);
+ assert.ok(a.rows.some(x=>x.path==='tripDeletionJobs/page-100'));
+ assert.equal((await adminRead('tripDeletionJobs/page-100')).exists(),true);
+});

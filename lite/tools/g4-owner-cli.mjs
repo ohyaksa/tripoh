@@ -7,10 +7,10 @@ try{
  const input=JSON.parse(raw);raw='';
  if(!input||typeof input.token!=='string'||!input.token||!input.request||typeof input.request!=='object'||Array.isArray(input.request))throw Error('입력 형식');
  const {command,token,request,expectedMasterUid,expectedMasterEmail,confirmation}=input;
- const commands=['verify-existing-master','inspect-bootstrap','seed-generation','provision-roster','close-settlement','delete-trip','list-deletion-jobs','export-snapshot','restore-snapshot'];
+ const commands=['verify-existing-master','inspect-reset','inspect-bootstrap','seed-generation','provision-roster','close-settlement','delete-trip','list-deletion-jobs','export-snapshot','restore-snapshot'];
  if(!commands.includes(command))throw Error('허용되지 않은 관리자 명령');
  h=await openProductionTrustedHost({confirmation,expectedMasterUid,expectedMasterEmail,idToken:async()=>token,keyFile:process.env.TRIPOH_BACKUP_KEY_FILE});
- const calls={'verify-existing-master':()=>h.verifyExistingMaster(),'inspect-bootstrap':()=>h.bootstrap.inspect(),'seed-generation':()=>h.bootstrap.seed(request),'provision-roster':()=>h.operator.provisionRoster(request),'close-settlement':()=>h.operator.closeSettlement(request),'delete-trip':()=>h.operator.deleteTrip(request),'list-deletion-jobs':()=>h.operator.listDeletionJobs(),'export-snapshot':()=>h.operator.exportSnapshot(request),'restore-snapshot':()=>h.operator.restoreSnapshot(request)};
+ const calls={'verify-existing-master':()=>h.verifyExistingMaster(),'inspect-reset':()=>h.bootstrap.inspectReset(),'inspect-bootstrap':()=>h.bootstrap.inspect(),'seed-generation':()=>h.bootstrap.seed(request),'provision-roster':()=>h.operator.provisionRoster(request),'close-settlement':()=>h.operator.closeSettlement(request),'delete-trip':()=>h.operator.deleteTrip(request),'list-deletion-jobs':()=>h.operator.listDeletionJobs(),'export-snapshot':()=>h.operator.exportSnapshot(request),'restore-snapshot':()=>h.operator.restoreSnapshot(request)};
  const result=await calls[command]();process.stdout.write(JSON.stringify({ok:true,result})+'\n');
 }catch{process.stderr.write(JSON.stringify({ok:false,error:'관리자 안전 확인 또는 실행 실패 · 승인 범위와 대상 확인 후 재시도'})+'\n');process.exitCode=1;}
 finally{await h?.close();}
