@@ -30,13 +30,17 @@ service cloud.firestore {
     && g in assignedGroups(get(memberPath()).data)
     && get(memberPath()).data.uid == request.auth.uid;
   }
-  function validGroup(g) { return g is string && g.matches('^[-_a-zA-Z0-9]{1,80}$') && exists(/databases/$(database)/documents/groups/$(g)); }
+  function groupIdShape(g) { return g is string && g.matches('^[-_a-zA-Z0-9]{1,80}$'); }
   function validGroups(d) {
    let a=assignedGroups(d);
    return a is list && a.size()>=1 && a.size()<=8 && a.toSet().size()==a.size() && d.groupId in a
-    && validGroup(a[0]) && (a.size()<2 || validGroup(a[1])) && (a.size()<3 || validGroup(a[2]))
-    && (a.size()<4 || validGroup(a[3])) && (a.size()<5 || validGroup(a[4]))
-    && (a.size()<6 || validGroup(a[5])) && (a.size()<7 || validGroup(a[6])) && (a.size()<8 || validGroup(a[7]));
+    && groupIdShape(a[0]) && (a.size()<2 || groupIdShape(a[1])) && (a.size()<3 || groupIdShape(a[2]))
+    && (a.size()<4 || groupIdShape(a[3])) && (a.size()<5 || groupIdShape(a[4])) && (a.size()<6 || groupIdShape(a[5])) && (a.size()<7 || groupIdShape(a[6])) && (a.size()<8 || groupIdShape(a[7]));
+  }
+  function guardedMemberAdd(email,d,old) {
+   let a=assignedGroups(d);
+   let added=a.toSet().difference(old.toSet());
+   return added.size()==0 || (added.size()==1 && a.size()>0 && added.hasOnly([a[a.size()-1]]) && memberRefReady(a[a.size()-1],email,d.memberId));
   }
   function memberShape(email) {
    let d = request.resource.data;
@@ -44,8 +48,7 @@ service cloud.firestore {
     && d.email == email && email == email.lower() && email.size() <= 254
     && d.name is string && d.name.size() > 0 && d.name.size() <= 80
     && d.memberId is string && d.memberId.matches('^[a-f0-9]{48}$')
-    && d.groupId is string && d.groupId.matches('^[-_a-zA-Z0-9]{1,80}$')
-    && validGroups(d)
+    && d.groupId is string && ((d.active == false && d.groupId == '' && d.get('groupIds',null) == []) || (d.groupId.matches('^[-_a-zA-Z0-9]{1,80}$') && validGroups(d)))
     && d.active is bool && (d.uid == null || d.uid is string);
   }
   // G3-010 non-secret generation marker: one exact get, verified Google only; no client write/list.
@@ -57,19 +60,111 @@ service cloud.firestore {
   match /members/{email} {
    allow get: if master() || ownEmail(email);
    allow list: if master();
-   allow create: if generationActive() && (master() && memberShape(email) && request.resource.data.uid == null);
+   allow create: if generationActive() && (master() && memberShape(email) && request.resource.data.uid == null && guardedMemberAdd(email,request.resource.data,[]));
    allow update: if generationActive() && (memberShape(email) && request.resource.data.memberId == resource.data.memberId && (
-     (master() && request.resource.data.uid == resource.data.uid) ||
+     (master() && request.resource.data.uid == resource.data.uid && guardedMemberAdd(email,request.resource.data,assignedGroups(resource.data))) ||
      (ownEmail(email) && resource.data.active == true && resource.data.uid == null
       && request.resource.data.uid == request.auth.uid && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['uid']))));
    // Do not delete identities: preserve authored records. Email changes after binding require controlled migration.
+  }
+  function groupNameRevisionPath() { return /databases/$(database)/documents/system/groupNameRevision; }
+  function nextGroupNameRevision() {
+   let p=groupNameRevisionPath();
+   return existsAfter(p) && getAfter(p).data.revision == (exists(p) ? get(p).data.revision + 1 : 1);
+  }
+  match /system/groupNameRevision {
+   allow get: if master();
+   allow create: if master() && request.resource.data.keys().hasOnly(['revision']) && request.resource.data.revision == 1;
+   allow update: if master() && request.resource.data.keys().hasOnly(['revision']) && request.resource.data.revision is int && request.resource.data.revision == resource.data.revision + 1 && request.resource.data.revision <= 2147483647;
+  }
+  // G5-GRP-002: only new atomically created or trusted-initialized group guards are eligible.
+  // Counts conservatively include reservations; every +/-1 is paired with one exact link.
+  function groupPath(g) { return /databases/$(database)/documents/groups/$(g); }
+  function guardPath(g) { return /databases/$(database)/documents/groupGuards/$(g); }
+  function retiredPath(g) { return /databases/$(database)/documents/groupRetired/$(g); }
+  function linkPath(g,k) { return /databases/$(database)/documents/groupGuards/$(g)/links/$(k); }
+  function memberLinkKey(m) { return 'm_'+m; }
+  function tripLinkKey(t) { return 't_'+t; }
+  function guardShape(d) {
+   return d.keys().hasAll(['ready','version','memberRefCount','tripRefCount','revision','lastLease','lastKind','lastDelta'])
+    && d.keys().hasOnly(['ready','version','memberRefCount','tripRefCount','revision','lastLease','lastKind','lastDelta'])
+    && d.ready==true && d.version is int && d.version==1
+    && d.memberRefCount is int && d.memberRefCount>=0 && d.memberRefCount<=2147483647
+    && d.tripRefCount is int && d.tripRefCount>=0 && d.tripRefCount<=2147483647
+    && d.revision is int && d.revision>=0 && d.revision<=2147483647
+    && d.lastLease is string && d.lastLease.size()<=82 && d.lastKind in ['','member','trip'] && d.lastDelta in [-1,0,1];
+  }
+  function zeroGuard(d) { return guardShape(d) && d.memberRefCount==0 && d.tripRefCount==0; }
+  function initialGuard(d) { return zeroGuard(d) && d.revision==0 && d.lastLease=='' && d.lastKind=='' && d.lastDelta==0; }
+  function guardStep(o,n) {
+   return guardShape(o) && guardShape(n) && n.revision==o.revision+1 && n.lastKind in ['member','trip'] && n.lastDelta in [-1,1] && (n.lastKind=='member'?n.lastLease.matches('^m_[a-f0-9]{48}$'):n.lastLease.matches('^t_[-_a-zA-Z0-9]{1,80}$'))
+    && n.memberRefCount==o.memberRefCount+(n.lastKind=='member'?n.lastDelta:0)
+    && n.tripRefCount==o.tripRefCount+(n.lastKind=='trip'?n.lastDelta:0);
+  }
+  function guardLinkStep(g,o,n) {
+   let p=linkPath(g,n.lastLease);
+   return guardStep(o,n) && (n.lastDelta==1 ? !exists(p) && existsAfter(p) && getAfter(p).data.kind==n.lastKind
+    : exists(p) && !existsAfter(p) && get(p).data.kind==n.lastKind);
+  }
+  function linkGuardStep(g,k,kind,delta) {
+   let p=guardPath(g);
+   let o=get(p).data;
+   let n=getAfter(p).data;
+   return guardStep(o,n) && n.lastLease==k && n.lastKind==kind && n.lastDelta==delta;
+  }
+  function linkShape(k,d) {
+   return d.keys().hasAll(['kind','target','memberId','epoch','state']) && d.keys().hasOnly(['kind','target','memberId','epoch','state'])
+    && d.target is string && d.target.size()>0 && d.target.size()<=254
+    && (d.kind=='member' && d.memberId is string && d.memberId.matches('^[a-f0-9]{48}$') && k==memberLinkKey(d.memberId)
+       && d.target==d.target.lower() && d.target.matches('^[^/@ ]+@[^/@ ]+\\.[^/@ ]+$') && d.epoch=='' && d.state=='bound'
+     || d.kind=='trip' && idOk(d.target) && k==tripLinkKey(d.target) && d.memberId=='' && d.epoch is string && d.epoch.matches('^[0-9a-f-]{36}$') && d.state in ['reserved','bound']);
+  }
+  function memberRefReady(g,email,m) {
+   let p=linkPath(g,memberLinkKey(m));
+   return existsAfter(groupPath(g)) && (!existsAfter(guardPath(g)) || (getAfter(guardPath(g)).data.ready==true && existsAfter(p) && getAfter(p).data.target==email && getAfter(p).data.kind=='member' && getAfter(p).data.memberId==m));
+  }
+  function tripRefReady(t,d) {
+   let p=linkPath(d.groupId,tripLinkKey(t));
+   return existsAfter(groupPath(d.groupId)) && (!existsAfter(guardPath(d.groupId)) || (getAfter(guardPath(d.groupId)).data.ready==true && existsAfter(p) && getAfter(p).data.state=='bound' && getAfter(p).data.epoch==d.freshEpoch && getAfter(p).data.target==t));
+  }
+  function memberLinkReleasable(g,d) {
+   let p=/databases/$(database)/documents/members/$(d.target);
+   return !existsAfter(p) || getAfter(p).data.memberId!=d.memberId || !(g in assignedGroups(getAfter(p).data));
+  }
+  function tripReservationEmpty(d) { return !existsAfter(tripPath(d.target)) && !existsAfter(ga_root(d.target)); }
+  function groupEmpty(d) { return representativeIds(d).size()==0 && d.get('masterParticipates',false)==false; }
+  match /groupGuards/{g} {
+   allow get,list: if master();
+   allow create: if master() && initialGuard(request.resource.data) && !exists(groupPath(g)) && existsAfter(groupPath(g)) && !existsAfter(retiredPath(g));
+   allow update: if master() && existsAfter(groupPath(g)) && guardLinkStep(g,resource.data,request.resource.data);
+   allow delete: if master() && zeroGuard(resource.data) && exists(groupPath(g)) && !existsAfter(groupPath(g)) && existsAfter(retiredPath(g));
+   match /links/{k} {
+    allow get,list: if master();
+    allow create: if master() && existsAfter(groupPath(g)) && linkShape(k,request.resource.data)
+      && (request.resource.data.kind=='member' || request.resource.data.state=='reserved' && tripReservationEmpty(request.resource.data))
+      && linkGuardStep(g,k,request.resource.data.kind,1);
+    allow update: if master() && linkShape(k,request.resource.data) && resource.data.kind=='trip' && resource.data.state=='reserved'
+      && request.resource.data.state=='bound' && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['state'])
+      && !exists(tripPath(resource.data.target)) && existsAfter(tripPath(resource.data.target))
+      && getAfter(tripPath(resource.data.target)).data.groupId==g && getAfter(tripPath(resource.data.target)).data.freshEpoch==resource.data.epoch
+      && existsAfter(ga_root(resource.data.target)) && existsAfter(guardPath(g));
+    allow delete: if master() && linkShape(k,resource.data) && linkGuardStep(g,k,resource.data.kind,-1)
+      && (resource.data.kind=='member' ? memberLinkReleasable(g,resource.data) : resource.data.state=='reserved' && tripReservationEmpty(resource.data));
+   }
+  }
+  match /groupRetired/{g} {
+   allow get: if master();
+   allow create: if master() && request.resource.data=={'retired':true} && exists(groupPath(g)) && !existsAfter(groupPath(g)) && exists(guardPath(g)) && !existsAfter(guardPath(g));
   }
   match /groups/{groupId} {
    allow get: if master() || groupMember(groupId);
    allow list: if master();
    allow create, update: if generationActive() && (master() && groupId.matches('^[a-f0-9]{48}$')
      && request.resource.data.keys().hasOnly(['name','representativeMemberId','representativeMemberIds','masterParticipates']) && validRepresentatives(request.resource.data) && request.resource.data.get('masterParticipates',false) is bool && (request.resource.data.get('representativeMemberId','')=='' || (request.resource.data.representativeMemberId is string && request.resource.data.representativeMemberId.matches('^[a-f0-9]{48}$'))) && request.resource.data.name is string
-     && request.resource.data.name.size() > 0 && request.resource.data.name.size() <= 80);
+     && request.resource.data.name.size() > 0 && request.resource.data.name.size() <= 80
+     && ((resource != null && request.resource.data.name == resource.data.name) || nextGroupNameRevision())
+     && (resource != null || (existsAfter(guardPath(groupId)) && !exists(guardPath(groupId)) && !existsAfter(retiredPath(groupId)))));
+   allow delete: if master() && groupEmpty(resource.data) && zeroGuard(get(guardPath(groupId)).data) && !existsAfter(guardPath(groupId)) && !exists(retiredPath(groupId)) && existsAfter(retiredPath(groupId)) && nextGroupNameRevision();
   }
   function representativeIds(d) { return d.get('representativeMemberIds',d.get('representativeMemberId','')==''?[]:[d.representativeMemberId]); }
   function validRepresentatives(d) { let a=representativeIds(d); return a is list && a.toSet().size()==a.size() && !('master' in a) && !('' in a); }
@@ -466,7 +561,7 @@ service cloud.firestore {
   }
   match /trips/{tripId} {
    allow get,list: if master() || (google() && groupMember(resource.data.groupId));
-   allow create: if generationActive() && (master() && idOk(tripId) && freshPair(tripId) && !request.resource.data.keys().hasAny(['coverAsset','notices']) && noDeleteJob(tripId) && !exists(restorePath(tripId)) && tripShape(request.resource.data) && tripEpoch(request.resource.data)==0 && request.resource.data.get('scheduleRevision',0)==0 && (!('route' in request.resource.data) || (request.resource.data.route.revision==1 && request.resource.data.routeWrite==1 && request.resource.data.route.keys().hasOnly(['revision','destinations','visits']))));
+   allow create: if generationActive() && (master() && idOk(tripId) && freshPair(tripId) && !request.resource.data.keys().hasAny(['coverAsset','notices']) && noDeleteJob(tripId) && !exists(restorePath(tripId)) && tripShape(request.resource.data) && tripRefReady(tripId,request.resource.data) && tripEpoch(request.resource.data)==0 && request.resource.data.get('scheduleRevision',0)==0 && (!('route' in request.resource.data) || (request.resource.data.route.revision==1 && request.resource.data.routeWrite==1 && request.resource.data.route.keys().hasOnly(['revision','destinations','visits']))));
    allow update: if generationActive() && (master() && ga_canonicalWrite(tripId) && noDeleteJob(tripId) && !get(ga_root(tripId)).data.closed && getAfter(ga_root(tripId)).data==get(ga_root(tripId)).data && (freshHeaderUpdate(tripId,request.resource.data,resource.data) || freshPresentationUpdate(request.resource.data,resource.data)));
    function freshPresentationUpdate(d,o){return !o.get('archived',false) && o.status!='여행완료' && d.diff(o).affectedKeys().hasOnly(['coverAsset','notices','scheduleRevision']) && d.scheduleRevision==o.scheduleRevision+1 && presentationShape(d);}
    function freshHeaderUpdate(t,d,o) {

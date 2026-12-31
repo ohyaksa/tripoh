@@ -88,7 +88,7 @@ test('R04 transaction failure preserves master atomically; trusted owner reseeds
  await assertFails(read(member.f,'groups/'+group));
  await assertFails(db.setDoc(ref(member.f,'system/master'),{uid:memberUid}));
  await assertFails(db.setDoc(ref(member.f,'groups/'+group),{name:'forged'}));
- await db.setDoc(ref(owner.f,'groups/'+group),{name:'first real group'});
+ const groupWrite=db.writeBatch(owner.f);groupWrite.set(ref(owner.f,'groups/'+group),{name:'first real group'});groupWrite.set(ref(owner.f,'system/groupNameRevision'),{revision:1});groupWrite.set(ref(owner.f,'groupGuards/'+group),{ready:true,version:1,memberRefCount:0,tripRefCount:0,revision:0,lastLease:'',lastKind:'',lastDelta:0});await groupWrite.commit();
  assert.equal((await read(owner.f,'groups/'+group)).data().name,'first real group');
 });
 test('R05 multi-page read-only enumeration includes every record, not only the first 100',async()=>{

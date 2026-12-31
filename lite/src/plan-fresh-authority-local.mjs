@@ -21,6 +21,16 @@ async function txrun(fn){const {transaction}=await call(':beginTransaction',{opt
 try{return await fn(tx);}finally{if(!done)try{await call(':rollback',{transaction});}catch{}}}
 const create=(p,d)=>({update:{name:name(p),fields:fields(d)},currentDocument:{exists:false}});
 const set=(p,d)=>({update:{name:name(p),fields:fields(d)}});
+const initialGroupGuard=(members=0,trips=0)=>({ready:true,version:1,memberRefCount:members,tripRefCount:trips,revision:0,lastLease:'',lastKind:'',lastDelta:0});
+const validGuard=d=>d?.ready===true&&d.version===1&&['revision','memberRefCount','tripRefCount'].every(k=>Number.isSafeInteger(d[k])&&d[k]>=0&&d[k]<2147483647);
+async function boundTripRelease(tx,h,t){
+ const g='groupGuards/'+id(h.groupId),guard=await tx.get(g);
+ if(!guard)return [];// old groups: no client deletion
+ const d=data(guard.fields);if(d.ready===false&&d.version===1)return []; // migration lock, no counts seeded
+ const k='t_'+id(t),path=g+'/links/'+k,lease=await tx.get(path),v=data(lease?.fields);
+ if(!validGuard(d)||d.tripRefCount<1||!lease||v.kind!=='trip'||v.target!==t||v.epoch!==h.freshEpoch||v.state!=='bound')throw Error('여행 연결 원장 불일치');
+ return [{delete:name(path),currentDocument:{updateTime:lease.updateTime}},set(g,{...d,tripRefCount:d.tripRefCount-1,revision:d.revision+1,lastLease:k,lastKind:'trip',lastDelta:-1})];
+}
 async function auth(tx,t,u,epoch,{locked=false,strict=false,allowArchived=false}={}){id(t);id(u);const m=data((await tx.get('system/master'))?.fields),h=data((await tx.get('trips/'+t))?.fields),r=data((await tx.get('planVNextTrips/'+t))?.fields),j=await tx.get('tripDeletionJobs/'+t);if(strict){const g=data((await tx.get('system/freshGeneration'))?.fields);if(g.projectId!==marker.projectId||g.databaseId!==marker.databaseId||g.generation!==marker.generation||g.schema!==marker.schema)throw Error('신규 DB 세대 확인');}if(m.uid!==u||!/^[0-9a-f-]{36}$/.test(epoch??'')||h.freshEpoch!==epoch||(!allowArchived&&h.archived)||r.schema!=='tripoh-plan-v2'||(!locked&&j))throw Error('신규 여행/마스터/잠금 확인');return {h,r,j};}
 async function publishFreshShare({tripId:t,masterUid:u,epoch,revision,photoIds=[],confirmation}){
  if(confirmation!=='PUBLISH_SELECTED_SHARE'||!Array.isArray(photoIds)||photoIds.length>20||new Set(photoIds).size!==photoIds.length)throw Error('공유 범위 확인');
@@ -45,18 +55,107 @@ async function deleteFreshTrip({tripId:t,masterUid:u,epoch,tripName,confirmation
   await recheck();const inv=await inventory(t,u,{limit:3000});const paths=inv.linked.filter(r=>r.exists&&r.path!==job&&!roots.includes(r.path)).map(r=>r.path);
   // Registry roots are the only discovery anchors for linked share snapshots. Keep until all shared docs gone.
   const registryRoot=p=>/^shareRegistry\/[a-f0-9]{48}$/.test(p);paths.sort((a,b)=>Number(registryRoot(a))-Number(registryRoot(b)));
-  await recheck();if(!paths.length)return txrun(async tx=>{const j=await guardJob(tx);await tx.commit([...roots.map(p=>({delete:name(p)})),set(job,{ownerUid:u,state:'done',deleted:(j.deleted??0)+2})]);return {deleted:(j.deleted??0)+2,locked:true,done:true};});
+  await recheck();if(!paths.length)return txrun(async tx=>{const j=await guardJob(tx),h=data((await tx.get(roots[0]))?.fields),release=await boundTripRelease(tx,h,t);await tx.commit([...roots.map(p=>({delete:name(p)})),set(job,{ownerUid:u,state:'done',deleted:(j.deleted??0)+2}),...release]);return {deleted:(j.deleted??0)+2,locked:true,done:true};});
   const part=paths.slice(0,batchSize);
   await txrun(async tx=>{const j=await guardJob(tx);const actual=await tx.getMany(part);if(actual.some(p=>!part.includes(p)))throw Error('삭제 경로 확인');await tx.commit([...actual.map(p=>({delete:name(p)})),set(job,{...j,deleted:(j.deleted??0)+actual.length})]);});
  }
  return {done:false,locked:true,retry:true};
 }
 
- return {publishFreshShare,revokeFreshShare,listFreshShares,listFreshParticipants,listFreshDeletionJobs,deleteFreshTrip};
+// Group documents have no client-delete permission. The trusted transaction
+// checks every authoritative root, including inactive and pending identities.
+// Existing client member/trip writes require the referenced group to exist;
+// trusted restore reads that group in its own transaction. No cascade.
+async function checkGroupRootMetadata(){
+ const allowed=['system','groups','members','trips','planVNextTrips','shareRegistry','guestInvites','sharedTrips','tripDeletionJobs','restoreJobs','freshRestoreReceipts','groupGuards','groupRetired'];
+ const top=await call(':listCollectionIds',{pageSize:100});if(!top||top.nextPageToken||(top.collectionIds??[]).some(c=>!allowed.includes(c)))throw Error('미분류 루트 자료');
+ // Detect missing parent documents with surviving descendants before root queries.
+ for(const c of allowed){
+  let token='',count=0;const seen=new Set();
+  do{const params=new URLSearchParams({pageSize:'100',showMissing:'true','mask.fieldPaths':'__name__'});if(token)params.set('pageToken',token);
+   const result=await call('/'+c+'?'+params);const docs=result?.documents??[];
+   if(!Array.isArray(docs)||docs.some(d=>!d.createTime&&!d.updateTime)|| (count+=docs.length)>400)throw Error('연결 미확인 하위 자료 또는 조회 한도');
+   token=result?.nextPageToken??'';if(token&&seen.has(token))throw Error('조회 반복');seen.add(token);
+  }while(token);
+ }
+ }
+async function initializeGroupGuard({groupId:g,groupName,masterUid:u,generation,confirmation}){
+ if(!trusted||! /^[a-f0-9]{48}$/.test(g??'')||typeof groupName!=='string'||!groupName.trim()||groupName.length>80||generation!==marker.generation||confirmation!=='INITIALIZE_GROUP_GUARD')throw Error('그룹 연결 원장 초기화 확인');
+ id(u);const p='groups/'+g,gp='groupGuards/'+g;
+ const identity=async tx=>{const m=data((await tx.get('system/master'))?.fields),mk=data((await tx.get('system/freshGeneration'))?.fields),target=await tx.get(p);
+  if(m.uid!==u||mk.projectId!==marker.projectId||mk.databaseId!==marker.databaseId||mk.generation!==marker.generation||mk.schema!==marker.schema||!target||data(target.fields).name!==groupName||await tx.get('groupRetired/'+g))throw Error('그룹·마스터·세대 불일치');};
+ // Before locking, verify no unknown descendants on either root. Known links may exist only after completed initialization.
+ const cols=await call('/'+p+':listCollectionIds',{pageSize:1});if(!cols||cols.nextPageToken||(cols.collectionIds??[]).length)throw Error('그룹 하위 자료 확인');
+ await txrun(async tx=>{await identity(tx);const existing=await tx.get(gp);
+  if(existing){const d=data(existing.fields);if(d.ready===true)throw Error('이미 초기화된 원장');if(d.ready!==false||d.version!==1)throw Error('원장 잠금 불일치');return;}
+  await tx.commit([create(gp,{ready:false,version:1})]);});
+ // No new client associations can be made to the group while the guard is locked.
+ await checkGroupRootMetadata();
+ const children=await call('/'+gp+':listCollectionIds',{pageSize:100});if(!children||children.nextPageToken||(children.collectionIds??[]).length)throw Error('알 수 없는 원장 하위 자료');
+ return txrun(async tx=>{
+  await identity(tx);const guard=await tx.get(gp),lock=data(guard?.fields);if(lock.ready!==false||lock.version!==1)throw Error('원장 잠금 확인');
+  const rootId=(x,c)=>{const pre=name(c)+'/';if(!x.name.startsWith(pre))throw Error('조회 경로 불일치');return id(x.name.slice(pre.length));};
+  const groups=await tx.list('','groups'),groupIds=new Set(groups.map(x=>rootId(x,'groups')));
+  const members=await tx.list('','members'),trips=await tx.list('','trips'),plans=await tx.list('','planVNextTrips');
+  const tripIds=new Set(trips.map(x=>rootId(x,'trips'))),planIds=new Set(plans.map(x=>rootId(x,'planVNextTrips')));
+  if(trips.some(x=>!planIds.has(rootId(x,'trips')))||plans.some(x=>!tripIds.has(rootId(x,'planVNextTrips'))||data(x.fields).schema!=='tripoh-plan-v2'))throw Error('연결 미확인 여행 원본');
+  const shares=await tx.list('','shareRegistry'),invites=await tx.list('','guestInvites'),pub=await tx.list('','sharedTrips'),jobs=await tx.list('','tripDeletionJobs'),restore=await tx.list('','restoreJobs');
+  if([...shares,...invites].some(x=>!tripIds.has(data(x.fields).tripId)))throw Error('연결 미확인 공유 또는 게스트');
+  const shareIds=new Set(shares.map(x=>rootId(x,'shareRegistry')));if(pub.some(x=>!shareIds.has(rootId(x,'sharedTrips'))))throw Error('공유 원본 불일치');
+  if(jobs.some(x=>data(x.fields).state!=='done')||restore.length)throw Error('미완료 삭제 또는 복원 작업');
+  const rows=[],keys=new Set();let mc=0,tc=0;
+  function add(k,v){if(keys.has(k))throw Error('연결 ID 중복');keys.add(k);rows.push(create(gp+'/links/'+k,v));}
+  for(const x of members){const v=data(x.fields),email=x.name.slice((name('members')+'/').length),ids=v.groupIds??(v.groupId?[v.groupId]:[]);
+   if(x.name!==name('members')+'/'+email||v.email!==email||typeof email!=='string'||email!==email.toLowerCase()||email.length>254||!email.includes('@')||email.includes('/')||typeof v.active!=='boolean'||! /^[a-f0-9]{48}$/.test(v.memberId??'')||!Array.isArray(ids)||ids.length>8||new Set(ids).size!==ids.length||ids.some(i=>!groupIds.has(i))||!(ids.includes(v.groupId)||ids.length===0&&v.groupId===''&&v.active===false))throw Error('회원 연결 불일치');
+   if(ids.includes(g)){add('m_'+v.memberId,{kind:'member',target:email,memberId:v.memberId,epoch:'',state:'bound'});mc++;}
+  }
+  for(const x of trips){const v=data(x.fields),t=rootId(x,'trips');if(!groupIds.has(v.groupId)||! /^[0-9a-f-]{36}$/.test(v.freshEpoch??''))throw Error('여행 연결 불일치');if(v.groupId===g){add('t_'+t,{kind:'trip',target:t,memberId:'',epoch:v.freshEpoch,state:'bound'});tc++;}}
+  if(rows.length>399)throw Error('원장 초기화 한도');
+  await tx.commit([...rows,set(gp,initialGroupGuard(mc,tc))]);return {initialized:true,groupId:g,members:mc,trips:tc};
+ });
+}
+async function deleteFreshGroup({groupId:g,groupName,masterUid:u,generation,confirmation,secondConfirmation}){
+ if(!trusted||! /^[a-f0-9]{48}$/.test(g??'')||typeof groupName!=='string'||!groupName.trim()||groupName.length>80||generation!==marker.generation||confirmation!=='DELETE_GROUP'||secondConfirmation!=='PERMANENT_DELETE')throw Error('그룹 삭제 대상·세대·확인');
+ id(u);const path='groups/'+g;
+ // No supported writer may create group descendants. Refuse even an unknown
+ // subcollection rather than deleting a parent and stranding it.
+ const cols=await call('/'+path+':listCollectionIds',{pageSize:1});
+ if(!cols||cols.nextPageToken||(cols.collectionIds??[]).length)throw Error('그룹 하위 자료 확인');
+ await checkGroupRootMetadata();
+ return txrun(async tx=>{
+  const m=data((await tx.get('system/master'))?.fields),mk=data((await tx.get('system/freshGeneration'))?.fields),target=await tx.get(path);
+  if(m.uid!==u||mk.projectId!==marker.projectId||mk.databaseId!==marker.databaseId||mk.generation!==marker.generation||mk.schema!==marker.schema||!target||data(target.fields).name!==groupName)throw Error('그룹·마스터·세대 불일치');
+  const gd=data(target.fields),reps=gd.representativeMemberIds??(gd.representativeMemberId?[gd.representativeMemberId]:[]);
+  if(gd.masterParticipates===true||!Array.isArray(reps)||reps.length)throw Error('그룹대표·마스터 참여를 먼저 해제하세요.');
+  const rootId=(x,c)=>{const pre=name(c)+'/';if(!x.name.startsWith(pre))throw Error('조회 경로 불일치');return id(x.name.slice(pre.length));};
+  const members=await tx.list('','members'),trips=await tx.list('','trips');
+  if(members.some(x=>{const v=data(x.fields);return typeof v.groupId!=='string'||v.groupIds!==undefined&&!Array.isArray(v.groupIds)||v.groupId===g||Array.isArray(v.groupIds)&&v.groupIds.includes(g);}))throw Error('연결 회원이 남아 있습니다.');
+  if(trips.some(x=>{const v=data(x.fields);return typeof v.groupId!=='string'||v.groupId===g;}))throw Error('연결 여행이 남아 있습니다.');
+  const tripIds=new Set(trips.map(x=>rootId(x,'trips')));
+  // Orphan canonical roots or unfinished work without a trip cannot be
+  // assigned to a different group with confidence; fail closed.
+  const plans=await tx.list('','planVNextTrips');
+  if(plans.some(x=>!tripIds.has(rootId(x,'planVNextTrips'))))throw Error('연결 미확인 여행 원본');
+  const shares=await tx.list('','shareRegistry'),invites=await tx.list('','guestInvites'),pub=await tx.list('','sharedTrips');
+  if([...shares,...invites].some(x=>!tripIds.has(data(x.fields).tripId)))throw Error('연결 미확인 공유 또는 게스트');
+  const shareIds=new Set(shares.map(x=>rootId(x,'shareRegistry')));
+  if(pub.some(x=>!shareIds.has(rootId(x,'sharedTrips'))))throw Error('연결 미확인 공유 원본');
+  const jobs=await tx.list('','tripDeletionJobs'),restore=await tx.list('','restoreJobs');
+  if(jobs.some(x=>data(x.fields).state!=='done'&&!tripIds.has(rootId(x,'tripDeletionJobs')))||restore.some(x=>!tripIds.has(rootId(x,'restoreJobs'))))throw Error('미완료 삭제 또는 복원 작업');
+  if([...plans,...shares,...invites,...pub,...jobs,...restore].some(x=>data(x.fields).groupId===g))throw Error('그룹 관련 잔여 자료');
+  const guard=await tx.get('groupGuards/'+g);if(guard)throw Error('원장 그룹은 앱에서 직접 삭제하세요.');
+  const lock=await tx.get('system/groupNameRevision'),revision=lock?data(lock.fields).revision:0;
+  if(!Number.isSafeInteger(revision)||revision<0||revision>=2147483647)throw Error('그룹 변경 버전 확인');
+  await tx.commit([{delete:name(path),currentDocument:{updateTime:target.updateTime}},set('system/groupNameRevision',{revision:revision+1})]);
+  return {deleted:true,groupId:g,members:0,trips:0,cascade:false};
+ });
+}
+
+ return {publishFreshShare,revokeFreshShare,listFreshShares,listFreshParticipants,listFreshDeletionJobs,deleteFreshTrip,deleteFreshGroup,initializeGroupGuard};
 }
 const local=createAuthority();
 export const {publishFreshShare,revokeFreshShare,listFreshShares,listFreshParticipants,listFreshDeletionJobs,deleteFreshTrip}=local;
 export function createTrustedDeletionAuthority(t){
  checkedTransport(t);const a=createAuthority(t);
- return Object.freeze({deleteTrip:(request,options)=>a.deleteFreshTrip(request,{...options,strict:true}),listDeletionJobs:masterUid=>a.listFreshDeletionJobs({masterUid,strict:true})});
+ return Object.freeze({deleteTrip:(request,options)=>a.deleteFreshTrip(request,{...options,strict:true}),listDeletionJobs:masterUid=>a.listFreshDeletionJobs({masterUid,strict:true}),deleteGroup:request=>a.deleteFreshGroup(request),initializeGroupGuard:request=>a.initializeGroupGuard(request)});
 }

@@ -55,7 +55,7 @@ test('R01-1 shared trusted transport full roster above old four-person limit, no
  const {t,a,e}=await create({people:5}),ids=[memberId,...['4','5','6','7'].map(x=>x.repeat(48))],op=operator();
  await admin(async f=>{for(let i=1;i<ids.length;i++)await db.setDoc(ref(f,'members','fixture'+i+'@example.test'),{email:'fixture'+i+'@example.test',name:'fixture '+i,uid:'fixture-uid-'+i,groupId:group,memberId:ids[i],active:true});});
  const q={tripId:t,epoch:e,participants:ids,treasurerId:'master',confirmation:'PROVISION_VERIFIED_ROSTER'};
- assert.deepEqual(Object.keys(op).sort(),['closeSettlement','deleteTrip','exportSnapshot','listDeletionJobs','provisionRoster','restoreSnapshot']);
+ assert.deepEqual(Object.keys(op).sort(),['closeSettlement','deleteGroup','deleteTrip','exportSnapshot','initializeGroupGuard','listDeletionJobs','provisionRoster','restoreSnapshot']);
  await assert.rejects(()=>operator(memberToken).provisionRoster(q));await assert.rejects(()=>op.provisionRoster({...q,epoch:'0'.repeat(36)}));
  await admin(f=>db.updateDoc(ref(f,'system','freshGeneration'),{generation:'wrong'}));await assert.rejects(()=>op.provisionRoster(q),/世代|세대/);await admin(f=>db.setDoc(ref(f,'system','freshGeneration'),marker));
  await op.provisionRoster(q);const r=await a.readSettlementRoster(t);assert.equal(r.participants.length,5);assert.equal(r.treasurerId,'master');await assert.rejects(()=>op.provisionRoster(q));

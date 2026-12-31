@@ -26,7 +26,7 @@ function localCall(path,body){guard();return new Promise((resolve,reject)=>{cons
 async function txrun(fn,transport=null){const DB=transport?transport.database:'projects/'+PROJECT+'/databases/(default)',call=transport?(p,b)=>transport.call(p,b):localCall;const {transaction}=await call('/documents:beginTransaction',{options:{readWrite:{}}});if(!transaction)fail('트랜잭션 확인');
  const tx={doc:async p=>{const r=await call('/documents:batchGet',{transaction,documents:[DB+'/documents/'+p]});return r.find(x=>x.found)?.found?.fields??null;},
  list:async(p,c,where)=>{const r=await call('/documents'+(p?'/'+p:'')+':runQuery',{transaction,structuredQuery:{from:[{collectionId:c}],...(where?{where}:{}),limit:401}});const a=r.filter(x=>x.document).map(x=>({id:x.document.name.split('/').at(-1),fields:x.document.fields??{}}));if(a.length>400)fail('복원 문서 한도');return a;},
- commit:async records=>{if(records.length>400||Buffer.byteLength(canonical(records))>7500000)fail('원자 복원 한도');await call('/documents:commit',{transaction,writes:records.map(r=>({update:{name:DB+'/documents/'+r.path,fields:r.fields},currentDocument:{exists:false}}))});}};
+ commit:async records=>{if(records.length>400||Buffer.byteLength(canonical(records))>7500000)fail('원자 복원 한도');await call('/documents:commit',{transaction,writes:records.map(r=>({update:{name:DB+'/documents/'+r.path,fields:r.fields},currentDocument:{exists:r.updateGuard===true}}))});}};
  try{const result=await fn(tx);if(!result?.committed)await call('/documents:rollback',{transaction});return result;}catch(e){try{await call('/documents:rollback',{transaction})}catch{}throw e;}}
 const legacyCollections=['covers','destinations','visits','segmentServices','segmentServiceSummaries','segmentBookingSummaries','segmentExpenseLinks','segmentWaypoints','segmentWaypointNotes','schedules','expenses','notices','checklists','cars','guideNotes','menus','itineraryChanges','guestHistory','accounting','accountingExpenses','accountingTransfers','accountingClassifications','accountingExpenseVoids','accountingTransferVoids','accountingClosureHistory'];
 const recordsOf=async(tx,source,owner,freshOnly=false)=>{const l='trips/'+source,p='planVNextTrips/'+source;if(await tx.doc('tripDeletionJobs/'+source))fail('삭제 잠금');const legacy=await tx.doc(l),root=await tx.doc(p);if(!legacy||!root||fields(legacy).archived===true)fail('원본 여행 확인');
@@ -97,6 +97,13 @@ if((replayProtection||requireGeneration)&&(!freshOnly||!keyFile))fail('신규 �
     return {path:targetPath(target,r.path),fields:f};});
    // Preserve all captured raw records separately from the intentional locked root state.
    rows.push({path:'planVNextTrips/'+target+'/restoreMeta/source',fields:wire({sourceTripId:source,sourceDigest:await sha(payload),sourceStatus:fields(payload.records.find(r=>r.path==='trips').fields).status,locked:true,excludes:payload.excludes})});
+   if(transport){
+    const path='groupGuards/'+id(payload.groupId),raw=await tx.doc(path);
+    if(raw){const d=fields(raw),k='t_'+target,epoch=fields(rows.find(r=>r.path==='trips/'+target)?.fields??{}).freshEpoch;
+     if(d.ready!==true||d.version!==1||['revision','memberRefCount','tripRefCount'].some(n=>!Number.isSafeInteger(d[n])||d[n]<0||d[n]>=2147483647)||!epoch||await tx.doc(path+'/links/'+k))fail('복원 대상 그룹 원장 확인');
+     rows.push({path:path+'/links/'+k,fields:wire({kind:'trip',target,memberId:'',epoch,state:'bound'})},{path,updateGuard:true,fields:wire({...d,tripRefCount:d.tripRefCount+1,revision:d.revision+1,lastLease:k,lastKind:'trip',lastDelta:1})});
+    }
+   }
    if(replayProtection){const digest=await sha(payload),receipt='freshRestoreReceipts/'+digest;if(await tx.doc(receipt))fail('이미 복원한 신뢰 백업');rows.push({path:receipt,fields:wire({sourceTripId:source,targetTripId:target,ownerUid:owner,sourceDigest:digest})});}
    await tx.commit(rows);return {tripId:target,records:rows.length,locked:true,committed:true};});
  }

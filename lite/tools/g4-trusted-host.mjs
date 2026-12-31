@@ -22,6 +22,8 @@ export function createTrustedHostOperator({transport,verify,keyFile,deleteOption
   closeSettlement:async r=>run(valid('close-settlement',r),(t,u,r)=>createTrustedClosureAdapter(t,r.epoch).closeSettlement(r.tripId,u,r.opId,r.expectedRevision)),
   deleteTrip:async r=>run(valid('delete-trip',r),(t,u,r)=>createTrustedDeletionAuthority(t).deleteTrip({...r,masterUid:u},{batchSize:deleteOptions.batchSize??180,maxBatches:deleteOptions.maxBatches??20,authorize:who})),
   listDeletionJobs:()=>run(null,(t,u)=>createTrustedDeletionAuthority(t).listDeletionJobs(u)),
+  initializeGroupGuard:async r=>{if(!keys(r,['groupId','groupName','generation','confirmation'])||r.confirmation!=='INITIALIZE_GROUP_GUARD')fail();return run(r,(t,u,r)=>createTrustedDeletionAuthority(t).initializeGroupGuard({...r,masterUid:u}));},
+  deleteGroup:async r=>run(valid('delete-group',r),(t,u,r)=>createTrustedDeletionAuthority(t).deleteGroup({...r,masterUid:u})),
   async exportSnapshot(r){if(!keys(r,['sourceTripId','pass','confirmation'])||!id(r.sourceTripId)||r.confirmation!=='EXPORT_TRUSTED_BACKUP'||typeof r.pass!=='string'||!keyFile)fail();return run(r,(t,u,r)=>createTrustedRestoreAuthority(t,{keyFile}).exportSnapshot({...r,masterUid:u}));},
   async restoreSnapshot(r){if(!keys(r,['sourceTripId','pass','envelope','confirmation'])||!id(r.sourceTripId)||r.confirmation!=='RESTORE_NEW_LOCKED_TRIP'||typeof r.pass!=='string'||!r.envelope||!keyFile)fail();return run(r,(t,u,r)=>{const a=createTrustedRestoreAuthority(t,{keyFile});return a.restoreSnapshot({...r,targetTripId:a.reserveTarget(),masterUid:u});});}
  });

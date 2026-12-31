@@ -18,6 +18,6 @@ test('T06 generated Rules compile on actual loopback server; old Google UID/mast
  assert.equal((await db.getDocFromServer(ref(master,'system','master'))).data().uid,'existing-master');
  assert.equal((await db.getDocFromServer(ref(member,'groups',group))).data().name,'existing group');
  await assertFails(db.getDocFromServer(ref(wrong,'groups',group)));await assertFails(db.getDocFromServer(ref(anon,'groups',group)));await assertFails(db.setDoc(ref(member,'system','master'),{uid:'existing-member'}));
- await assertFails(db.setDoc(ref(master,'system','freshGeneration'),g));await db.setDoc(ref(master,'groups','3'.repeat(48)),{name:'new group'});
+ await assertFails(db.setDoc(ref(master,'system','freshGeneration'),g));const groupWrite=db.writeBatch(master);groupWrite.set(ref(master,'groups','3'.repeat(48)),{name:'new group'});groupWrite.set(ref(master,'system','groupNameRevision'),{revision:1});groupWrite.set(ref(master,'groupGuards','3'.repeat(48)),{ready:true,version:1,memberRefCount:0,tripRefCount:0,revision:0,lastLease:'',lastKind:'',lastDelta:0});await groupWrite.commit();
  await admin(f=>db.setDoc(ref(f,'system','freshGeneration'),{...g,generation:'g3-010-fresh'}));await assertFails(db.getDocFromServer(ref(master,'system','master')));await assertFails(db.getDocFromServer(ref(member,'groups',group)));await assertFails(db.setDoc(ref(master,'groups','4'.repeat(48)),{name:'forbidden'}));
 });

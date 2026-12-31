@@ -11,7 +11,7 @@ import {sealRecovery,openRecovery} from './plan-vnext-recovery.mjs';
 import {createFreshLinks} from './plan-fresh-links.mjs';
 import {connectIsolatedPlan} from './firebase-adapter.mjs';
 const safe=x=>{if(typeof x!=='string'||!/^[-_a-zA-Z0-9]{1,80}$/.test(x))throw Error('여행 ID 확인');return x;};
-export function connectFreshIsolatedPlan({db,f,session,randomId,control=null}){
+export function connectFreshIsolatedPlan({db,f,session,randomId,control=null,groupLinks=null}){
  assertFreshPlanConnection(f);
  const links=createFreshLinks({db,f,session});
  const existing=connectIsolatedPlan({db,f,session,randomId});
@@ -25,10 +25,11 @@ export function connectFreshIsolatedPlan({db,f,session,randomId,control=null}){
   const edits=routeDelta(emptyPlan(),plan);
   if(edits.length>16)throw Error('최초 여행지·구간은 16개 이하로 등록하세요.');
   const header={...base,freshEpoch:crypto.randomUUID(),scheduleRevision:0,...(plan.destinations.length?{route:routeIndex(plan,1),routeWrite:1}:{})};
-  const tx=db.writeBatch(f);tx.set(ref('trips',t),header);tx.set(ref('planVNextTrips',t),{schema:PLAN_SCHEMA,rev:0,op:'fresh',closed:false});
+  const reserved=groupLinks?await groupLinks.reserve(header.groupId,t,header.freshEpoch):false;
+  const tx=db.writeBatch(f);if(reserved)groupLinks.bind(tx,header.groupId,t);tx.set(ref('trips',t),header);tx.set(ref('planVNextTrips',t),{schema:PLAN_SCHEMA,rev:0,op:'fresh',closed:false});
   for(const {kind,id,data} of edits)tx.set(ref('trips',t,kind,safe(id)),data);
   const after=await session();if(after.uid!==u.uid||after.role!==u.role)throw Error('계정 변경');
-  await tx.commit();return t;
+  try{await tx.commit();return t;}catch(e){if(reserved)try{await groupLinks.release(header.groupId,t,header.freshEpoch);}catch{}throw e;}
  }
  // No fallback: incomplete/unknown roots are excluded by the canonical list.
  const validEpoch=e=>typeof e==='string'&&/^[0-9a-f-]{36}$/.test(e);

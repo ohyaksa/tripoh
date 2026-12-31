@@ -5,6 +5,10 @@ const id=x=>typeof x==='string'&&/^[-_a-zA-Z0-9]{1,80}$/.test(x);
 export function serializeFreshAdminRequest(v){
  if(!keys(v,['command','request']))throw Error('관리자 요청 형식 확인');
  const r=v.request;
+ if(v.command==='delete-group'){
+  if(!keys(r,['groupId','groupName','generation','confirmation','secondConfirmation'])||! /^[a-f0-9]{48}$/.test(r.groupId??'')||typeof r.groupName!=='string'||!r.groupName.trim()||r.groupName.length>80||! /^(g4-[a-f0-9]{32}|g3-010-fresh)$/.test(r.generation??'')||r.confirmation!=='DELETE_GROUP'||r.secondConfirmation!=='PERMANENT_DELETE')throw Error('그룹 삭제 요청 확인');
+  return JSON.stringify({command:v.command,request:r},null,2)+'\n';
+ }
  if(!r||!id(r.tripId)||!/^[0-9a-f-]{36}$/.test(r.epoch??''))throw Error('여행 및 세대 확인');
  if(v.command==='provision-roster'){
   if(!keys(r,['tripId','epoch','participants','treasurerId','confirmation'])||r.confirmation!=='PROVISION_VERIFIED_ROSTER'||!Array.isArray(r.participants)||r.participants.length<1||r.participants.length>40||new Set(r.participants).size!==r.participants.length||!r.participants.every(id)||!(r.treasurerId===''||id(r.treasurerId)))throw Error('참가자 요청 확인');
