@@ -5,8 +5,9 @@ import {chromium} from 'playwright';
 const binary=(await import('@sparticuz/chromium').catch(()=>null))?.default;
 const pin={origin:'https://ai-tripoh.github.io',scope:'/lite/',databaseId:'(default)',generation:'g4-'+'a'.repeat(32),firebase:{projectId:'tripoh-g4-fixture',authDomain:'tripoh-g4-fixture.firebaseapp.com',apiKey:'AIza'+'x'.repeat(35),appId:'1:123456:web:abcdef'}};
 const allowed=new Set(['offline-fresh.html','sw-fresh.mjs','src/fresh-offline-local.mjs','src/fresh-offline-ui.mjs','src/fresh-crypto.mjs','src/g4-target.mjs']);
-let promoted=false,browser;
+let promoted=false,outage=false,browser;
 const server=createServer((req,res)=>{
+ if(outage){req.socket.destroy();return;}
  const url=new URL(req.url,'http://127.0.0.1'),path=url.pathname.replace(/^\/lite\//,'');
  if(path===''||path==='index.html'){res.setHeader('Content-Type','text/html');res.end('<!doctype html><title>TripOh fixture</title>');return}
  res.setHeader('Content-Type',path.endsWith('.html')?'text/html':'text/javascript');
@@ -38,6 +39,7 @@ try{
   return {code,rejected,kept,keys:await caches.keys(),controller:navigator.serviceWorker.controller?.scriptURL};
  },old);
  assert.ok(newCode.rejected&&newCode.kept);assert.ok(newCode.controller.endsWith('/sw-fresh.mjs'));assert.ok(!newCode.keys.includes('tripoh-pwa-shell:/lite/:multi-014-offline'));assert.ok(newCode.keys.includes('tripoh-pwa-shell:/other/:multi-014-offline'));
- await ctx.setOffline(true);await page.goto(base+'index.html');await page.locator('#offline-code').fill(newCode.code);await page.locator('#offline-pass').fill('fixture-pass-123');await page.locator('#offline-open').click();await page.getByRole('heading',{name:'NEW TRIP'}).waitFor({timeout:10000});
+ // Simulate origin loss as well as browser offline: older Chromium can still fetch from a service worker.
+ outage=true;await ctx.setOffline(true);await page.goto(base+'index.html');try{await page.locator('#offline-code').waitFor({timeout:10000});}catch(e){throw Error('Cold fallback missing: '+await page.title()+' '+(await page.locator('body').innerText()).slice(0,200),{cause:e});}await page.locator('#offline-code').fill(newCode.code);await page.locator('#offline-pass').fill('fixture-pass-123');await page.locator('#offline-open').click();await page.getByRole('heading',{name:'NEW TRIP'}).waitFor({timeout:10000});
  console.log('PASS T07 Chromium exact /lite/ old worker replacement, old test ciphertext preserved but inaccessible, unrelated cache preserved, new partition offline cold launch');
 }finally{await browser?.close();await new Promise(r=>server.close(r));}
