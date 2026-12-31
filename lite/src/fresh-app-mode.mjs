@@ -1,6 +1,5 @@
 import {productionPin} from './g4-production-pin.mjs';
 import {requireProductionTarget} from './g4-target.mjs';
-import {createProductionFreshSdkApi} from './fresh-sdk-auth.mjs';
 export function freshAppMode(config,loc=globalThis.location){
  if(productionPin!==null||config?.productionFresh===true){requireProductionTarget(config,loc);return true;}
  if(config?.isolatedFresh!==true)return false;
@@ -30,7 +29,8 @@ export async function connectFreshApp(config,loc=globalThis.location){
   const {replace,expected}=freshWorkerTransition(await navigator.serviceWorker.getRegistrations(),own,production);
   if(replace||navigator.serviceWorker.controller&&navigator.serviceWorker.controller.scriptURL!==expected)throw Error('새 PWA 설치 완료 후 온라인 새로고침 필요');
  }
- const api=production?await createProductionFreshSdkApi(config,{loc}):await config.connectFresh();
+ // Load the production SDK only after the exact target and PWA guards pass.
+ const api=production?await (await import('./fresh-sdk-auth.mjs')).createProductionFreshSdkApi(config,{loc}):await config.connectFresh();
  if(api?.travel?.fresh!==true||typeof api.watch!=='function'||typeof api.session!=='function'||typeof api.groups!=='function')throw Error('신규 앱 연결 확인');
  return api;
 }

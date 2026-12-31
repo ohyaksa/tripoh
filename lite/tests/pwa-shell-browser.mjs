@@ -5,7 +5,7 @@ import { readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 const root=new URL('../',import.meta.url);
 const allowed=new Map([['/lite/index.html','index.html'],['/lite/offline.html','offline.html'],['/lite/sw.mjs','sw.mjs'],['/lite/src/pwa-shell.mjs','src/pwa-shell.mjs'],['/lite/src/offline-policy.mjs','src/offline-policy.mjs'],['/lite/src/offline-store.mjs','src/offline-store.mjs'],['/lite/src/offline-view.mjs','src/offline-view.mjs'],['/lite/src/offline-prepare.mjs','src/offline-prepare.mjs'],['/lite/manifest.webmanifest','manifest.webmanifest'],['/lite/icons/tripoh-192.png','icons/tripoh-192.png'],['/lite/icons/tripoh-512.png','icons/tripoh-512.png']]);
-allowed.set('/lite/src/fresh-app-mode.mjs','src/fresh-app-mode.mjs');
+for(const n of ['fresh-app-mode','g4-target','g4-production-pin'])allowed.set('/lite/src/'+n+'.mjs','src/'+n+'.mjs');
 for(const n of ["offline-expense-ui","offline-note-ui","offline-queue","travel-expense-data","route-plan","multi-destination","expense-fx","guide-notes","core","trip-watch","media-store","ui-icons","money-input","segment-waypoints","segment-service-records","segment-service-summary","segment-services","route-time"])allowed.set('/lite/src/'+n+'.mjs','src/'+n+'.mjs');
 allowed.set('/lite/src/friendly-dialog.mjs','src/friendly-dialog.mjs');
 for(const n of ['offline-auto-sync','offline-sync','route-time'])allowed.set('/lite/src/'+n+'.mjs','src/'+n+'.mjs');
